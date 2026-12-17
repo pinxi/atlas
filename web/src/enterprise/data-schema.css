@@ -1,0 +1,234 @@
+.ds-view {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  container-type: inline-size;
+  padding: 18px 22px;
+  color: var(--ink);
+  background: #f6f9fd;
+}
+.ds-controls,
+.ds-legend,
+.ds-evidence button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ds-controls {
+  margin-bottom: 16px;
+}
+.ds-view button,
+.ds-view select {
+  font-size: 13px;
+}
+.ds-controls [aria-pressed="true"] {
+  color: var(--accent);
+  border-color: #94baf6;
+  background: #edf5ff;
+}
+.ds-controls > select {
+  margin-left: auto;
+}
+.ds-controls svg,
+.ds-row svg,
+.ds-evidence svg {
+  width: 16px;
+  height: 16px;
+}
+.ds-legend {
+  font-size: 12px;
+  color: var(--dim);
+  margin: 10px 0;
+  gap: 16px;
+}
+.ds-legend span:first-child {
+  margin-right: auto;
+}
+.ds-legend span + span::before {
+  content: "";
+  display: inline-block;
+  width: 22px;
+  border-top: 2px solid #527bad;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.ds-legend span:last-child::before {
+  border-top-style: dashed;
+}
+.ds-rules,
+.ds-properties {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.ds-rule + .ds-rule,
+.ds-properties div + div {
+  border-top: 1px solid var(--line);
+}
+.ds-flow {
+  display: grid;
+  grid-template-columns: 1fr minmax(155px, 0.8fr) 1fr;
+  align-items: center;
+  padding: 12px 18px;
+}
+.ds-flow .ds-type {
+  display: block;
+  padding: 10px 12px;
+  font-weight: 600;
+  text-align: left;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.ds-type[data-match="true"] {
+  background: #edf5ff;
+  border-color: #99bdf5;
+}
+.ds-type[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px #236ad7;
+}
+.ds-type small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.ds-flow .ds-wire {
+  position: relative;
+  display: block;
+  background: none;
+  border: none;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  color: #305885;
+  padding: 6px 0 14px;
+}
+.ds-wire span {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  right: 0;
+  border-top: 1px solid #527bad;
+}
+.ds-wire svg {
+  position: absolute;
+  right: -2px;
+  top: -8px;
+  width: 15px;
+  height: 15px;
+}
+.ds-rule[data-empty="true"] .ds-wire span {
+  border-top-style: dashed;
+}
+.ds-row,
+.ds-properties div {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 0.6fr 0.7fr 16px;
+  gap: 10px;
+  align-items: center;
+  padding: 15px;
+  text-align: left;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.ds-row {
+  border: none;
+  border-radius: 0;
+}
+.ds-row b {
+  font-size: 11px;
+  color: #305885;
+}
+.ds-row[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.ds-properties div {
+  grid-template-columns: 2fr 1fr 1fr;
+  font-size: 13px;
+}
+.ds-properties code {
+  font-size: 12px;
+  color: var(--accent);
+}
+.ds-evidence {
+  background: #f6f9fd;
+  padding: 12px 18px;
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.ds-evidence p {
+  margin: 0 0 8px;
+}
+.ds-evidence button {
+  justify-content: flex-start;
+  width: 100%;
+  margin: 3px 0;
+  padding: 8px;
+  color: var(--ink);
+}
+.ds-evidence svg {
+  margin-left: auto;
+}
+.ds-view button:hover {
+  background: #edf5ff;
+  color: var(--accent);
+}
+@container (max-width:680px) {
+  .ds-controls > select {
+    margin-left: 0;
+  }
+  .ds-row {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .ds-properties div {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ds-properties code {
+    grid-column: 1/-1;
+  }
+  .ds-flow {
+    padding: 10px;
+    grid-template-columns: 1fr minmax(114px, 0.8fr) 1fr;
+  }
+  .ds-flow .ds-wire {
+    font-size: 10px;
+  }
+}
+@container (max-width:480px) {
+  .ds-flow {
+    grid-template-columns: 1fr;
+  }
+  .ds-flow .ds-wire {
+    padding: 10px 24px;
+    text-align: left;
+  }
+  .ds-wire span {
+    border-top: 0;
+    left: 12px;
+    top: 0;
+    bottom: 0;
+    right: auto;
+    border-left: 1px solid #527bad;
+  }
+  .ds-rule[data-empty="true"] .ds-wire span {
+    border-left-style: dashed;
+  }
+  .ds-wire svg {
+    transform: rotate(90deg);
+    top: auto;
+    bottom: 0;
+    right: -7px;
+  }
+  .ds-legend {
+    gap: 6px;
+  }
+  .ds-legend span:first-child {
+    width: 100%;
+  }
+}

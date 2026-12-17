@@ -1,0 +1,190 @@
+kind: ArchitectureContract
+id: orders-data-modernization
+name: Orders Database and Reporting Modernization
+version: 1.0.0
+metadata:
+  owner: Team/order-engineering
+  description: Agreement for the Orders ledger, reporting worker and summary workflow.
+  businessOwner: Commerce Operations
+lifecycle:
+  status: Draft
+governance:
+  approvals: []
+  certifications: []
+  exceptions: []
+  evidence: []
+specification:
+  includes:
+    - id: baseline
+      ref: ArchitectureSnapshot/orders-data/1.0.0
+      role: baseline
+    - id: target
+      ref: ArchitectureSnapshot/orders-data/2.0.0
+      role: target
+
+  scope:
+    objective: Modernize the ledger and reporting while preserving order placement and financial integrity.
+    capabilities: [Capability/order-processing/1.0.0]
+    exclusions:
+      - id: EX-01
+        subject: Subsystem/orders-application/1.0.0
+        description: Storefront and Orders API implementation changes are excluded. Database bindings and connectivity remain in scope.
+      - id: EX-02
+        subject: Subsystem/orders-storage/1.0.0
+        description: Replacement or reconfiguration of the storage implementation is excluded. Reporting may bind to the existing bucket.
+      - id: EX-03
+        description: Changes to customer-facing business processes are excluded.
+
+  mappings:
+    - id: M01
+      disposition: modernize
+      subject: Subsystem/orders-data/1.0.0#db
+    - id: M02
+      disposition: migrate
+      subject: Subsystem/orders-batch/1.0.0#batch
+    - id: M03
+      disposition: introduce
+      subject: Workflow/summary/1.0.0
+    - id: M04
+      disposition: modernize
+      relationship:
+        type: BINDS_TO
+        from: Subsystem/orders-batch/1.0.0#batch
+        to: Subsystem/orders-data/1.0.0#db
+        input: database
+    - id: M05
+      disposition: introduce
+      relationship:
+        type: BINDS_TO
+        from: Subsystem/orders-batch/1.0.0#batch
+        to: Subsystem/orders-storage/1.0.0#bucket
+        input: bucket
+
+  dependencies:
+    - id: D01
+      subject: Subsystem/orders-application/1.0.0#api
+      description: The existing API must be able to connect to the new writer using approved transport.
+      owner: Application Engineering
+    - id: D02
+      description: Supply an authoritative source extract at a common reconciliation cutoff.
+      owner: Data Operations
+  assumptions:
+    - id: A01
+      description: Order identifiers are unique across the source extract.
+      affects: [M01]
+    - id: A02
+      description: The existing bucket has enough capacity for generated summaries.
+      affects: [M03, M05]
+  constraints:
+    - id: C01
+      description: Preserve customer-facing API contracts.
+    - id: C02
+      description: Preserve the existing order retention obligations.
+    - id: C03
+      description: All database connections must use approved encrypted transport.
+  risks:
+    - id: R01
+      description: Missing or duplicated orders could change financial balances.
+      impact: High
+      affects: [M01]
+      mitigation: Reconcile the complete source and target extracts independently.
+    - id: R02
+      description: Replication lag could produce stale summaries.
+      impact: Medium
+      affects: [M04]
+      mitigation: Measure maximum reader lag under representative load.
+
+  requirements:
+    - id: REQ-01
+      category: Functional
+      intent: preserve
+      description: Preserve order records and financial totals.
+      mappings: [M01]
+      constraints: [C02]
+      acceptanceCriteria:
+        - id: AC-01
+          description: No missing, unexpected or duplicate order IDs at the agreed cutoff.
+          measurement: {metric: reconciliationExceptions, operator: equals, value: 0}
+        - id: AC-02
+          description: Reconciled financial totals match for each currency at the same cutoff.
+          measurement: {metric: absoluteDifferencePerCurrency, operator: equals, value: 0}
+    - id: REQ-02
+      category: Functional
+      intent: preserve
+      description: Existing clients can place orders without changes.
+      mappings: [M01]
+      constraints: [C01]
+      acceptanceCriteria:
+        - id: AC-03
+          description: Every case in the agreed Orders API regression suite passes.
+          measurement: {metric: passRate, operator: equals, value: 100, unit: percent}
+    - id: REQ-03
+      category: Performance
+      intent: change
+      description: Isolate reporting reads from the writer while maintaining freshness.
+      mappings: [M02, M04]
+      acceptanceCriteria:
+        - id: AC-04
+          description: Reporting issues no queries against the writer during the load assessment.
+          measurement: {metric: reportingWriterQueries, operator: equals, value: 0}
+        - id: AC-05
+          description: Reader lag stays within the agreed freshness limit throughout the assessment.
+          measurement: {metric: maximumReplicationLag, operator: lessThanOrEqual, value: 60, unit: seconds}
+    - id: REQ-04
+      category: Functional
+      intent: introduce
+      description: Generate order summaries and store them in the existing bucket.
+      mappings: [M03, M05]
+      acceptanceCriteria:
+        - id: AC-06
+          description: Each eligible order appears exactly once across the stored summaries.
+    - id: REQ-05
+      category: Security
+      intent: preserve
+      description: Protect order data in transit.
+      mappings: [M01, M04]
+      constraints: [C03]
+      acceptanceCriteria:
+        - id: AC-07
+          description: Both API and reporting database connections meet C03, with no plaintext fallback.
+
+  testing:
+    - id: TEST-01
+      category: DataValidation
+      description: Compare every source and target order at the agreed cutoff.
+      criteria: [AC-01, AC-02]
+    - id: TEST-02
+      category: Regression
+      description: Assess the agreed Orders API suite against the target architecture.
+      criteria: [AC-03]
+    - id: TEST-03
+      category: Performance
+      description: Observe writer queries and reader lag for one hour under representative transaction load.
+      criteria: [AC-04, AC-05]
+    - id: TEST-04
+      category: Integration
+      description: Compare a fixed set of 1,000 eligible orders against stored summary contents.
+      criteria: [AC-06]
+    - id: TEST-05
+      category: Security
+      description: Assess transport encryption for every database client in the snapshot.
+      criteria: [AC-07]
+
+  evidenceRequirements:
+    - {id: ER-01, classification: ReconciliationReport, tests: [TEST-01], issuer: Data Operations}
+    - {id: ER-02, classification: RegressionReport, tests: [TEST-02], issuer: Application Engineering}
+    - {id: ER-03, classification: PerformanceAssessment, tests: [TEST-03], issuer: Performance Engineering}
+    - {id: ER-04, classification: IntegrationReport, tests: [TEST-04], issuer: Quality Engineering}
+    - {id: ER-05, classification: SecurityAssessment, tests: [TEST-05], issuer: Cloud Security}
+
+  approvalRequirements:
+    - {id: AP-01, domain: Architecture, purpose: Agreement, authority: Architecture Review Board, scope: EntireContract}
+    - {id: AP-02, domain: Security, purpose: Agreement, authority: Cloud Security, requirements: [REQ-05]}
+    - {id: AP-03, domain: Business, purpose: Acceptance, authority: Orders Business Owner, criteria: [AC-01, AC-02, AC-03, AC-06]}
+    - {id: AP-04, domain: Operations, purpose: Acceptance, authority: Operations, criteria: [AC-04, AC-05]}
+    - {id: AP-05, domain: Security, purpose: Acceptance, authority: Cloud Security, criteria: [AC-07]}
+provenance: {}
+audit:
+  sequence: 1
+  createdAt: "2026-12-16T12:00:00Z"
+  updatedAt: "2026-12-16T12:00:00Z"

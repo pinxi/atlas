@@ -1,0 +1,570 @@
+[
+  {
+    "id": "terraform/asg@0.7.0",
+    "type": "Core",
+    "logical": "terraform/asg",
+    "label": "Auto Scaling module",
+    "version": "0.7.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/asg/aws",
+    "resource": "aws_autoscaling_group",
+    "description": "Initial two-zone scaling module"
+  },
+  {
+    "id": "internal/asg@0.8.2",
+    "type": "Service",
+    "logical": "internal/asg",
+    "label": "Auto Scaling",
+    "version": "0.8.2",
+    "owner": "Cloud Platform",
+    "offering": "Amazon EC2 Auto Scaling",
+    "resource": "aws_autoscaling_group",
+    "core": "terraform/asg@0.7.0",
+    "design": {
+      "vpc_zone_identifier": [
+        "landing/workloada@1.0.0",
+        "landing/workloadb@1.0.0"
+      ],
+      "launch_template": "launch",
+      "service_linked_role_arn": "landing/slr@1.0.0",
+      "default_instance_warmup": 300
+    },
+    "dependencies": [
+      "landing/slr@1.0.0",
+      "landing/workloada@1.0.0",
+      "landing/workloadb@1.0.0",
+      "landing/keyebs@1.0.0"
+    ]
+  },
+  {
+    "id": "cloud/compute/blueprint/ec2@0.9.0",
+    "type": "Blueprint",
+    "logical": "cloud/compute/blueprint/ec2",
+    "label": "Compute",
+    "version": "0.9.0",
+    "owner": "Cloud Platform",
+    "description": "Initial EC2 fleet with longer warmup",
+    "components": {
+      "asg": "internal/asg@0.8.2",
+      "launch": "internal/launch@1.0.0",
+      "sg": "internal/sg@1.0.0",
+      "profile": "internal/profile@1.0.0",
+      "ssm": "internal/ssm@1.0.0",
+      "logs": "internal/logs@1.0.0",
+      "alb": "internal/alb@1.0.0",
+      "listener": "internal/listener@1.0.0",
+      "targets": "internal/targets@1.0.0"
+    },
+    "dependencies": [
+      "landing/account@1.0.0",
+      "landing/region@1.0.0",
+      "landing/vpc@1.0.0",
+      "landing/dns@1.0.0",
+      "landing/logs@1.0.0",
+      "landing/keylogs@1.0.0",
+      "landing/workloada@1.0.0",
+      "landing/workloadb@1.0.0",
+      "landing/role@1.0.0",
+      "landing/slr@1.0.0",
+      "landing/keyebs@1.0.0",
+      "landing/identity@1.0.0",
+      "landing/boundary@1.0.0",
+      "landing/ami@1.0.0"
+    ],
+    "inputs": {
+      "min": {
+        "service": "asg",
+        "mapping": "min_size",
+        "type": "number",
+        "default": 2,
+        "required": true,
+        "min": 0,
+        "max": 100
+      },
+      "desired": {
+        "service": "asg",
+        "mapping": "desired_capacity",
+        "type": "number",
+        "default": 2,
+        "required": true,
+        "min": 0,
+        "max": 100
+      },
+      "max": {
+        "service": "asg",
+        "mapping": "max_size",
+        "type": "number",
+        "default": 4,
+        "required": true,
+        "min": 0,
+        "max": 100
+      },
+      "instanceType": {
+        "service": "launch",
+        "mapping": "instance_type",
+        "type": "string",
+        "default": "m7i.large",
+        "required": true,
+        "allowed": [
+          "m7i.large",
+          "m7i.xlarge"
+        ]
+      },
+      "encrypted": {
+        "service": "launch",
+        "mapping": "block_device_mappings.ebs.encrypted",
+        "type": "boolean",
+        "default": true,
+        "required": true,
+        "fixed": true
+      }
+    },
+    "outputs": {
+      "groupArn": {
+        "service": "asg",
+        "mapping": "arn",
+        "type": "arn"
+      },
+      "securityGroup": {
+        "service": "sg",
+        "mapping": "id",
+        "type": "securityGroup"
+      },
+      "endpoint": {
+        "service": "alb",
+        "mapping": "dns_name",
+        "type": "endpoint"
+      }
+    },
+    "references": [
+      {
+        "id": "STD-101",
+        "title": "Workload encryption and private instances",
+        "source": "Enterprise library"
+      }
+    ]
+  },
+  {
+    "id": "cloud/compute/variant/public-web@0.9.0",
+    "type": "Variant",
+    "logical": "cloud/compute/variant/public-web",
+    "label": "Public Web",
+    "version": "0.9.0",
+    "owner": "Cloud Platform",
+    "parent": "cloud/compute/blueprint/ec2@0.9.0",
+    "components": {
+      "waf": "internal/waf@1.0.0"
+    },
+    "inputs": {
+      "internal": {
+        "service": "alb",
+        "mapping": "internal",
+        "type": "boolean",
+        "default": false,
+        "required": true,
+        "fixed": true
+      },
+      "api": {
+        "service": "launch",
+        "mapping": "user_data.api",
+        "type": "endpoint"
+      }
+    },
+    "dependencies": [
+      "landing/ingressa@1.0.0",
+      "landing/ingressb@1.0.0",
+      "landing/cert@1.0.0",
+      "landing/waf@1.0.0"
+    ],
+    "design": {
+      "subnets": [
+        "landing/ingressa@1.0.0",
+        "landing/ingressb@1.0.0"
+      ],
+      "scheme": "internet-facing",
+      "transport": "HTTPS, client verifies ACM certificate"
+    },
+    "references": [
+      {
+        "id": "NET-42",
+        "title": "External exposure review",
+        "source": "Enterprise library"
+      }
+    ]
+  },
+  {
+    "id": "cloud/compute/variant/private-api@0.9.1",
+    "type": "Variant",
+    "logical": "cloud/compute/variant/private-api",
+    "label": "Private API",
+    "version": "0.9.1",
+    "owner": "Cloud Platform",
+    "parent": "cloud/compute/blueprint/ec2@0.9.0",
+    "inputs": {
+      "database": {
+        "service": "launch",
+        "mapping": "user_data.database",
+        "type": "endpoint"
+      },
+      "bucket": {
+        "service": "launch",
+        "mapping": "user_data.bucket",
+        "type": "arn"
+      },
+      "internal": {
+        "service": "alb",
+        "mapping": "internal",
+        "type": "boolean",
+        "default": true,
+        "required": true,
+        "fixed": true
+      }
+    },
+    "defaults": {
+      "max": 4
+    },
+    "dependencies": [
+      "landing/workloada@1.0.0",
+      "landing/workloadb@1.0.0",
+      "landing/cert@1.0.0",
+      "landing/callers@1.0.0"
+    ],
+    "design": {
+      "subnets": [
+        "landing/workloada@1.0.0",
+        "landing/workloadb@1.0.0"
+      ],
+      "scheme": "internal",
+      "ingress": "landing/callers@1.0.0",
+      "transport": "HTTPS, client verifies ACM certificate"
+    }
+  },
+  {
+    "id": "cloud/compute/variant/private-worker@0.8.1",
+    "type": "Variant",
+    "logical": "cloud/compute/variant/private-worker",
+    "label": "Private Worker",
+    "version": "0.8.1",
+    "owner": "Cloud Platform",
+    "parent": "cloud/compute/blueprint/ec2@0.9.0",
+    "inputs": {
+      "database": {
+        "service": "launch",
+        "mapping": "user_data.database",
+        "type": "endpoint"
+      },
+      "bucket": {
+        "service": "launch",
+        "mapping": "user_data.bucket",
+        "type": "arn"
+      }
+    },
+    "removeComponents": [
+      "alb",
+      "targets",
+      "listener"
+    ],
+    "removeOutputs": [
+      "endpoint"
+    ],
+    "design": {
+      "ingress": "No inbound application access"
+    }
+  },
+  {
+    "id": "terraform/bucket@1.1.1",
+    "type": "Core",
+    "logical": "terraform/bucket",
+    "label": "Object bucket module",
+    "version": "1.1.1",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/bucket/aws",
+    "resource": "aws_s3_bucket",
+    "derivedFrom": "terraform/bucket@1.0.0",
+    "description": "Lifecycle rules with per-prefix noncurrent version retention"
+  },
+  {
+    "id": "internal/bucket@1.2.0",
+    "type": "Service",
+    "logical": "internal/bucket",
+    "label": "Object bucket",
+    "version": "1.2.0",
+    "owner": "Cloud Platform",
+    "offering": "Amazon S3",
+    "resource": "aws_s3_bucket",
+    "core": "terraform/bucket@1.1.1",
+    "design": {
+      "block_public_acls": true,
+      "block_public_policy": true,
+      "ignore_public_acls": true,
+      "restrict_public_buckets": true,
+      "object_ownership": "BucketOwnerEnforced",
+      "versioning": "Enabled",
+      "sse_algorithm": "aws:kms",
+      "kms_master_key_id": "landing/keys3@1.0.0",
+      "policy": "Deny aws:SecureTransport=false. Allow named workload roles within prefix only.",
+      "accessLogs": "Central encrypted access logs required",
+      "lifecycle": "Expire noncurrent versions after 730 days"
+    },
+    "dependencies": [
+      "landing/keys3@1.0.0",
+      "landing/endpoint@1.0.0",
+      "landing/role@1.0.0",
+      "landing/logs@1.0.0"
+    ],
+    "derivedFrom": "internal/bucket@1.0.0"
+  },
+  {
+    "id": "cloud/storage/blueprint/s3@1.3.0",
+    "type": "Blueprint",
+    "logical": "cloud/storage/blueprint/s3",
+    "label": "Storage",
+    "version": "1.3.0",
+    "owner": "Cloud Platform",
+    "description": "Longer retention for noncurrent object versions",
+    "components": {
+      "bucket": "internal/bucket@1.2.0"
+    },
+    "inputs": {
+      "prefix": {
+        "service": "bucket",
+        "mapping": "policy.prefix",
+        "type": "string",
+        "default": "archive/",
+        "required": true
+      },
+      "versioning": {
+        "service": "bucket",
+        "mapping": "versioning.enabled",
+        "type": "boolean",
+        "default": true,
+        "required": true,
+        "fixed": true
+      }
+    },
+    "outputs": {
+      "bucketArn": {
+        "service": "bucket",
+        "mapping": "arn",
+        "type": "arn"
+      },
+      "regionalEndpoint": {
+        "service": "bucket",
+        "mapping": "bucket_regional_domain_name",
+        "type": "endpoint"
+      },
+      "allowedPrefix": {
+        "service": "bucket",
+        "mapping": "policy.prefix",
+        "type": "string"
+      }
+    },
+    "dependencies": [
+      "landing/account@1.0.0",
+      "landing/region@1.0.0",
+      "landing/vpc@1.0.0",
+      "landing/dns@1.0.0",
+      "landing/logs@1.0.0",
+      "landing/keylogs@1.0.0",
+      "landing/endpoint@1.0.0",
+      "landing/keys3@1.0.0",
+      "landing/role@1.0.0"
+    ],
+    "references": [
+      {
+        "id": "LOG-3",
+        "title": "Access logging",
+        "source": "Enterprise library"
+      }
+    ],
+    "derivedFrom": "cloud/storage/blueprint/s3@1.0.0"
+  },
+  {
+    "id": "cloud/storage/variant/standard@1.2.0",
+    "type": "Variant",
+    "logical": "cloud/storage/variant/standard",
+    "label": "Standard",
+    "version": "1.2.0",
+    "owner": "Cloud Platform",
+    "parent": "cloud/storage/blueprint/s3@1.3.0",
+    "derivedFrom": "cloud/storage/variant/standard@1.0.0"
+  },
+  {
+    "id": "cloud/storage/variant/regulated@1.3.1",
+    "type": "Variant",
+    "logical": "cloud/storage/variant/regulated",
+    "label": "Regulated",
+    "version": "1.3.1",
+    "owner": "Cloud Platform",
+    "parent": "cloud/storage/blueprint/s3@1.3.0",
+    "components": {
+      "lock": "internal/lock@1.0.0"
+    },
+    "references": [
+      {
+        "id": "REC-12",
+        "title": "Records review",
+        "source": "Enterprise library"
+      }
+    ],
+    "derivedFrom": "cloud/storage/variant/regulated@1.0.0",
+    "defaults": {
+      "prefix": "records/"
+    }
+  },
+  {
+    "id": "terraform/instances@1.3.2",
+    "type": "Core",
+    "logical": "terraform/instances",
+    "label": "Cluster instances module",
+    "version": "1.3.2",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/instances/aws",
+    "resource": "aws_rds_cluster_instance",
+    "derivedFrom": "terraform/instances@1.0.0",
+    "description": "Aurora instance sizing for read-heavy workloads"
+  },
+  {
+    "id": "internal/instances@1.3.3",
+    "type": "Service",
+    "logical": "internal/instances",
+    "label": "Cluster instances",
+    "version": "1.3.3",
+    "owner": "Cloud Platform",
+    "offering": "Amazon Aurora",
+    "resource": "aws_rds_cluster_instance",
+    "core": "terraform/instances@1.3.2",
+    "design": {
+      "publicly_accessible": false,
+      "placement": "Writer A, first reader B, optional reader C",
+      "instance_class": "db.r7g.large"
+    },
+    "dependencies": [],
+    "derivedFrom": "internal/instances@1.0.0"
+  },
+  {
+    "id": "cloud/database/blueprint/aurora@1.4.0",
+    "type": "Blueprint",
+    "logical": "cloud/database/blueprint/aurora",
+    "label": "Database",
+    "version": "1.4.0",
+    "owner": "Cloud Platform",
+    "description": "Aurora with configurable instance class",
+    "components": {
+      "cluster": "internal/cluster@1.0.0",
+      "instances": "internal/instances@1.3.3"
+    },
+    "inputs": {
+      "readers": {
+        "service": "instances",
+        "mapping": "reader_count",
+        "type": "number",
+        "default": 1,
+        "required": true,
+        "allowed": [
+          1,
+          2
+        ]
+      },
+      "writer": {
+        "service": "instances",
+        "mapping": "writer_count",
+        "type": "number",
+        "default": 1,
+        "required": true,
+        "fixed": true
+      },
+      "encrypted": {
+        "service": "cluster",
+        "mapping": "storage_encrypted",
+        "type": "boolean",
+        "default": true,
+        "required": true,
+        "fixed": true
+      },
+      "instanceClass": {
+        "service": "instances",
+        "mapping": "instance_class",
+        "type": "string",
+        "default": "db.r7g.large",
+        "allowed": [
+          "db.r7g.large",
+          "db.r7g.xlarge"
+        ],
+        "required": true
+      }
+    },
+    "outputs": {
+      "writer": {
+        "service": "cluster",
+        "mapping": "endpoint",
+        "type": "endpoint"
+      },
+      "reader": {
+        "service": "cluster",
+        "mapping": "reader_endpoint",
+        "type": "endpoint"
+      },
+      "port": {
+        "service": "cluster",
+        "mapping": "port",
+        "type": "number",
+        "value": 5432
+      },
+      "secretArn": {
+        "service": "cluster",
+        "mapping": "master_user_secret.secret_arn",
+        "type": "arn"
+      }
+    },
+    "dependencies": [
+      "landing/account@1.0.0",
+      "landing/region@1.0.0",
+      "landing/vpc@1.0.0",
+      "landing/dns@1.0.0",
+      "landing/logs@1.0.0",
+      "landing/keylogs@1.0.0",
+      "landing/databasea@1.0.0",
+      "landing/databaseb@1.0.0",
+      "landing/databasec@1.0.0",
+      "landing/keydatabase@1.0.0",
+      "landing/secrets@1.0.0",
+      "landing/keysecrets@1.0.0"
+    ],
+    "references": [
+      {
+        "id": "DR-15",
+        "title": "Restore test",
+        "source": "Enterprise library"
+      }
+    ],
+    "derivedFrom": "cloud/database/blueprint/aurora@1.0.0"
+  },
+  {
+    "id": "cloud/database/variant/regional-ha@1.1.2",
+    "type": "Variant",
+    "logical": "cloud/database/variant/regional-ha",
+    "label": "Regional HA",
+    "version": "1.1.2",
+    "owner": "Cloud Platform",
+    "parent": "cloud/database/blueprint/aurora@1.4.0",
+    "defaults": {
+      "readers": 1
+    },
+    "derivedFrom": "cloud/database/variant/regional-ha@1.0.0"
+  },
+  {
+    "id": "cloud/database/variant/read-scaled@1.4.1",
+    "type": "Variant",
+    "logical": "cloud/database/variant/read-scaled",
+    "label": "Read Scaled",
+    "version": "1.4.1",
+    "owner": "Cloud Platform",
+    "parent": "cloud/database/blueprint/aurora@1.4.0",
+    "defaults": {
+      "readers": 2,
+      "instanceClass": "db.r7g.xlarge"
+    },
+    "derivedFrom": "cloud/database/variant/read-scaled@1.0.0"
+  }
+]

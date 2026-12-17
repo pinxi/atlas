@@ -1,0 +1,136 @@
+.lc {
+  container-type: inline-size;
+}
+.lc h2,
+.lc-actions a,
+.lc-group,
+.lc-actions,
+.lc-states,
+.lc-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lc-group {
+  padding: 3px;
+  background: #eff4fa;
+  border-radius: 8px;
+}
+.lc .lc-group button {
+  padding: 6px 10px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.lc .lc-group [aria-pressed="true"] {
+  background: white;
+  border-radius: 6px;
+  color: var(--accent);
+  box-shadow: 0 1px 4px #14335424;
+}
+.lc .lc-filters {
+  margin: 15px 0;
+}
+.lc select {
+  max-width: 100%;
+  font-size: 13px;
+}
+.lc-item {
+  border-top: 1px solid var(--line);
+}
+.lc button.lc-summary {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: 18px 1.6fr 1fr 100px;
+  width: 100%;
+  text-align: left;
+  padding: 15px 6px;
+  color: var(--ink);
+  font-size: 14px;
+  white-space: normal;
+}
+.lc-summary[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.lc-summary[aria-expanded="true"],
+.lc-summary:hover {
+  background: #f3f8ff;
+}
+.lc small {
+  font-size: 12px;
+  color: var(--dim);
+  display: block;
+  margin-top: 4px;
+}
+.lc-status {
+  font-size: 13px;
+  color: var(--accent);
+}
+.lc-info {
+  padding: 2px 12px 16px 28px;
+  border-left: 2px solid var(--accent);
+}
+.lc .lc-actions,
+.lc .lc-states {
+  margin: 12px 0;
+}
+.lc .lc-role {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  align-items: center;
+  padding: 6px 0;
+  font-size: 13px;
+}
+.lc .lc-role a {
+  justify-content: start;
+  text-align: left;
+  white-space: normal;
+}
+.lc h3 {
+  font-size: 15px;
+  margin-top: 24px;
+}
+@container (max-width:560px) {
+  .lc button.lc-summary {
+    grid-template-columns: 14px 1fr auto;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .lc-stages {
+    grid-row: 2;
+    grid-column: 2/-1;
+    font-size: 12px;
+  }
+  .lc-stages small {
+    display: inline-block;
+    margin: 0 0 0 8px;
+  }
+  .lc-info {
+    padding-left: 10px;
+  }
+  .lc .lc-role {
+    grid-template-columns: 1fr;
+  }
+}
+.lc .lc-filters select {
+  width: auto;
+  flex: 1;
+  min-width: 135px;
+}
+.lc .lc-head {
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lc .lc-role a {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+}
+.lc .lc-role a:hover {
+  text-decoration: underline;
+}

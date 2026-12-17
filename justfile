@@ -1,0 +1,37 @@
+up:
+    docker compose up --build -d --wait --wait-timeout 120
+    just check
+
+down:
+    docker compose down
+
+logs:
+    docker compose logs -f
+
+check:
+    docker compose exec -T web sh -ec 'wget -qO- http://127.0.0.1/api/health | grep -q "\"ready\":true"; wget -qO- http://127.0.0.1/api/explorer | grep -q "Commercial Banking"'
+
+test:
+    docker compose run --rm -T tools go vet ./explorer
+    docker compose run --rm -T browser sh -ec 'npm ci --no-audit && npx tsc'
+
+e2e:
+    #!/bin/sh
+    set -eu
+    export COMPOSE_PROJECT_NAME=explorer-test-$$-$(date +%s) PORT=0
+    trap 'docker compose down -v' EXIT
+    just up
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 browser sh -ec 'npm ci --no-audit && npm test'
+
+test-blueprints:
+    #!/bin/sh
+    set -eu
+    export COMPOSE_PROJECT_NAME=blueprint-test-$$-$(date +%s) PORT=0
+    trap 'docker compose down -v' EXIT
+    just up
+    docker compose run --rm -T -e ISOLATED_BLUEPRINT_TEST=1 browser sh -ec 'npm ci --no-audit && node blueprint-check.cjs'
+    docker compose restart api
+    docker compose up --wait
+    just check
+    docker compose run --rm -T -e ISOLATED_BLUEPRINT_TEST=1 tools go test -v -count=1 ./explorer -run '^TestPersistedGraph$'

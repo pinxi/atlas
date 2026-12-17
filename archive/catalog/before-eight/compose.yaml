@@ -1,0 +1,55 @@
+services:
+  api:
+    image: aws-graph-api:before-eight
+    depends_on:
+      db: {condition: service_healthy}
+      graph: {condition: service_started}
+    healthcheck:
+      test: ["CMD-SHELL","wget -qO- http://127.0.0.1:8000/api/health"]
+      interval: 4s
+      retries: 30
+  web:
+    image: aws-graph-web:before-eight
+    ports: ["127.0.0.1:${PORT:-8080}:80"]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL","wget -qO- http://127.0.0.1/api/health"]
+      interval: 4s
+      retries: 30
+  browser:
+    profiles: [tools]
+    image: mcr.microsoft.com/playwright:v1.55.0-noble
+    working_dir: /src
+    shm_size: 1gb
+    environment:
+      BASE_URL: http://web
+    volumes: [./web:/src, packages:/src/node_modules]
+  graph:
+    image: memgraph/memgraph:3.5.0
+    volumes: [cataloggraph:/var/lib/memgraph]
+    healthcheck:
+      test: ["CMD-SHELL","echo 'RETURN 1;' | mgconsole"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+  db:
+    image: postgres:16.6-bookworm
+    environment:
+      POSTGRES_PASSWORD: localdemo
+    volumes: [catalogdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","postgres"]
+      interval: 3s
+      retries: 30
+  tools:
+    image: golang:1.26.2
+    profiles: [tools]
+    working_dir: /src
+    volumes: [./api:/src,modules:/go/pkg/mod,build:/root/.cache/go-build]
+volumes:
+  packages:
+  catalogdata:
+  cataloggraph:
+  modules:
+  build:

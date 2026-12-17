@@ -1,0 +1,223 @@
+.ci-view {
+  container-type: inline-size;
+  min-width: 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+  font-size: 13px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ci-head,
+.ci-switch,
+.ci-switch button,
+.ci-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ci-head {
+  justify-content: space-between;
+}
+.ci-head h2 {
+  font-size: 17px;
+  margin: 0;
+}
+.ci-switch {
+  background: #eff4fb;
+  padding: 3px;
+  border-radius: 8px;
+  gap: 2px;
+}
+.ci-view .ci-switch button {
+  color: var(--dim);
+  padding: 6px 9px;
+  border-radius: 6px;
+}
+.ci-switch [aria-pressed="true"] {
+  color: var(--accent);
+  background: #fff;
+  box-shadow: 0 1px 3px #1232;
+}
+.ci-view svg {
+  height: 16px;
+  width: 16px;
+}
+.ci-count,
+.ci-view small,
+.ci-root span {
+  color: var(--dim);
+}
+.ci-view small {
+  font-size: 12px;
+  display: block;
+  margin: 4px 0;
+}
+.ci-view .ci-filters select {
+  font: inherit;
+  border: 1px solid var(--line);
+  background: white;
+  padding: 7px;
+  border-radius: 6px;
+  color: var(--ink);
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.ci-graph,
+.ci-list {
+  margin-top: 18px;
+}
+.ci-graph {
+  display: grid;
+  align-items: start;
+  grid-template-columns: 29% 1fr;
+  gap: 36px;
+  background: radial-gradient(#dae5f3 1px, transparent 1px) 0 0/16px 16px
+    #f7faff;
+  padding: 15px;
+  border-radius: 10px;
+}
+.ci-view .ci-root {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: center;
+  align-items: center;
+  color: var(--ink);
+  border: 1px solid var(--accent);
+  background: #edf4ff;
+  padding: 12px;
+  border-radius: 9px;
+  position: relative;
+}
+.ci-root img,
+.ci-root svg {
+  width: 28px;
+  height: 28px;
+}
+.ci-branch {
+  position: relative;
+  padding-bottom: 12px;
+}
+.ci-graph .ci-branch:before,
+.ci-graph .ci-branch:after,
+.ci-root:before {
+  content: "";
+  position: absolute;
+  border-color: #7892b5;
+  border-style: solid;
+  border-width: 0;
+}
+.ci-graph .ci-branch:before {
+  top: 32px;
+  left: -18px;
+  width: 18px;
+  border-top-width: 1px;
+}
+.ci-graph .ci-branch:not(:last-child):after {
+  left: -18px;
+  top: 32px;
+  height: 100%;
+  border-left-width: 1px;
+}
+.ci-root:before {
+  right: -19px;
+  top: 31px;
+  width: 18px;
+  border-top-width: 1px;
+}
+.ci-view .ci-node {
+  display: grid;
+  grid-template-columns: 18px 1fr auto 16px;
+  align-items: center;
+  gap: 8px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  width: 100%;
+  text-align: left;
+  color: var(--ink);
+  padding: 12px;
+  white-space: normal;
+}
+.ci-node svg,
+.ci-view .ci-detail a,
+.ci-filters button {
+  color: var(--accent);
+}
+.ci-view .ci-node:hover,
+.ci-view .ci-node[aria-expanded="true"] {
+  background: #ecf4ff;
+  border-color: var(--accent);
+}
+.ci-node[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.ci-badge {
+  font-size: 11px;
+  text-transform: capitalize;
+  color: #225486;
+  padding: 4px 7px;
+  background: #eff5fd;
+  border-radius: 6px;
+}
+.ci-detail {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 5px;
+}
+.ci-view .ci-detail a {
+  display: inline;
+  font-size: 13px;
+  padding: 0;
+  border: none;
+  white-space: normal;
+}
+.ci-path {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+@container (max-width:670px) {
+  .ci-view .ci-node {
+    grid-template-columns: 1fr 16px;
+  }
+  .ci-node svg:first-child {
+    display: none;
+  }
+  .ci-node svg:last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ci-badge {
+    justify-self: start;
+  }
+}
+@container (max-width:450px) {
+  .ci-graph {
+    display: block;
+    padding: 10px;
+  }
+  .ci-view .ci-root {
+    margin-bottom: 24px;
+  }
+  .ci-graph .ci-branches {
+    padding-left: 24px;
+  }
+  .ci-root:before {
+    top: 100%;
+    left: 5px;
+    height: 58px;
+    width: 0;
+    border-left-width: 1px;
+  }
+  .ci-filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}

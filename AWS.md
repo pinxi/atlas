@@ -1,0 +1,21 @@
+# AWS fixture notes
+
+[demo.json](api/demo.json) declares a synthetic design in us-east-1. The owners, role names, key and subnet references, limits, review IDs, instance sizes and retention choices belong to the example. An external reference carries no approval. The existing landing zone supplies every Dependency. Follow the exact IDs in dependencies for structural checks. Design objects describe intent and do not evaluate IAM, network reachability, encryption or client behavior.
+
+A Service names an AWS offering and a representative Terraform resource. Its Core points to an illustrative internal module pinned by version. Mappings may refer to module parameters, nested attributes or application configuration passed through user data. For example, reader_count represents multiple cluster instances, and the S3 bucket service groups several Terraform resources. No module registry, AWS account or credentials are involved.
+
+## Compute
+
+Private EC2 instances use an encrypted gp3 device. The [Auto Scaling EBS key guidance](https://docs.aws.amazon.com/autoscaling/ec2/userguide/key-policy-requirements-EBS-encryption.html) explains why the service-linked role needs both key use and grant creation rights. The role and key are referenced independently of the workload profile. Requiring tokens in [instance metadata options](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html) expresses the IMDSv2 intent.
+
+Both load balancer variants use [HTTPS listeners](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-listeners.html) with ACM certificates. Clients are expected to verify the hostname and CA using the service DNS name. The symbolic endpoint represents the load balancer DNS target, with enterprise DNS aliasing assumed. [HTTPS target groups and health checks](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html) encrypt the second hop, but ALB does not verify the target certificate. Private Worker omits inbound services. The model groups security group rules by workload and leaves individual network rules to the implementation.
+
+## Storage
+
+The design uses [Block Public Access](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html), [bucket owner enforced ownership](https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html) with ACLs disabled, [SSE-KMS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html) with a customer managed key and an [HTTPS-only policy](https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-bucket-policies.html) using aws:SecureTransport. The prefix represents a permission scope. Access logging describes a requirement and does not specify a log delivery mechanism. For Regulated, [Object Lock](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html) applies to versions. Governance retention allows bypass with the relevant permission and explicit bypass request. The sample 365-day period and 400-day lifecycle setting have different purposes.
+
+## Database and hybrid links
+
+[Aurora encryption](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Overview.Encryption.html) covers cluster data, logs, snapshots and backups. The [backup window for recovery](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Managing.Backups.html) is set to 35 days. The separate secret uses an opaque Secrets Manager ARN. [Aurora PostgreSQL TLS guidance](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraPostgreSQL.Security.html) distinguishes server enforcement through rds.force_ssl from client CA and hostname checks through sslmode=verify-full. The design assumes clients use the cluster endpoints with the appropriate trust bundle. [Replica placement](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html) spans distinct zones. Writer and reader describe initial intent and can change at runtime. The alternative adds a second reader.
+
+Orders retains Oracle over a declared private TCPS connection in hybrid. The target only expresses a proposed change to Aurora. There is no database conversion, traffic cutover or restore test in the catalog.

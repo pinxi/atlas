@@ -1,0 +1,1708 @@
+[
+  {
+    "id": "landing/account@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/account",
+    "label": "Workload account",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "111122223333",
+    "purpose": "Application isolation",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/region@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/region",
+    "label": "Region",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "us-east-1",
+    "purpose": "Regional placement",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/vpc@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/vpc",
+    "label": "Workload VPC",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "vpc-0123456789abcdef0",
+    "purpose": "Private routing",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/route@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/route",
+    "label": "Hybrid routing",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "tgw-0123456789abcdef0",
+    "purpose": "Private network to retained on-premises systems",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/dns@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/dns",
+    "label": "Private DNS",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "apps.example.test",
+    "purpose": "Service resolution",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/endpoint@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/endpoint",
+    "label": "S3 gateway",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "vpce-0123456789abcdef0",
+    "purpose": "Private S3 route",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/role@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/role",
+    "label": "Workload role",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "arn:aws:iam::111122223333:role/demo-workload",
+    "purpose": "Instance credentials with scoped permissions",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/boundary@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/boundary",
+    "label": "IAM boundary",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "arn:aws:iam::111122223333:policy/demo-boundary",
+    "purpose": "Workload permissions boundary",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/slr@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/slr",
+    "label": "Auto Scaling role",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "arn:aws:iam::111122223333:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling",
+    "purpose": "Encrypted EBS key use and grant creation",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/cert@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/cert",
+    "label": "ACM certificate",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "arn:aws:acm:us-east-1:111122223333:certificate/00000000-1111-2222-3333-000000000000",
+    "purpose": "HTTPS listener identity",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/ami@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/ami",
+    "label": "Platform AMI",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "ami-0123456789abcdef0",
+    "purpose": "Approved sample image with SSM and CloudWatch agents",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/logs@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/logs",
+    "label": "Central logging",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "central-log-stream",
+    "purpose": "TLS with server verification and KMS storage",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/identity@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/identity",
+    "label": "Enterprise identity",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "identity.example.test",
+    "purpose": "Application authentication over verified TLS",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/secrets@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/secrets",
+    "label": "Secrets Manager",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "arn:aws:secretsmanager:us-east-1:111122223333:secret:demo/aurora-ABC123",
+    "purpose": "KMS protected database credential reference over verified TLS",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/callers@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/callers",
+    "label": "Approved callers",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "sg-0123456789abcdef0",
+    "purpose": "Source group for internal HTTPS",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/waf@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/waf",
+    "label": "Regional web ACL",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "arn:aws:wafv2:us-east-1:111122223333:regional/webacl/demo/00000000-1111-2222-3333-000000000001",
+    "purpose": "Public application filtering",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/keyebs@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/keyebs",
+    "label": "KMS · ebs",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "arn:aws:kms:us-east-1:111122223333:key/00000000-1111-2222-3333-000000000000",
+    "purpose": "Customer managed encryption key for ebs",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/keys3@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/keys3",
+    "label": "KMS · s3",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "arn:aws:kms:us-east-1:111122223333:key/00000000-1111-2222-3333-000000000001",
+    "purpose": "Customer managed encryption key for s3",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/keydatabase@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/keydatabase",
+    "label": "KMS · database",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "arn:aws:kms:us-east-1:111122223333:key/00000000-1111-2222-3333-000000000002",
+    "purpose": "Customer managed encryption key for database",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/keylogs@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/keylogs",
+    "label": "KMS · logs",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "arn:aws:kms:us-east-1:111122223333:key/00000000-1111-2222-3333-000000000003",
+    "purpose": "Customer managed encryption key for logs",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/keysecrets@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/keysecrets",
+    "label": "KMS · secrets",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "arn:aws:kms:us-east-1:111122223333:key/00000000-1111-2222-3333-000000000004",
+    "purpose": "Customer managed encryption key for secrets",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/ingressa@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/ingressa",
+    "label": "ingress · us-east-1a",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "subnet-0123456789abcde0a",
+    "purpose": "Public ingress subnet in us-east-1a",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/ingressb@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/ingressb",
+    "label": "ingress · us-east-1b",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "subnet-0123456789abcde0b",
+    "purpose": "Public ingress subnet in us-east-1b",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/ingressc@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/ingressc",
+    "label": "ingress · us-east-1c",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "subnet-0123456789abcde0c",
+    "purpose": "Public ingress subnet in us-east-1c",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/workloada@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/workloada",
+    "label": "workload · us-east-1a",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "subnet-0123456789abcde1a",
+    "purpose": "Private workload subnet in us-east-1a",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/workloadb@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/workloadb",
+    "label": "workload · us-east-1b",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "subnet-0123456789abcde1b",
+    "purpose": "Private workload subnet in us-east-1b",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/workloadc@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/workloadc",
+    "label": "workload · us-east-1c",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "subnet-0123456789abcde1c",
+    "purpose": "Private workload subnet in us-east-1c",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/databasea@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/databasea",
+    "label": "database · us-east-1a",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "subnet-0123456789abcde2a",
+    "purpose": "Private database subnet in us-east-1a",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/databaseb@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/databaseb",
+    "label": "database · us-east-1b",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "subnet-0123456789abcde2b",
+    "purpose": "Private database subnet in us-east-1b",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "landing/databasec@1.0.0",
+    "type": "Dependency",
+    "logical": "landing/databasec",
+    "label": "database · us-east-1c",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "value": "subnet-0123456789abcde2c",
+    "purpose": "Private database subnet in us-east-1c",
+    "region": "us-east-1",
+    "managedBy": "Existing landing zone"
+  },
+  {
+    "id": "terraform/asg@1.0.0",
+    "type": "Core",
+    "logical": "terraform/asg",
+    "label": "Auto Scaling module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/asg/aws",
+    "resource": "aws_autoscaling_group"
+  },
+  {
+    "id": "internal/asg@1.0.0",
+    "type": "Service",
+    "logical": "internal/asg",
+    "label": "Auto Scaling",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "Amazon EC2 Auto Scaling",
+    "resource": "aws_autoscaling_group",
+    "core": "terraform/asg@1.0.0",
+    "design": {
+      "vpc_zone_identifier": [
+        "landing/workloada@1.0.0",
+        "landing/workloadb@1.0.0"
+      ],
+      "launch_template": "launch",
+      "service_linked_role_arn": "landing/slr@1.0.0"
+    },
+    "dependencies": [
+      "landing/slr@1.0.0",
+      "landing/workloada@1.0.0",
+      "landing/workloadb@1.0.0",
+      "landing/keyebs@1.0.0"
+    ]
+  },
+  {
+    "id": "terraform/launch@1.0.0",
+    "type": "Core",
+    "logical": "terraform/launch",
+    "label": "Launch template module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/launch/aws",
+    "resource": "aws_launch_template"
+  },
+  {
+    "id": "internal/launch@1.0.0",
+    "type": "Service",
+    "logical": "internal/launch",
+    "label": "Launch template",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "Amazon EC2",
+    "resource": "aws_launch_template",
+    "core": "terraform/launch@1.0.0",
+    "design": {
+      "image_id": "landing/ami@1.0.0",
+      "associate_public_ip_address": false,
+      "volume_type": "gp3",
+      "encrypted": true,
+      "kms_key_id": "landing/keyebs@1.0.0",
+      "http_tokens": "required",
+      "iam_instance_profile": "profile",
+      "vpc_security_group_ids": [
+        "sg"
+      ]
+    },
+    "dependencies": [
+      "landing/ami@1.0.0",
+      "landing/keyebs@1.0.0"
+    ]
+  },
+  {
+    "id": "terraform/sg@1.0.0",
+    "type": "Core",
+    "logical": "terraform/sg",
+    "label": "Security group module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/sg/aws",
+    "resource": "aws_security_group"
+  },
+  {
+    "id": "internal/sg@1.0.0",
+    "type": "Service",
+    "logical": "internal/sg",
+    "label": "Security group",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "Amazon VPC",
+    "resource": "aws_security_group",
+    "core": "terraform/sg@1.0.0",
+    "design": {
+      "vpc_id": "landing/vpc@1.0.0",
+      "ingress": "Only declared listener paths"
+    },
+    "dependencies": [
+      "landing/vpc@1.0.0"
+    ]
+  },
+  {
+    "id": "terraform/profile@1.0.0",
+    "type": "Core",
+    "logical": "terraform/profile",
+    "label": "Instance profile module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/profile/aws",
+    "resource": "aws_iam_instance_profile"
+  },
+  {
+    "id": "internal/profile@1.0.0",
+    "type": "Service",
+    "logical": "internal/profile",
+    "label": "Instance profile",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "AWS IAM",
+    "resource": "aws_iam_instance_profile",
+    "core": "terraform/profile@1.0.0",
+    "design": {
+      "role": "landing/role@1.0.0"
+    },
+    "dependencies": [
+      "landing/role@1.0.0",
+      "landing/boundary@1.0.0"
+    ]
+  },
+  {
+    "id": "terraform/ssm@1.0.0",
+    "type": "Core",
+    "logical": "terraform/ssm",
+    "label": "Systems Manager module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/ssm/aws",
+    "resource": "aws_ssm_association"
+  },
+  {
+    "id": "internal/ssm@1.0.0",
+    "type": "Service",
+    "logical": "internal/ssm",
+    "label": "Systems Manager",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "AWS Systems Manager",
+    "resource": "aws_ssm_association",
+    "core": "terraform/ssm@1.0.0",
+    "design": {
+      "name": "AWS-UpdateSSMAgent",
+      "transport": "HTTPS with server verification"
+    },
+    "dependencies": []
+  },
+  {
+    "id": "terraform/logs@1.0.0",
+    "type": "Core",
+    "logical": "terraform/logs",
+    "label": "CloudWatch module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/logs/aws",
+    "resource": "aws_cloudwatch_log_group"
+  },
+  {
+    "id": "internal/logs@1.0.0",
+    "type": "Service",
+    "logical": "internal/logs",
+    "label": "CloudWatch",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "Amazon CloudWatch",
+    "resource": "aws_cloudwatch_log_group",
+    "core": "terraform/logs@1.0.0",
+    "design": {
+      "kms_key_id": "landing/keylogs@1.0.0",
+      "transport": "HTTPS with server verification"
+    },
+    "dependencies": [
+      "landing/logs@1.0.0",
+      "landing/keylogs@1.0.0"
+    ]
+  },
+  {
+    "id": "terraform/alb@1.0.0",
+    "type": "Core",
+    "logical": "terraform/alb",
+    "label": "Load balancer module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/alb/aws",
+    "resource": "aws_lb"
+  },
+  {
+    "id": "internal/alb@1.0.0",
+    "type": "Service",
+    "logical": "internal/alb",
+    "label": "Load balancer",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "Elastic Load Balancing",
+    "resource": "aws_lb",
+    "core": "terraform/alb@1.0.0",
+    "design": {
+      "load_balancer_type": "application",
+      "security_groups": [
+        "sg"
+      ]
+    },
+    "dependencies": []
+  },
+  {
+    "id": "terraform/listener@1.0.0",
+    "type": "Core",
+    "logical": "terraform/listener",
+    "label": "HTTPS listener module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/listener/aws",
+    "resource": "aws_lb_listener"
+  },
+  {
+    "id": "internal/listener@1.0.0",
+    "type": "Service",
+    "logical": "internal/listener",
+    "label": "HTTPS listener",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "Elastic Load Balancing",
+    "resource": "aws_lb_listener",
+    "core": "terraform/listener@1.0.0",
+    "design": {
+      "load_balancer_arn": "alb",
+      "protocol": "HTTPS",
+      "port": 443,
+      "certificate_arn": "landing/cert@1.0.0",
+      "target_group_arn": "targets"
+    },
+    "dependencies": [
+      "landing/cert@1.0.0"
+    ]
+  },
+  {
+    "id": "terraform/targets@1.0.0",
+    "type": "Core",
+    "logical": "terraform/targets",
+    "label": "Target group module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/targets/aws",
+    "resource": "aws_lb_target_group"
+  },
+  {
+    "id": "internal/targets@1.0.0",
+    "type": "Service",
+    "logical": "internal/targets",
+    "label": "Target group",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "Elastic Load Balancing",
+    "resource": "aws_lb_target_group",
+    "core": "terraform/targets@1.0.0",
+    "design": {
+      "protocol": "HTTPS",
+      "port": 443,
+      "health_check": {
+        "protocol": "HTTPS",
+        "path": "/health"
+      },
+      "peerAuthentication": "ALB does not validate target certificates, including on HTTPS health checks",
+      "targets": "asg"
+    },
+    "dependencies": []
+  },
+  {
+    "id": "terraform/waf@1.0.0",
+    "type": "Core",
+    "logical": "terraform/waf",
+    "label": "WAF association module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/waf/aws",
+    "resource": "aws_wafv2_web_acl_association"
+  },
+  {
+    "id": "internal/waf@1.0.0",
+    "type": "Service",
+    "logical": "internal/waf",
+    "label": "WAF association",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "AWS WAF",
+    "resource": "aws_wafv2_web_acl_association",
+    "core": "terraform/waf@1.0.0",
+    "design": {
+      "resource_arn": "alb",
+      "web_acl_arn": "landing/waf@1.0.0"
+    },
+    "dependencies": [
+      "landing/waf@1.0.0"
+    ]
+  },
+  {
+    "id": "terraform/bucket@1.0.0",
+    "type": "Core",
+    "logical": "terraform/bucket",
+    "label": "Object bucket module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/bucket/aws",
+    "resource": "aws_s3_bucket"
+  },
+  {
+    "id": "internal/bucket@1.0.0",
+    "type": "Service",
+    "logical": "internal/bucket",
+    "label": "Object bucket",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "Amazon S3",
+    "resource": "aws_s3_bucket",
+    "core": "terraform/bucket@1.0.0",
+    "design": {
+      "block_public_acls": true,
+      "block_public_policy": true,
+      "ignore_public_acls": true,
+      "restrict_public_buckets": true,
+      "object_ownership": "BucketOwnerEnforced",
+      "versioning": "Enabled",
+      "sse_algorithm": "aws:kms",
+      "kms_master_key_id": "landing/keys3@1.0.0",
+      "policy": "Deny aws:SecureTransport=false. Allow named workload roles within prefix only.",
+      "accessLogs": "Central encrypted access logs required",
+      "lifecycle": "Expire noncurrent versions after 400 days"
+    },
+    "dependencies": [
+      "landing/keys3@1.0.0",
+      "landing/endpoint@1.0.0",
+      "landing/role@1.0.0",
+      "landing/logs@1.0.0"
+    ]
+  },
+  {
+    "id": "terraform/lock@1.0.0",
+    "type": "Core",
+    "logical": "terraform/lock",
+    "label": "Object Lock module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/lock/aws",
+    "resource": "aws_s3_bucket_object_lock_configuration"
+  },
+  {
+    "id": "internal/lock@1.0.0",
+    "type": "Service",
+    "logical": "internal/lock",
+    "label": "Object Lock",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "Amazon S3",
+    "resource": "aws_s3_bucket_object_lock_configuration",
+    "core": "terraform/lock@1.0.0",
+    "design": {
+      "mode": "GOVERNANCE",
+      "days": 365,
+      "bypass": "Restrict s3:BypassGovernanceRetention to designated records role. Authorized users can bypass retention."
+    },
+    "dependencies": []
+  },
+  {
+    "id": "terraform/cluster@1.0.0",
+    "type": "Core",
+    "logical": "terraform/cluster",
+    "label": "Aurora cluster module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/cluster/aws",
+    "resource": "aws_rds_cluster"
+  },
+  {
+    "id": "internal/cluster@1.0.0",
+    "type": "Service",
+    "logical": "internal/cluster",
+    "label": "Aurora cluster",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "Amazon Aurora PostgreSQL-Compatible Edition",
+    "resource": "aws_rds_cluster",
+    "core": "terraform/cluster@1.0.0",
+    "design": {
+      "engine": "aurora-postgresql",
+      "storage_encrypted": true,
+      "kms_key_id": "landing/keydatabase@1.0.0",
+      "backup_retention_period": 35,
+      "deletion_protection": true,
+      "port": 5432,
+      "rds.force_ssl": 1,
+      "sslmode": "verify-full",
+      "secret": "landing/secrets@1.0.0",
+      "backupEncryption": "Cluster key",
+      "clients": "API and Batch security groups only"
+    },
+    "dependencies": [
+      "landing/keydatabase@1.0.0",
+      "landing/secrets@1.0.0",
+      "landing/keysecrets@1.0.0",
+      "landing/databasea@1.0.0",
+      "landing/databaseb@1.0.0",
+      "landing/databasec@1.0.0"
+    ]
+  },
+  {
+    "id": "terraform/instances@1.0.0",
+    "type": "Core",
+    "logical": "terraform/instances",
+    "label": "Cluster instances module",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "module": "registry.example.test/platform/instances/aws",
+    "resource": "aws_rds_cluster_instance"
+  },
+  {
+    "id": "internal/instances@1.0.0",
+    "type": "Service",
+    "logical": "internal/instances",
+    "label": "Cluster instances",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "offering": "Amazon Aurora",
+    "resource": "aws_rds_cluster_instance",
+    "core": "terraform/instances@1.0.0",
+    "design": {
+      "publicly_accessible": false,
+      "placement": "Writer A, first reader B, optional reader C"
+    },
+    "dependencies": []
+  },
+  {
+    "id": "cloud/compute/blueprint/ec2@1.0.0",
+    "type": "Blueprint",
+    "logical": "cloud/compute/blueprint/ec2",
+    "label": "Compute",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "description": "Amazon EC2 Auto Scaling across two private zones",
+    "components": {
+      "asg": "internal/asg@1.0.0",
+      "launch": "internal/launch@1.0.0",
+      "sg": "internal/sg@1.0.0",
+      "profile": "internal/profile@1.0.0",
+      "ssm": "internal/ssm@1.0.0",
+      "logs": "internal/logs@1.0.0",
+      "alb": "internal/alb@1.0.0",
+      "listener": "internal/listener@1.0.0",
+      "targets": "internal/targets@1.0.0"
+    },
+    "dependencies": [
+      "landing/account@1.0.0",
+      "landing/region@1.0.0",
+      "landing/vpc@1.0.0",
+      "landing/dns@1.0.0",
+      "landing/logs@1.0.0",
+      "landing/keylogs@1.0.0",
+      "landing/workloada@1.0.0",
+      "landing/workloadb@1.0.0",
+      "landing/role@1.0.0",
+      "landing/slr@1.0.0",
+      "landing/keyebs@1.0.0",
+      "landing/identity@1.0.0",
+      "landing/boundary@1.0.0",
+      "landing/ami@1.0.0"
+    ],
+    "inputs": {
+      "min": {
+        "service": "asg",
+        "mapping": "min_size",
+        "type": "number",
+        "default": 2,
+        "required": true,
+        "min": 0,
+        "max": 100
+      },
+      "desired": {
+        "service": "asg",
+        "mapping": "desired_capacity",
+        "type": "number",
+        "default": 2,
+        "required": true,
+        "min": 0,
+        "max": 100
+      },
+      "max": {
+        "service": "asg",
+        "mapping": "max_size",
+        "type": "number",
+        "default": 6,
+        "required": true,
+        "min": 0,
+        "max": 100
+      },
+      "instanceType": {
+        "service": "launch",
+        "mapping": "instance_type",
+        "type": "string",
+        "default": "m7i.large",
+        "required": true,
+        "allowed": [
+          "m7i.large",
+          "m7i.xlarge"
+        ]
+      },
+      "encrypted": {
+        "service": "launch",
+        "mapping": "block_device_mappings.ebs.encrypted",
+        "type": "boolean",
+        "default": true,
+        "required": true,
+        "fixed": true
+      }
+    },
+    "outputs": {
+      "groupArn": {
+        "service": "asg",
+        "mapping": "arn",
+        "type": "arn"
+      },
+      "securityGroup": {
+        "service": "sg",
+        "mapping": "id",
+        "type": "securityGroup"
+      },
+      "endpoint": {
+        "service": "alb",
+        "mapping": "dns_name",
+        "type": "endpoint"
+      }
+    },
+    "references": [
+      {
+        "id": "STD-101",
+        "title": "Workload encryption and private instances",
+        "source": "Enterprise library"
+      }
+    ]
+  },
+  {
+    "id": "cloud/compute/variant/public-web@1.0.0",
+    "type": "Variant",
+    "logical": "cloud/compute/variant/public-web",
+    "label": "Public Web",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "parent": "cloud/compute/blueprint/ec2@1.0.0",
+    "components": {
+      "waf": "internal/waf@1.0.0"
+    },
+    "inputs": {
+      "internal": {
+        "service": "alb",
+        "mapping": "internal",
+        "type": "boolean",
+        "default": false,
+        "required": true,
+        "fixed": true
+      },
+      "api": {
+        "service": "launch",
+        "mapping": "user_data.api",
+        "type": "endpoint"
+      }
+    },
+    "dependencies": [
+      "landing/ingressa@1.0.0",
+      "landing/ingressb@1.0.0",
+      "landing/cert@1.0.0",
+      "landing/waf@1.0.0"
+    ],
+    "design": {
+      "subnets": [
+        "landing/ingressa@1.0.0",
+        "landing/ingressb@1.0.0"
+      ],
+      "scheme": "internet-facing",
+      "transport": "HTTPS, client verifies ACM certificate"
+    },
+    "references": [
+      {
+        "id": "NET-42",
+        "title": "External exposure review",
+        "source": "Enterprise library"
+      }
+    ]
+  },
+  {
+    "id": "cloud/compute/variant/private-api@1.0.0",
+    "type": "Variant",
+    "logical": "cloud/compute/variant/private-api",
+    "label": "Private API",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "parent": "cloud/compute/blueprint/ec2@1.0.0",
+    "inputs": {
+      "database": {
+        "service": "launch",
+        "mapping": "user_data.database",
+        "type": "endpoint"
+      },
+      "bucket": {
+        "service": "launch",
+        "mapping": "user_data.bucket",
+        "type": "arn"
+      },
+      "internal": {
+        "service": "alb",
+        "mapping": "internal",
+        "type": "boolean",
+        "default": true,
+        "required": true,
+        "fixed": true
+      }
+    },
+    "defaults": {
+      "max": 6
+    },
+    "dependencies": [
+      "landing/workloada@1.0.0",
+      "landing/workloadb@1.0.0",
+      "landing/cert@1.0.0",
+      "landing/callers@1.0.0"
+    ],
+    "design": {
+      "subnets": [
+        "landing/workloada@1.0.0",
+        "landing/workloadb@1.0.0"
+      ],
+      "scheme": "internal",
+      "ingress": "landing/callers@1.0.0",
+      "transport": "HTTPS, client verifies ACM certificate"
+    }
+  },
+  {
+    "id": "cloud/compute/variant/private-worker@1.0.0",
+    "type": "Variant",
+    "logical": "cloud/compute/variant/private-worker",
+    "label": "Private Worker",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "parent": "cloud/compute/blueprint/ec2@1.0.0",
+    "inputs": {
+      "database": {
+        "service": "launch",
+        "mapping": "user_data.database",
+        "type": "endpoint"
+      },
+      "bucket": {
+        "service": "launch",
+        "mapping": "user_data.bucket",
+        "type": "arn"
+      }
+    },
+    "removeComponents": [
+      "alb",
+      "targets",
+      "listener"
+    ],
+    "removeOutputs": [
+      "endpoint"
+    ],
+    "design": {
+      "ingress": "No inbound application access"
+    }
+  },
+  {
+    "id": "cloud/storage/blueprint/s3@1.0.0",
+    "type": "Blueprint",
+    "logical": "cloud/storage/blueprint/s3",
+    "label": "Storage",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "description": "Amazon S3 object storage",
+    "components": {
+      "bucket": "internal/bucket@1.0.0"
+    },
+    "inputs": {
+      "prefix": {
+        "service": "bucket",
+        "mapping": "policy.prefix",
+        "type": "string",
+        "default": "exports/",
+        "required": true
+      },
+      "versioning": {
+        "service": "bucket",
+        "mapping": "versioning.enabled",
+        "type": "boolean",
+        "default": true,
+        "required": true,
+        "fixed": true
+      }
+    },
+    "outputs": {
+      "bucketArn": {
+        "service": "bucket",
+        "mapping": "arn",
+        "type": "arn"
+      },
+      "regionalEndpoint": {
+        "service": "bucket",
+        "mapping": "bucket_regional_domain_name",
+        "type": "endpoint"
+      },
+      "allowedPrefix": {
+        "service": "bucket",
+        "mapping": "policy.prefix",
+        "type": "string"
+      }
+    },
+    "dependencies": [
+      "landing/account@1.0.0",
+      "landing/region@1.0.0",
+      "landing/vpc@1.0.0",
+      "landing/dns@1.0.0",
+      "landing/logs@1.0.0",
+      "landing/keylogs@1.0.0",
+      "landing/endpoint@1.0.0",
+      "landing/keys3@1.0.0",
+      "landing/role@1.0.0"
+    ],
+    "references": [
+      {
+        "id": "LOG-3",
+        "title": "Access logging",
+        "source": "Enterprise library"
+      }
+    ]
+  },
+  {
+    "id": "cloud/storage/variant/standard@1.0.0",
+    "type": "Variant",
+    "logical": "cloud/storage/variant/standard",
+    "label": "Standard",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "parent": "cloud/storage/blueprint/s3@1.0.0"
+  },
+  {
+    "id": "cloud/storage/variant/regulated@1.0.0",
+    "type": "Variant",
+    "logical": "cloud/storage/variant/regulated",
+    "label": "Regulated",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "parent": "cloud/storage/blueprint/s3@1.0.0",
+    "components": {
+      "lock": "internal/lock@1.0.0"
+    },
+    "references": [
+      {
+        "id": "REC-12",
+        "title": "Records review",
+        "source": "Enterprise library"
+      }
+    ]
+  },
+  {
+    "id": "cloud/database/blueprint/aurora@1.0.0",
+    "type": "Blueprint",
+    "logical": "cloud/database/blueprint/aurora",
+    "label": "Database",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "description": "Amazon Aurora PostgreSQL-Compatible Edition",
+    "components": {
+      "cluster": "internal/cluster@1.0.0",
+      "instances": "internal/instances@1.0.0"
+    },
+    "inputs": {
+      "readers": {
+        "service": "instances",
+        "mapping": "reader_count",
+        "type": "number",
+        "default": 1,
+        "required": true,
+        "allowed": [
+          1,
+          2
+        ]
+      },
+      "writer": {
+        "service": "instances",
+        "mapping": "writer_count",
+        "type": "number",
+        "default": 1,
+        "required": true,
+        "fixed": true
+      },
+      "encrypted": {
+        "service": "cluster",
+        "mapping": "storage_encrypted",
+        "type": "boolean",
+        "default": true,
+        "required": true,
+        "fixed": true
+      }
+    },
+    "outputs": {
+      "writer": {
+        "service": "cluster",
+        "mapping": "endpoint",
+        "type": "endpoint"
+      },
+      "reader": {
+        "service": "cluster",
+        "mapping": "reader_endpoint",
+        "type": "endpoint"
+      },
+      "port": {
+        "service": "cluster",
+        "mapping": "port",
+        "type": "number",
+        "value": 5432
+      },
+      "secretArn": {
+        "service": "cluster",
+        "mapping": "master_user_secret.secret_arn",
+        "type": "arn"
+      }
+    },
+    "dependencies": [
+      "landing/account@1.0.0",
+      "landing/region@1.0.0",
+      "landing/vpc@1.0.0",
+      "landing/dns@1.0.0",
+      "landing/logs@1.0.0",
+      "landing/keylogs@1.0.0",
+      "landing/databasea@1.0.0",
+      "landing/databaseb@1.0.0",
+      "landing/databasec@1.0.0",
+      "landing/keydatabase@1.0.0",
+      "landing/secrets@1.0.0",
+      "landing/keysecrets@1.0.0"
+    ],
+    "references": [
+      {
+        "id": "DR-15",
+        "title": "Restore test",
+        "source": "Enterprise library"
+      }
+    ]
+  },
+  {
+    "id": "cloud/database/variant/regional-ha@1.0.0",
+    "type": "Variant",
+    "logical": "cloud/database/variant/regional-ha",
+    "label": "Regional HA",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "parent": "cloud/database/blueprint/aurora@1.0.0",
+    "defaults": {
+      "readers": 1
+    }
+  },
+  {
+    "id": "cloud/database/variant/read-scaled@1.0.0",
+    "type": "Variant",
+    "logical": "cloud/database/variant/read-scaled",
+    "label": "Read Scaled",
+    "version": "1.0.0",
+    "owner": "Cloud Platform",
+    "parent": "cloud/database/blueprint/aurora@1.0.0",
+    "defaults": {
+      "readers": 2
+    }
+  },
+  {
+    "id": "orders/app@1",
+    "type": "Subsystem",
+    "logical": "orders/app",
+    "label": "Orders application",
+    "version": "1",
+    "owner": "Order Engineering",
+    "instances": {
+      "web": {
+        "existing": "Web",
+        "inputs": {
+          "api": {
+            "type": "endpoint"
+          }
+        },
+        "outputs": {},
+        "design": {
+          "storage": "Encrypted volumes, logs and backups",
+          "transport": "TLS with certificate verification"
+        }
+      },
+      "api": {
+        "existing": "API",
+        "inputs": {
+          "database": {
+            "type": "endpoint"
+          }
+        },
+        "outputs": {
+          "endpoint": {
+            "type": "endpoint"
+          }
+        },
+        "design": {
+          "storage": "Encrypted volumes, logs and backups",
+          "transport": "TLS with certificate verification"
+        }
+      }
+    },
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420"
+  },
+  {
+    "id": "orders/data@1",
+    "type": "Subsystem",
+    "logical": "orders/data",
+    "label": "Orders database",
+    "version": "1",
+    "owner": "Order Engineering",
+    "instances": {
+      "oracle": {
+        "existing": "Oracle",
+        "inputs": {},
+        "outputs": {
+          "writer": {
+            "type": "endpoint"
+          }
+        },
+        "design": {
+          "storage": "Encrypted volumes, logs and backups",
+          "transport": "TLS with certificate verification"
+        }
+      }
+    },
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420"
+  },
+  {
+    "id": "orders/batch@1",
+    "type": "Subsystem",
+    "logical": "orders/batch",
+    "label": "Orders batch",
+    "version": "1",
+    "owner": "Order Engineering",
+    "instances": {
+      "batch": {
+        "existing": "Batch",
+        "inputs": {
+          "database": {
+            "type": "endpoint"
+          }
+        },
+        "outputs": {},
+        "design": {
+          "storage": "Encrypted volumes, logs and backups",
+          "transport": "TLS with certificate verification"
+        }
+      }
+    },
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420"
+  },
+  {
+    "id": "orders/app@2",
+    "type": "Subsystem",
+    "logical": "orders/app",
+    "label": "Orders application",
+    "version": "2",
+    "owner": "Order Engineering",
+    "instances": {
+      "web": {
+        "variant": "cloud/compute/variant/public-web@1.0.0",
+        "inputs": {}
+      },
+      "api": {
+        "variant": "cloud/compute/variant/private-api@1.0.0",
+        "inputs": {}
+      }
+    },
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420"
+  },
+  {
+    "id": "orders/storage@1",
+    "type": "Subsystem",
+    "logical": "orders/storage",
+    "label": "Orders exports",
+    "version": "1",
+    "owner": "Order Engineering",
+    "instances": {
+      "bucket": {
+        "variant": "cloud/storage/variant/standard@1.0.0",
+        "inputs": {}
+      }
+    },
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420"
+  },
+  {
+    "id": "orders/data@2",
+    "type": "Subsystem",
+    "logical": "orders/data",
+    "label": "Orders database",
+    "version": "2",
+    "owner": "Order Engineering",
+    "instances": {
+      "db": {
+        "variant": "cloud/database/variant/regional-ha@1.0.0",
+        "inputs": {}
+      }
+    },
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420"
+  },
+  {
+    "id": "orders/data@3",
+    "type": "Subsystem",
+    "logical": "orders/data",
+    "label": "Orders database",
+    "version": "3",
+    "owner": "Order Engineering",
+    "instances": {
+      "db": {
+        "variant": "cloud/database/variant/read-scaled@1.0.0",
+        "inputs": {}
+      }
+    },
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420"
+  },
+  {
+    "id": "orders/batch@2",
+    "type": "Subsystem",
+    "logical": "orders/batch",
+    "label": "Orders batch",
+    "version": "2",
+    "owner": "Order Engineering",
+    "instances": {
+      "batch": {
+        "variant": "cloud/compute/variant/private-worker@1.0.0",
+        "inputs": {}
+      }
+    },
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420"
+  },
+  {
+    "id": "billing/app@1",
+    "type": "Subsystem",
+    "logical": "billing/app",
+    "label": "Billing application",
+    "version": "1",
+    "owner": "Billing Engineering",
+    "instances": {
+      "api": {
+        "variant": "cloud/compute/variant/private-api@1.0.0",
+        "inputs": {
+          "max": 8
+        }
+      }
+    },
+    "unit": "Finance",
+    "classification": "Restricted",
+    "costCenter": "CC-810"
+  },
+  {
+    "id": "billing/storage@1",
+    "type": "Subsystem",
+    "logical": "billing/storage",
+    "label": "Billing records",
+    "version": "1",
+    "owner": "Billing Engineering",
+    "instances": {
+      "bucket": {
+        "variant": "cloud/storage/variant/regulated@1.0.0",
+        "inputs": {
+          "prefix": "billing/"
+        }
+      }
+    },
+    "unit": "Finance",
+    "classification": "Restricted",
+    "costCenter": "CC-810"
+  },
+  {
+    "id": "orders@current",
+    "type": "Snapshot",
+    "logical": "orders",
+    "label": "Orders",
+    "version": "current",
+    "owner": "Order Engineering",
+    "role": "current",
+    "subsystems": {
+      "app": "orders/app@1",
+      "data": "orders/data@1",
+      "batch": "orders/batch@1"
+    },
+    "bindings": [
+      {
+        "source": "app.web",
+        "input": "api",
+        "target": "app.api",
+        "output": "endpoint",
+        "transport": "TLS",
+        "peerAuthentication": "CA and hostname verification"
+      },
+      {
+        "source": "app.api",
+        "input": "database",
+        "target": "data.oracle",
+        "output": "writer",
+        "transport": "TLS",
+        "peerAuthentication": "Oracle TCPS server DN verification"
+      },
+      {
+        "source": "batch.batch",
+        "input": "database",
+        "target": "data.oracle",
+        "output": "writer",
+        "transport": "TLS",
+        "peerAuthentication": "Oracle TCPS server DN verification"
+      }
+    ],
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420"
+  },
+  {
+    "id": "orders@hybrid",
+    "type": "Snapshot",
+    "logical": "orders",
+    "label": "Orders",
+    "version": "hybrid",
+    "owner": "Order Engineering",
+    "role": "hybrid",
+    "subsystems": {
+      "app": "orders/app@2",
+      "data": "orders/data@1",
+      "batch": "orders/batch@1",
+      "storage": "orders/storage@1"
+    },
+    "bindings": [
+      {
+        "source": "app.web",
+        "input": "api",
+        "target": "app.api",
+        "output": "endpoint",
+        "transport": "TLS",
+        "peerAuthentication": "CA and hostname verification"
+      },
+      {
+        "source": "app.api",
+        "input": "database",
+        "target": "data.oracle",
+        "output": "writer",
+        "transport": "TLS",
+        "peerAuthentication": "Oracle TCPS server DN verification"
+      },
+      {
+        "source": "batch.batch",
+        "input": "database",
+        "target": "data.oracle",
+        "output": "writer",
+        "transport": "TLS",
+        "peerAuthentication": "Oracle TCPS server DN verification"
+      },
+      {
+        "source": "app.api",
+        "input": "bucket",
+        "target": "storage.bucket",
+        "output": "bucketArn",
+        "transport": "TLS",
+        "peerAuthentication": "AWS endpoint certificate and signed requests"
+      }
+    ],
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420",
+    "derivedFrom": "orders@current",
+    "dependencies": [
+      "landing/route@1.0.0"
+    ],
+    "description": "Private TLS path to retained Oracle"
+  },
+  {
+    "id": "orders@target",
+    "type": "Snapshot",
+    "logical": "orders",
+    "label": "Orders",
+    "version": "target",
+    "owner": "Order Engineering",
+    "role": "target",
+    "subsystems": {
+      "app": "orders/app@2",
+      "data": "orders/data@2",
+      "batch": "orders/batch@2",
+      "storage": "orders/storage@1"
+    },
+    "bindings": [
+      {
+        "source": "app.web",
+        "input": "api",
+        "target": "app.api",
+        "output": "endpoint",
+        "transport": "TLS",
+        "peerAuthentication": "CA and hostname verification"
+      },
+      {
+        "source": "app.api",
+        "input": "database",
+        "target": "data.db",
+        "output": "writer",
+        "transport": "TLS",
+        "peerAuthentication": "sslmode=verify-full"
+      },
+      {
+        "source": "batch.batch",
+        "input": "database",
+        "target": "data.db",
+        "output": "reader",
+        "transport": "TLS",
+        "peerAuthentication": "sslmode=verify-full"
+      },
+      {
+        "source": "app.api",
+        "input": "bucket",
+        "target": "storage.bucket",
+        "output": "bucketArn",
+        "transport": "TLS",
+        "peerAuthentication": "AWS endpoint certificate and signed requests"
+      },
+      {
+        "source": "batch.batch",
+        "input": "bucket",
+        "target": "storage.bucket",
+        "output": "bucketArn",
+        "transport": "TLS",
+        "peerAuthentication": "AWS endpoint certificate and signed requests"
+      }
+    ],
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420",
+    "derivedFrom": "orders@hybrid",
+    "description": "Proposed Oracle conversion to Aurora and private batch compute"
+  },
+  {
+    "id": "orders@alternative",
+    "type": "Snapshot",
+    "logical": "orders",
+    "label": "Orders",
+    "version": "alternative",
+    "owner": "Order Engineering",
+    "role": "alternative",
+    "subsystems": {
+      "app": "orders/app@2",
+      "data": "orders/data@3",
+      "batch": "orders/batch@2",
+      "storage": "orders/storage@1"
+    },
+    "bindings": [
+      {
+        "source": "app.web",
+        "input": "api",
+        "target": "app.api",
+        "output": "endpoint",
+        "transport": "TLS",
+        "peerAuthentication": "CA and hostname verification"
+      },
+      {
+        "source": "app.api",
+        "input": "database",
+        "target": "data.db",
+        "output": "writer",
+        "transport": "TLS",
+        "peerAuthentication": "sslmode=verify-full"
+      },
+      {
+        "source": "batch.batch",
+        "input": "database",
+        "target": "data.db",
+        "output": "reader",
+        "transport": "TLS",
+        "peerAuthentication": "sslmode=verify-full"
+      },
+      {
+        "source": "app.api",
+        "input": "bucket",
+        "target": "storage.bucket",
+        "output": "bucketArn",
+        "transport": "TLS",
+        "peerAuthentication": "AWS endpoint certificate and signed requests"
+      },
+      {
+        "source": "batch.batch",
+        "input": "bucket",
+        "target": "storage.bucket",
+        "output": "bucketArn",
+        "transport": "TLS",
+        "peerAuthentication": "AWS endpoint certificate and signed requests"
+      }
+    ],
+    "unit": "Commerce",
+    "classification": "Confidential",
+    "costCenter": "CC-420",
+    "derivedFrom": "orders@target",
+    "description": "Second Aurora reader"
+  },
+  {
+    "id": "billing@hybrid",
+    "type": "Snapshot",
+    "logical": "billing",
+    "label": "Billing",
+    "version": "hybrid",
+    "owner": "Billing Engineering",
+    "role": "hybrid",
+    "subsystems": {
+      "app": "billing/app@1",
+      "storage": "billing/storage@1"
+    },
+    "bindings": [
+      {
+        "source": "app.api",
+        "input": "bucket",
+        "target": "storage.bucket",
+        "output": "bucketArn",
+        "transport": "TLS",
+        "peerAuthentication": "AWS endpoint certificate and signed requests"
+      }
+    ],
+    "unit": "Finance",
+    "classification": "Restricted",
+    "costCenter": "CC-810"
+  }
+]

@@ -1,0 +1,60 @@
+up:
+    docker compose up --build -d --wait --wait-timeout 120
+    just check
+
+down:
+    docker compose down
+
+logs:
+    docker compose logs -f
+
+check:
+    docker compose exec -T web sh -ec 'for i in $(seq 1 120); do if wget -qO- http://127.0.0.1/api/health | grep -q "\"ready\":true"; then wget -qO- http://127.0.0.1/api/catalog | grep -q "cloud/compute/blueprint/ec2@1.0.0"; wget -qO- http://127.0.0.1/api/counts; exit 0; fi; sleep 1; done; exit 1'
+
+test:
+    docker compose up -d --wait db graph
+    docker compose run --rm tools go test -count=1 ./...
+    docker compose run --rm browser npm ci --no-audit
+    docker compose run --rm browser npm test
+    docker compose run --rm browser npx tsc
+
+e2e:
+    #!/bin/sh
+    set -eu
+    export COMPOSE_PROJECT_NAME=catalog-test-$$-$(date +%s) PORT=0
+    trap 'docker compose down -v' EXIT
+    just up
+    docker compose run --rm browser npm ci --no-audit
+    docker compose run --rm browser npx playwright test journey.spec.ts --output=/tmp/results
+    snapshot() {
+      docker compose exec -T web wget -qO- 'http://127.0.0.1/api/export?id=orders@proposal' | cksum
+      docker compose exec -T web wget -qO- 'http://127.0.0.1/api/plan?id=orders@proposal' | cksum
+      docker compose exec -T web wget -qO- 'http://127.0.0.1/api/impact?id=terraform/asg@1.0.0&context=orders@target' | cksum
+      docker compose exec -T web wget -qO- 'http://127.0.0.1/api/impact?id=cloud/compute/variant/private-api@1.1.0'
+    }
+    just check
+    before=$(snapshot)
+    docker compose exec -T db psql -U postgres -v ON_ERROR_STOP=1 -c 'UPDATE projection SET checkpoint=1'
+    just check
+    test "$before" = "$(snapshot)"
+    just down
+    just up
+    test "$before" = "$(snapshot)"
+    just rebuild-graph
+    test "$before" = "$(snapshot)"
+
+seed-scale:
+    #!/bin/sh
+    set -eu
+    export COMPOSE_PROJECT_NAME=catalog-scale PORT=0
+    just up
+    docker compose exec -T web wget -T 300 -qO- --post-data='' http://127.0.0.1/api/scale
+    just check
+
+verify-scale:
+    docker compose -p catalog-scale run --rm browser npm ci --no-audit
+    docker compose -p catalog-scale run --rm browser npx playwright test scale.spec.ts --output=/tmp/results
+
+rebuild-graph:
+    docker compose exec -T web wget -qO- --post-data='' http://127.0.0.1/api/rebuild
+    just check

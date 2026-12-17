@@ -1,0 +1,180 @@
+.ct-topology {
+  container-type: inline-size;
+}
+.ct-topology .ct-layers,
+.ct-topology .ct-layers label,
+.ct-jump strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ct-topology .ct-layers {
+  margin: 0 0 12px;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+}
+.ct-topology .ct-layers label {
+  color: var(--dim);
+  cursor: pointer;
+}
+.ct-topology .ct-layers input {
+  margin: 0;
+  width: 14px;
+  accent-color: var(--accent);
+}
+.ct-grid {
+  background:
+    radial-gradient(#dbe6f4 1px, transparent 1px) 0 0/16px 16px,
+    #f8fbff;
+  padding: 18px 7px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.ct-level,
+.ct-routes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.ct-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 8px;
+}
+.ct-grid .ct-node {
+  max-width: 340px;
+  width: 100%;
+  flex: 1;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  color: var(--ink);
+  white-space: normal;
+  text-align: left;
+  background: white;
+  border-radius: 9px;
+  padding: 12px;
+  font-size: 13px;
+  border: 1px solid #b8cfe9;
+  box-shadow: 0 2px 4px #0035680b;
+}
+.ct-routes {
+  position: relative;
+  padding: 34px 0 48px;
+}
+.ct-route {
+  display: grid;
+  padding: 0 3px;
+  color: #8ca7c5;
+}
+.ct-route[data-changed="true"] {
+  color: #497ecc;
+}
+.ct-route[data-focus="true"] {
+  color: var(--accent);
+  z-index: 1;
+}
+.ct-route .ct-line {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 35px;
+  pointer-events: none;
+  top: 0;
+}
+.ct-route .ct-line:last-of-type {
+  top: auto;
+  bottom: 0;
+  height: 49px;
+}
+.ct-route .ct-line path {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.ct-route i {
+  position: absolute;
+  bottom: 0;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top: 8px solid currentColor;
+  border-bottom: 0;
+}
+.ct-grid .ct-edge,
+.ct-grid .ct-jump {
+  white-space: normal;
+  color: var(--dim);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ct-grid .ct-edge {
+  width: 100%;
+  justify-self: center;
+  max-width: 220px;
+  text-align: center;
+}
+.ct-grid .ct-edge span,
+.ct-grid .ct-jump span {
+  display: block;
+}
+.ct-edge span svg {
+  vertical-align: middle;
+}
+.ct-edge [data-changed="true"],
+.ct-jump [data-changed="true"] {
+  color: #144daf;
+  font-weight: 600;
+}
+.ct-route[data-changed="true"] .ct-edge {
+  border-color: #b4cdf9;
+  background: #f3f8ff;
+}
+.ct-grid button:is(:hover, [aria-pressed="true"], :focus-visible) {
+  background: #eaf3ff;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ct-grid .ct-jump {
+  display: none;
+  text-align: left;
+  margin: 5px 0 0;
+  width: 100%;
+  max-width: 340px;
+}
+.ct-jump strong {
+  color: var(--ink);
+}
+.ct-level.ct-compact {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  row-gap: 14px;
+}
+.ct-compact + .ct-level {
+  margin-top: 20px;
+}
+.ct-compact .ct-jump {
+  display: block;
+}
+@container (max-width:550px) {
+  .ct-routes {
+    display: none;
+  }
+  .ct-level,
+  .ct-level.ct-compact {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    row-gap: 20px;
+  }
+  .ct-level + * + .ct-level {
+    margin-top: 20px;
+  }
+  .ct-slot .ct-jump {
+    display: block;
+  }
+}

@@ -1,0 +1,609 @@
+[
+  {
+    "id": "platform/ecommerce@2.4.1",
+    "logical": "platform/ecommerce",
+    "type": "Platform",
+    "label": "Ecommerce",
+    "version": "2.4.1",
+    "owner": "Commerce Engineering",
+    "applications": [
+      "orders",
+      "billing"
+    ],
+    "nodes": {
+      "buyer": {
+        "label": "Shopper",
+        "icon": "user",
+        "caption": "Browser",
+        "description": "Starts checkout and requests a receipt."
+      },
+      "web": {
+        "label": "Storefront",
+        "icon": "ec2",
+        "caption": "Orders · Web",
+        "description": "Public Web serves the checkout experience from private EC2 instances.",
+        "snapshot": "orders@target"
+      },
+      "api": {
+        "label": "Orders API",
+        "icon": "asg",
+        "caption": "Orders · API",
+        "description": "Private API coordinates checkout and exports.",
+        "snapshot": "orders@target"
+      },
+      "db": {
+        "label": "Order ledger",
+        "icon": "aurora",
+        "caption": "Aurora PostgreSQL",
+        "description": "Regional HA cluster with a writer and a reader.",
+        "snapshot": "orders@target"
+      },
+      "bucket": {
+        "label": "Order exports",
+        "icon": "s3",
+        "caption": "Standard storage",
+        "description": "Prefix-scoped access for Orders workloads.",
+        "snapshot": "orders@target"
+      },
+      "batch": {
+        "label": "Reporting",
+        "icon": "ec2",
+        "caption": "Orders · Batch",
+        "description": "Private Worker reads order history and generates reports.",
+        "snapshot": "orders@target"
+      },
+      "billing": {
+        "label": "Billing API",
+        "icon": "asg",
+        "caption": "Billing · API",
+        "description": "Receives a proposed payment request from Orders.",
+        "snapshot": "billing@hybrid"
+      },
+      "records": {
+        "label": "Invoices",
+        "icon": "s3",
+        "caption": "Regulated storage",
+        "description": "Governance retention of 365 days.",
+        "snapshot": "billing@hybrid"
+      },
+      "internet": {
+        "label": "Internet",
+        "icon": "internet",
+        "caption": "Public boundary",
+        "description": "Public clients resolve the storefront DNS name."
+      },
+      "gateway": {
+        "label": "Internet gateway",
+        "icon": "igw",
+        "caption": "VPC ingress",
+        "description": "Existing landing-zone routing to the public load balancer."
+      },
+      "waf": {
+        "label": "AWS WAF",
+        "icon": "waf",
+        "caption": "Web ACL",
+        "description": "Regional web ACL associated with the external ALB."
+      },
+      "front": {
+        "label": "Public ALB",
+        "icon": "alb",
+        "caption": "Ingress subnets",
+        "description": "ACM certificate and HTTPS health checks in both zones.",
+        "snapshot": "orders@target"
+      },
+      "internal": {
+        "label": "Internal ALB",
+        "icon": "alb",
+        "caption": "Private subnets",
+        "description": "Only the named storefront security group is a declared client.",
+        "snapshot": "orders@target"
+      },
+      "sg": {
+        "label": "DB access",
+        "icon": "sg",
+        "caption": "Security group",
+        "description": "Allow the API and reporting worker on TCP 5432.",
+        "snapshot": "orders@target"
+      },
+      "weba": {
+        "label": "Web fleet",
+        "icon": "ec2",
+        "caption": "Private · 1a",
+        "description": "Part of the same Web Auto Scaling group across both zones.",
+        "snapshot": "orders@target"
+      },
+      "apia": {
+        "label": "API fleet",
+        "icon": "ec2",
+        "caption": "Private · 1a",
+        "description": "Part of the same API Auto Scaling group across both zones.",
+        "snapshot": "orders@target"
+      },
+      "dba": {
+        "label": "Aurora writer",
+        "icon": "aurora",
+        "caption": "Database · 1a",
+        "description": "Private DB subnet. Encrypted storage and backups.",
+        "snapshot": "orders@target"
+      },
+      "webb": {
+        "label": "Web fleet",
+        "icon": "ec2",
+        "caption": "Private · 1b",
+        "description": "Part of the same Web Auto Scaling group across both zones.",
+        "snapshot": "orders@target"
+      },
+      "apib": {
+        "label": "API fleet",
+        "icon": "ec2",
+        "caption": "Private · 1b",
+        "description": "Part of the same API Auto Scaling group across both zones.",
+        "snapshot": "orders@target"
+      },
+      "dbb": {
+        "label": "Aurora reader",
+        "icon": "aurora",
+        "caption": "Database · 1b",
+        "description": "Private DB subnet. Encrypted storage and backups.",
+        "snapshot": "orders@target"
+      }
+    },
+    "flows": [
+      {
+        "source": "buyer",
+        "target": "web",
+        "kind": "opensCheckout",
+        "label": "Opens checkout",
+        "layer": "functional",
+        "detail": "Shopper opens the Orders checkout page."
+      },
+      {
+        "source": "web",
+        "target": "api",
+        "kind": "submitsOrder",
+        "label": "Submits order",
+        "layer": "functional",
+        "detail": "The storefront submits the cart to the Orders API."
+      },
+      {
+        "source": "api",
+        "target": "db",
+        "kind": "writesOrder",
+        "label": "Writes order",
+        "layer": "functional",
+        "detail": "The API persists the order through the writer endpoint."
+      },
+      {
+        "source": "api",
+        "target": "billing",
+        "kind": "requestsPayment",
+        "label": "Requests payment",
+        "layer": "functional",
+        "detail": "Proposed platform interaction. Billing receives a payment request."
+      },
+      {
+        "source": "billing",
+        "target": "records",
+        "kind": "archivesInvoice",
+        "label": "Archives invoice",
+        "layer": "functional",
+        "detail": "Billing archives an invoice under its regulated prefix."
+      },
+      {
+        "source": "api",
+        "target": "bucket",
+        "kind": "exportsOrders",
+        "label": "Exports orders",
+        "layer": "functional",
+        "detail": "The API writes export objects to the Orders bucket."
+      },
+      {
+        "source": "batch",
+        "target": "db",
+        "kind": "readsHistory",
+        "label": "Reads history",
+        "layer": "functional",
+        "detail": "Reporting queries the Aurora reader endpoint."
+      },
+      {
+        "source": "batch",
+        "target": "bucket",
+        "kind": "publishesReport",
+        "label": "Publishes report",
+        "layer": "functional",
+        "detail": "The worker stores reports in the shared export bucket."
+      },
+      {
+        "source": "internet",
+        "target": "gateway",
+        "kind": "routesInbound",
+        "label": "HTTPS",
+        "layer": "network",
+        "detail": "Public traffic enters through the existing gateway."
+      },
+      {
+        "source": "gateway",
+        "target": "front",
+        "kind": "routesToIngress",
+        "label": "TCP 443",
+        "layer": "network",
+        "detail": "Ingress routing reaches the internet-facing ALB across two public subnets."
+      },
+      {
+        "source": "waf",
+        "target": "front",
+        "kind": "filtersIngress",
+        "label": "Inspects",
+        "layer": "network",
+        "detail": "Web ACL association filters requests at the ALB. This is a control relationship."
+      },
+      {
+        "source": "front",
+        "target": "weba",
+        "kind": "forwardsHTTPS",
+        "label": "HTTPS",
+        "layer": "network",
+        "detail": "TLS to private Web targets. The ALB does not validate target certificates."
+      },
+      {
+        "source": "weba",
+        "target": "internal",
+        "kind": "callsPrivateAPI",
+        "label": "TLS 443",
+        "layer": "network",
+        "detail": "Web verifies the internal ALB hostname and certificate."
+      },
+      {
+        "source": "internal",
+        "target": "apia",
+        "kind": "forwardsHTTPS",
+        "label": "HTTPS",
+        "layer": "network",
+        "detail": "TLS to API targets and health checks. Target certificates are not validated by ALB."
+      },
+      {
+        "source": "apia",
+        "target": "dba",
+        "kind": "connectsToWriter",
+        "label": "TLS 5432",
+        "layer": "network",
+        "detail": "Both API zones connect to the writer endpoint with sslmode=verify-full."
+      },
+      {
+        "source": "front",
+        "target": "webb",
+        "kind": "forwardsHTTPS",
+        "label": "HTTPS",
+        "layer": "network",
+        "detail": "TLS to private Web targets. The ALB does not validate target certificates."
+      },
+      {
+        "source": "webb",
+        "target": "internal",
+        "kind": "callsPrivateAPI",
+        "label": "TLS 443",
+        "layer": "network",
+        "detail": "Web verifies the internal ALB hostname and certificate."
+      },
+      {
+        "source": "internal",
+        "target": "apib",
+        "kind": "forwardsHTTPS",
+        "label": "HTTPS",
+        "layer": "network",
+        "detail": "TLS to API targets and health checks. Target certificates are not validated by ALB."
+      },
+      {
+        "source": "apib",
+        "target": "dba",
+        "kind": "connectsToWriter",
+        "label": "TLS 5432",
+        "layer": "network",
+        "detail": "Both API zones connect to the writer endpoint with sslmode=verify-full."
+      },
+      {
+        "source": "sg",
+        "target": "dba",
+        "kind": "allowsPostgres",
+        "label": "Allows 5432",
+        "layer": "network",
+        "detail": "The DB security group allows named client groups only."
+      },
+      {
+        "source": "sg",
+        "target": "dbb",
+        "kind": "allowsPostgres",
+        "label": "Allows 5432",
+        "layer": "network",
+        "detail": "The reporting worker connects to the reader with sslmode=verify-full."
+      }
+    ]
+  },
+  {
+    "id": "platform/transfer@3.2.0",
+    "logical": "platform/transfer",
+    "type": "Platform",
+    "label": "Data Transfer Hub",
+    "version": "3.2.0",
+    "owner": "Data Platforms",
+    "applications": [],
+    "nodes": {
+      "ui": {
+        "label": "Transfer console",
+        "icon": "user",
+        "caption": "Operator",
+        "description": "Creates transfer jobs and checks progress."
+      },
+      "cdn": {
+        "label": "CloudFront",
+        "icon": "cloudfront",
+        "caption": "Distribution",
+        "description": "Serves the console from a private S3 origin."
+      },
+      "site": {
+        "label": "Console assets",
+        "icon": "s3",
+        "caption": "Amazon S3",
+        "description": "Static application files."
+      },
+      "auth": {
+        "label": "Cognito",
+        "icon": "cognito",
+        "caption": "OpenID Connect",
+        "description": "Federated sign-in through an OIDC identity provider."
+      },
+      "api": {
+        "label": "AppSync",
+        "icon": "appsync",
+        "caption": "GraphQL API",
+        "description": "Accepts authenticated job mutations and status queries."
+      },
+      "table": {
+        "label": "DynamoDB",
+        "icon": "dynamodb",
+        "caption": "Job registry",
+        "description": "Tracks declared transfer job parameters."
+      },
+      "resolver": {
+        "label": "Job resolver",
+        "icon": "lambda",
+        "caption": "AWS Lambda",
+        "description": "Translates GraphQL mutations into workflow inputs."
+      },
+      "workflow": {
+        "label": "Step Functions",
+        "icon": "stepfunctions",
+        "caption": "Transfer workflow",
+        "description": "Coordinates the replication job."
+      },
+      "stack": {
+        "label": "CloudFormation",
+        "icon": "cloudformation",
+        "caption": "Job template",
+        "description": "Describes the task and its configuration."
+      },
+      "worker": {
+        "label": "Fargate",
+        "icon": "fargate",
+        "caption": "Replication task",
+        "description": "Runs the transfer container."
+      },
+      "templates": {
+        "label": "Templates",
+        "icon": "s3",
+        "caption": "Managed S3 bucket",
+        "description": "S3, DynamoDB and ECR replication component templates."
+      },
+      "image": {
+        "label": "Container image",
+        "icon": "ecr",
+        "caption": "Managed ECR",
+        "description": "Supplies a pinned replication image."
+      },
+      "role": {
+        "label": "Task role",
+        "icon": "iam",
+        "caption": "Scoped access",
+        "description": "Declared access to named source and destination resources."
+      },
+      "key": {
+        "label": "Encryption key",
+        "icon": "kms",
+        "caption": "Customer managed",
+        "description": "Referenced by the destination bucket."
+      },
+      "dest": {
+        "label": "Destination",
+        "icon": "s3",
+        "caption": "Private bucket",
+        "description": "Receives encrypted replicated objects."
+      }
+    },
+    "flows": [
+      {
+        "source": "ui",
+        "target": "cdn",
+        "kind": "loadsConsole",
+        "label": "Loads console",
+        "layer": "functional",
+        "detail": "Operator requests the console over HTTPS."
+      },
+      {
+        "source": "cdn",
+        "target": "site",
+        "kind": "fetchesAssets",
+        "label": "Fetches assets",
+        "layer": "functional",
+        "detail": "CloudFront reads static assets from the S3 origin."
+      },
+      {
+        "source": "ui",
+        "target": "auth",
+        "kind": "signsIn",
+        "label": "Signs in",
+        "layer": "functional",
+        "detail": "The operator signs in through Cognito and an OIDC provider."
+      },
+      {
+        "source": "ui",
+        "target": "api",
+        "kind": "submitsJob",
+        "label": "Submits job",
+        "layer": "functional",
+        "detail": "The console sends a GraphQL mutation."
+      },
+      {
+        "source": "api",
+        "target": "resolver",
+        "kind": "invokesResolver",
+        "label": "Invokes",
+        "layer": "functional",
+        "detail": "AppSync invokes the Lambda resolver."
+      },
+      {
+        "source": "resolver",
+        "target": "table",
+        "kind": "recordsJob",
+        "label": "Records job",
+        "layer": "functional",
+        "detail": "The resolver stores job parameters in DynamoDB."
+      },
+      {
+        "source": "resolver",
+        "target": "workflow",
+        "kind": "startsWorkflow",
+        "label": "Starts job",
+        "layer": "functional",
+        "detail": "Lambda starts the transfer workflow."
+      },
+      {
+        "source": "workflow",
+        "target": "stack",
+        "kind": "createsStack",
+        "label": "Creates stack",
+        "layer": "functional",
+        "detail": "The workflow requests a replication stack."
+      },
+      {
+        "source": "stack",
+        "target": "templates",
+        "kind": "readsTemplate",
+        "label": "Reads template",
+        "layer": "functional",
+        "detail": "CloudFormation reads the selected component template."
+      },
+      {
+        "source": "stack",
+        "target": "worker",
+        "kind": "definesTask",
+        "label": "Defines task",
+        "layer": "functional",
+        "detail": "The template defines the Fargate replication task."
+      },
+      {
+        "source": "worker",
+        "target": "image",
+        "kind": "pullsImage",
+        "label": "Pulls image",
+        "layer": "functional",
+        "detail": "Fargate pulls the replication container from ECR."
+      },
+      {
+        "source": "worker",
+        "target": "dest",
+        "kind": "copiesObjects",
+        "label": "Copies objects",
+        "layer": "functional",
+        "detail": "The replication task writes the destination objects."
+      },
+      {
+        "source": "ui",
+        "target": "auth",
+        "kind": "authenticatesWith",
+        "label": "OIDC",
+        "layer": "network",
+        "detail": "User authentication through an OIDC provider over TLS."
+      },
+      {
+        "source": "ui",
+        "target": "api",
+        "kind": "presentsToken",
+        "label": "JWT · TLS",
+        "layer": "network",
+        "detail": "The GraphQL request carries a user pool token over HTTPS."
+      },
+      {
+        "source": "api",
+        "target": "auth",
+        "kind": "verifiesIssuer",
+        "label": "Verifies JWT",
+        "layer": "network",
+        "detail": "AppSync verifies the token issuer, signature and expiry."
+      },
+      {
+        "source": "api",
+        "target": "resolver",
+        "kind": "authorizesInvoke",
+        "label": "Invoke",
+        "layer": "network",
+        "detail": "Service role permits invoking this resolver only."
+      },
+      {
+        "source": "resolver",
+        "target": "workflow",
+        "kind": "permitsExecution",
+        "label": "IAM",
+        "layer": "network",
+        "detail": "The resolver role permits starting this state machine."
+      },
+      {
+        "source": "workflow",
+        "target": "stack",
+        "kind": "assumesExecutionRole",
+        "label": "IAM",
+        "layer": "network",
+        "detail": "The workflow role is scoped to the replication stack."
+      },
+      {
+        "source": "stack",
+        "target": "templates",
+        "kind": "readsOverTLS",
+        "label": "HTTPS",
+        "layer": "network",
+        "detail": "Template retrieval requires read permission and TLS."
+      },
+      {
+        "source": "worker",
+        "target": "image",
+        "kind": "authenticatesPull",
+        "label": "TLS · IAM",
+        "layer": "network",
+        "detail": "The task execution role permits ECR pull through signed API calls."
+      },
+      {
+        "source": "worker",
+        "target": "role",
+        "kind": "assumesRole",
+        "label": "Assumes",
+        "layer": "network",
+        "detail": "Task credentials authorize object access separately from image pulls."
+      },
+      {
+        "source": "worker",
+        "target": "dest",
+        "kind": "writesOverTLS",
+        "label": "HTTPS",
+        "layer": "network",
+        "detail": "Signed S3 requests over TLS with endpoint verification."
+      },
+      {
+        "source": "key",
+        "target": "dest",
+        "kind": "encryptsAtRest",
+        "label": "SSE-KMS",
+        "layer": "network",
+        "detail": "Destination encryption references the customer managed key."
+      }
+    ]
+  }
+]

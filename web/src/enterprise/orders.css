@@ -1,0 +1,710 @@
+.orders {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  --muted: #586f89;
+  color: #163452;
+}
+.orders nav strong {
+  width: 124px;
+}
+.orders nav a,
+.orders nav b {
+  background: transparent;
+  border: 0;
+  color: #c1d3e6;
+}
+.orders nav b,
+.orders nav a:hover {
+  color: white;
+}
+.orders nav small {
+  margin-left: auto;
+  border: 1px solid #4d637a;
+  padding: 3px 10px;
+  border-radius: 16px;
+}
+.oc-top,
+.oc-spaces,
+.oc-tools,
+.oc-tabs,
+.oc-caption,
+.oc-link,
+.oc-switch,
+.oc-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.oc-top {
+  padding: 14px 22px;
+  justify-content: space-between;
+}
+.oc-tools select {
+  font-size: 13px;
+}
+.oc-spaces {
+  gap: 3px;
+  border: 1px solid #dae5ef;
+  border-radius: 10px;
+  background: #f3f7fb;
+  padding: 3px;
+}
+.oc-spaces a,
+.oc-switch a {
+  background: none;
+  border-color: transparent;
+  color: #49637d;
+  font-weight: 500;
+}
+.oc-spaces a[aria-current="true"] {
+  color: white;
+  background: #163957;
+  box-shadow: 0 1px 4px #00284a20;
+}
+.oc-tabs {
+  border-bottom: 1px solid var(--line);
+  padding: 0 22px;
+  gap: 18px;
+}
+.oc-tabs :is(a, button) {
+  border-radius: 0;
+  padding: 10px 3px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+}
+.oc-tabs [aria-current="true"] {
+  color: var(--blue);
+  border-bottom-color: var(--blue);
+}
+.oc-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.oc-main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 26px clamp(18px, 3vw, 55px) 48px;
+  background: #f6f9fd;
+  container-type: inline-size;
+}
+.oc-inspector {
+  width: clamp(320px, 26vw, 400px);
+  border-left: 1px solid var(--line);
+  padding: 20px 22px;
+  background: white;
+  overflow: auto;
+}
+.oc-caption {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.05px;
+}
+.oc-caption button {
+  margin-left: auto;
+  border: 0;
+  font-size: 20px;
+  padding: 0 7px;
+}
+.oc-main p {
+  color: var(--muted);
+  margin: 0 0 21px;
+  font-size: 14px;
+}
+.oc-board,
+.oc-tree,
+.oc-road,
+.oc-spec,
+.oc-infra {
+  padding: 19px 22px;
+  border-radius: 12px;
+  border: 1px solid #d8e3ee;
+  background: white;
+  margin: 14px 0;
+  box-shadow: 0 2px 3px #17365904;
+}
+.oc-board > .oc-caption,
+.oc-infra > .oc-caption {
+  margin-bottom: 16px;
+}
+.oc-switch {
+  margin-bottom: 16px;
+}
+.oc-switch a {
+  background: white;
+  border-color: var(--line);
+}
+.oc-switch [aria-current="true"],
+.oc-gridline [aria-current="true"],
+.oc-list [aria-current="true"],
+.oc-list [aria-pressed="true"],
+.oc-spec > button[aria-pressed="true"] {
+  background: #e9f2ff;
+  color: #134e98;
+  border-color: #98bff4;
+}
+.oc-link {
+  color: var(--blue);
+  padding: 9px 12px;
+  width: fit-content;
+}
+.oc-main > :is(.oc-board, .oc-infra, .oc-road):first-child {
+  margin-top: 0;
+}
+.oc-identity,
+.oc-card,
+.oc-map > a,
+.oc-zone {
+  display: flex;
+  text-align: left;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.oc-card,
+.oc-map > a,
+.oc-zone {
+  width: 100%;
+  min-height: 72px;
+  border-radius: 9px;
+  border: 1px solid #c9d8e6;
+  padding: 13px;
+}
+.orders
+  :is(.oc-card, .oc-map > a, .oc-zone, .oc-identity)
+  :is(img, svg):first-child {
+  width: 29px;
+  height: 29px;
+  flex: none;
+  color: #3474b8;
+}
+.orders
+  :is(.oc-card, .oc-map > a, .oc-zone, .oc-identity, .oc-list, .oc-gridline)
+  small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  margin-top: 4px;
+}
+.oc-card.info {
+  border-color: #ead29e;
+  background: #fffaf0;
+}
+.oc-card[aria-pressed="true"] {
+  border-color: #2a73d7;
+  box-shadow: 0 0 0 2px #d7eaff;
+  background: #eff6ff;
+}
+.oc-identity {
+  margin: 16px 0;
+  font-size: 18px;
+}
+.oc-inspector .oc-tabs {
+  padding: 0;
+}
+.orders pre {
+  background: #f3f7fb;
+  border: 1px solid #e2eaf1;
+  border-radius: 9px;
+  color: #244862;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    12px/1.8 ui-monospace,
+    monospace;
+  padding: 15px;
+  margin: 16px 0 24px;
+}
+.orders pre b {
+  color: #1761a1;
+  font-weight: 550;
+}
+.oc-next {
+  display: flex;
+  justify-content: space-between;
+  color: var(--blue);
+  border: 0;
+  padding: 11px 0;
+}
+.oc-tree,
+.oc-infra {
+  background-color: white;
+  background-image: radial-gradient(#dfe9f2 0.8px, transparent 0.8px);
+  background-size: 16px 16px;
+  padding: 24px;
+  text-align: center;
+}
+.oc-tree > .oc-card {
+  margin: auto;
+  width: 220px;
+  background: #163957;
+  color: white;
+  border-color: #163957;
+  justify-content: center;
+}
+.oc-tree > .oc-card small {
+  color: #bfd4e9;
+}
+.oc-branches,
+.oc-cards {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 16px;
+}
+.oc-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr));
+  grid-auto-flow: row;
+  gap: 12px;
+}
+.oc-branches {
+  position: relative;
+  padding-top: 48px;
+}
+.oc-branches:before,
+.oc-branch:before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 24px;
+  border-left: 1px solid #92abc6;
+}
+.oc-branch {
+  position: relative;
+  background: #f2f7fc;
+  border: 1px solid #d1dfeb;
+  border-radius: 11px;
+  padding: 10px;
+}
+.oc-branch:before {
+  top: -25px;
+}
+.oc-branch:after {
+  content: "";
+  position: absolute;
+  top: -25px;
+  left: -10px;
+  right: -10px;
+  border-top: 1px solid #92abc6;
+}
+.oc-branch:first-child:after {
+  left: 50%;
+}
+.oc-branch:last-child:after {
+  right: 50%;
+}
+.oc-branch .oc-card {
+  padding: 9px;
+  font-size: 13px;
+  margin-top: 8px;
+  min-height: 61px;
+}
+.oc-branch .oc-card:first-child {
+  background: transparent;
+  border-color: transparent;
+  margin: 0;
+}
+.oc-branch .oc-card:first-child[aria-pressed="true"] {
+  background: #deedff;
+}
+.oc-branch .oc-card svg:first-child {
+  width: 19px !important;
+  height: 19px !important;
+}
+.oc-path,
+.oc-map,
+.oc-spec {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.oc-path + .oc-path {
+  margin-top: 12px;
+}
+.oc-path > div:nth-child(odd),
+.oc-map > :not(.oc-edge) {
+  flex: 1;
+  min-width: 0;
+}
+.oc-edge {
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  color: var(--muted);
+  gap: 2px;
+}
+.oc-map > a svg:last-child {
+  margin-left: auto;
+}
+.oc-spec > div {
+  flex: 1;
+}
+.oc-spec > button {
+  width: 18%;
+  border: 0;
+  flex-wrap: wrap;
+}
+.oc-map + .oc-map {
+  margin-top: 10px;
+}
+.oc-swim {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 22px;
+  margin-top: 20px;
+}
+.oc-list > :is(a, button, div) {
+  display: grid;
+  align-items: center;
+  text-align: left;
+  justify-content: start;
+  gap: 12px;
+  width: 100%;
+  grid-template-columns: 1fr 1.2fr auto;
+  padding: 14px 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.oc-list > button {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.oc-list > .oc-consumers {
+  grid-template-columns: 170px 1fr;
+}
+.oc-consumers a {
+  margin: 3px;
+  font-size: 12px;
+}
+.oc-mid {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  gap: 8px;
+  font-size: 12px;
+}
+.oc-gridline {
+  display: grid;
+  grid-template-columns: 1fr repeat(3, 1.4fr);
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+}
+.oc-gridline a {
+  display: block;
+  text-align: left;
+  padding: 13px;
+}
+.oc-gridline:first-child :is(button, a) {
+  border: 0;
+}
+.oc-gridline:first-child button {
+  justify-content: start;
+}
+.oc-steps {
+  justify-content: space-around;
+}
+.oc-steps b {
+  display: block;
+  font-size: 21px;
+}
+.oc-infra > .lucide {
+  margin-top: 12px;
+}
+.oc-fleet {
+  margin: 12px 0 18px;
+  padding: 16px;
+  background: #fff9f3;
+  border: 1px dashed #e8a25a;
+  border-radius: 12px;
+}
+.oc-fleet > .oc-card {
+  max-width: 330px;
+  margin: 12px auto;
+}
+.oc-zone {
+  background: #eff7ff;
+  border-color: #c8dfee;
+}
+@container (max-width:830px) {
+  .oc-branches {
+    grid-template-columns: repeat(2, 1fr);
+    grid-auto-flow: row;
+    padding-top: 16px;
+  }
+  .oc-branch:before,
+  .oc-branch:after,
+  .oc-branches:before {
+    display: none;
+  }
+  .oc-path .oc-card,
+  .oc-map .oc-card,
+  .oc-map > a {
+    padding: 9px;
+    font-size: 13px;
+  }
+  .oc-gridline {
+    font-size: 12px;
+  }
+}
+@container (max-width:650px) {
+  .oc-path,
+  .oc-map,
+  .oc-spec {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .oc-edge svg {
+    transform: rotate(90deg);
+  }
+  .oc-spec > button {
+    width: 100%;
+  }
+  .oc-list > :is(a, button, div),
+  .oc-list > .oc-consumers {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .oc-list > a svg {
+    display: none;
+  }
+  .oc-road {
+    padding: 8px;
+  }
+  .oc-gridline {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+  .oc-gridline > :first-child {
+    grid-column: 1/-1;
+  }
+  .oc-gridline a {
+    padding: 7px;
+    overflow-wrap: anywhere;
+  }
+  .oc-swim,
+  .oc-branches {
+    grid-template-columns: 1fr;
+  }
+  .oc-main :is(.oc-board, .oc-tree, .oc-spec, .oc-infra) {
+    padding: 13px;
+  }
+}
+@media (max-width: 930px) {
+  .oc-inspector {
+    position: absolute;
+    inset: 0 0 0 auto;
+    box-shadow: -8px 0 22px #10284321;
+    max-width: 100%;
+  }
+  .oc-top {
+    padding: 9px;
+  }
+  .oc-tabs {
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .oc-tools {
+    margin-left: auto;
+  }
+}
+@media (max-width: 600px) {
+  .orders nav {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .orders nav strong {
+    width: auto;
+    font-size: 15px;
+  }
+  .orders nav small {
+    font-size: 10px;
+  }
+  .orders nav a {
+    padding: 4px;
+  }
+  .oc-tabs {
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  .oc-spaces {
+    gap: 0;
+  }
+  .oc-spaces a {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .oc-spaces a svg {
+    display: none;
+  }
+  .oc-main {
+    padding: 17px 12px;
+  }
+  .oc-inspector {
+    width: 100%;
+  }
+}
+.orders .oc-tree > .oc-card :is(svg, small) {
+  color: #d3e6ff;
+}
+.orders nav .oc-guide {
+  margin-left: auto;
+  color: white;
+  background: #264863;
+}
+.orders nav small {
+  margin-left: 8px;
+}
+.oc-tour,
+.oc-binding {
+  border-bottom: 1px solid #b9d5ee;
+  background: #edf6ff;
+  color: #194b80;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 22px;
+}
+.oc-tour span {
+  flex: 1;
+}
+.oc-tour button {
+  padding: 5px 11px;
+}
+.oc-binding {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 20px;
+  border-radius: 8px;
+  padding: 13px 15px;
+  border: none;
+}
+.oc-binding small {
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.oc-main .oc-card.info svg:first-child {
+  color: #ad750b;
+}
+@media (max-width: 750px) {
+  .orders nav small,
+  .orders nav strong,
+  .orders nav .oc-guide svg {
+    display: none;
+  }
+  .orders nav .oc-guide {
+    font-size: 12px;
+  }
+  .oc-tour {
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+    padding: 8px;
+  }
+  .oc-tour span {
+    min-width: 65%;
+  }
+}
+
+.oc-parent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+.oc-parent a,
+.oc-exchange:hover {
+  color: #185abb;
+}
+.oc-exchange {
+  padding: 5px 6px;
+  border: 0;
+}
+.oc-switch code {
+  padding: 5px 8px;
+  background: #eff5fb;
+  border-radius: 4px;
+}
+
+.oc-tools .oc-guide {
+  width: auto;
+  padding: 6px 10px;
+  background: #e9f2fc;
+  color: #184478;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  .oc-tools {
+    flex-wrap: wrap;
+  }
+  .oc-tools .oc-guide {
+    padding: 4px;
+  }
+}
+
+@container (max-width:650px) {
+  .oc-parent {
+    flex-direction: column;
+    gap: 7px;
+  }
+}
+
+.oc-delta {
+  display: block;
+  color: var(--blue);
+  font-weight: 600;
+}
+.oc-gridline:not(:first-child) {
+  align-items: stretch;
+}
+.oc-gridline:not(:first-child) > b {
+  align-self: center;
+}
+.oc-column-head {
+  display: grid;
+  grid-template-columns: 21% 43% 1fr;
+  padding: 0 22px;
+}
+.oc-connection {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  font-size: 12px;
+}
+.oc-connection dt {
+  color: var(--muted);
+}
+.oc-connection dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.oc-enterprise span {
+  overflow-wrap: anywhere;
+}
+@container (max-width:650px) {
+  .oc-column-head {
+    display: none;
+  }
+}
+

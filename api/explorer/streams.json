@@ -1,0 +1,76 @@
+[
+  {
+    "name": "Core · POSING",
+    "buckets": [
+      {
+        "name": "Pipelines",
+        "includes": "CI/CD, IaC, provisioning, configuration, artifacts, automation"
+      },
+      {
+        "name": "Observability",
+        "includes": "Monitoring, logging, tracing, alerting, telemetry"
+      },
+      {
+        "name": "Security",
+        "includes": "Threat detection, vulnerabilities, encryption, certificates, secrets"
+      },
+      {
+        "name": "Identity",
+        "includes": "Authentication, authorization, federation, IAM, PAM"
+      },
+      {
+        "name": "Networking",
+        "includes": "Connectivity, routing, DNS, load balancing, CDN, hybrid networking"
+      },
+      {
+        "name": "Governance",
+        "includes": "Policy, compliance, audit, data governance, FinOps"
+      }
+    ]
+  },
+  {
+    "name": "Engineering",
+    "buckets": [
+      {
+        "name": "Compute",
+        "includes": "VMs, containers, serverless, application hosting, HPC"
+      },
+      {
+        "name": "Storage",
+        "includes": "Object, block, file, archival"
+      },
+      {
+        "name": "Databases",
+        "includes": "Relational, NoSQL, graph, cache, vector"
+      },
+      {
+        "name": "Data Engineering",
+        "includes": "Ingestion, transformation, ETL, data processing"
+      },
+      {
+        "name": "Analytics",
+        "includes": "Warehousing, querying, BI, reporting"
+      },
+      {
+        "name": "AI & ML",
+        "includes": "Training, inference, generative AI, agents"
+      },
+      {
+        "name": "Integration",
+        "includes": "APIs, orchestration, workflows, file transfer"
+      },
+      {
+        "name": "Messaging & Streaming",
+        "includes": "Queues, events, pub/sub, Kafka, notifications"
+      },
+      {
+        "name": "Resilience & Recovery",
+        "includes": "Backup, replication, disaster recovery, failover"
+      },
+      {
+        "name": "Specialization",
+        "includes": "IoT, end-user computing, media, quantum, gaming"
+      }
+    ]
+  }
+]

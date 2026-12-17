@@ -1,0 +1,224 @@
+.contract-plan {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  container-type: inline-size;
+}
+.contract-plan
+  :is(
+    .cp-head,
+    .cp-options,
+    .cp-steps,
+    .cp-team,
+    .cp-caps,
+    .cp-target,
+    .cp-section-heading,
+    .cp-part-title,
+    .cp-section-heading label
+  ) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.contract-plan .cp-head {
+  justify-content: space-between;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.contract-plan .cp-head > div:first-child {
+  display: grid;
+  justify-items: start;
+}
+.contract-plan :is(.cp-title, .cp-link, .cp-id, .cp-part) {
+  padding: 2px 0;
+  background: transparent;
+  border: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.contract-plan :is(.cp-title, .cp-id, .cp-link):hover {
+  text-decoration: underline;
+}
+.contract-plan .cp-title {
+  font-size: 17px;
+  font-weight: 650;
+}
+.contract-plan .cp-max {
+  margin-left: auto;
+  font-size: 12px;
+}
+.contract-plan .cp-max b {
+  margin: 0 5px;
+  color: var(--blue);
+}
+.contract-plan .cp-options button[aria-pressed="true"] {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: var(--soft);
+}
+.contract-plan .cp-options button[title$="@alternative"] {
+  margin-left: 12px;
+}
+.contract-plan .cp-grid {
+  display: grid;
+  grid-template-columns: clamp(212px, 22%, 292px) minmax(0, 1fr);
+  min-height: calc(100% - 84px);
+}
+.contract-plan .cp-rail {
+  background: #f7f9fc;
+  border-right: 1px solid var(--line);
+  padding: 22px 18px;
+}
+.contract-plan h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.contract-plan .cp-rail h3:not(:first-child) {
+  margin-top: 24px;
+}
+.contract-plan .cp-id {
+  font-size: 12px;
+  color: #526782;
+}
+.contract-plan .cp-team {
+  color: #526782;
+  margin: 4px 0;
+}
+.contract-plan .cp-team button {
+  color: inherit;
+  font-weight: 450;
+}
+.contract-plan .cp-group {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.contract-plan .cp-part {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding: 8px;
+  width: 100%;
+}
+.contract-plan .cp-part[aria-pressed="true"],
+.contract-plan .cp-part:hover {
+  color: var(--blue);
+  background: var(--soft);
+}
+.contract-plan .cp-detail {
+  padding: 18px 26px 32px;
+}
+.contract-plan .cp-detail section {
+  margin-top: 22px;
+}
+.contract-plan .cp-steps,
+.contract-plan .cp-caps,
+.contract-plan .cp-section-heading label {
+  color: #526782;
+  font-size: 12px;
+}
+.contract-plan .cp-link {
+  color: var(--blue);
+  font-size: 13px;
+}
+.contract-plan table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+}
+.contract-plan :is(th, td) {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.contract-plan th {
+  font-weight: 500;
+  font-size: 12px;
+  color: #526782;
+}
+.contract-plan tr[data-selected="true"] {
+  background: #f4f8ff;
+}
+.contract-plan .cp-section-heading {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.contract-plan .cp-section-heading h3 {
+  margin: 0;
+}
+.contract-plan .cp-path {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.contract-plan .cp-path > div {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #738ba3;
+  min-width: 0;
+}
+.contract-plan .cp-path button {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  align-self: stretch;
+  flex: 1;
+  padding: 10px;
+  text-align: left;
+  color: #1c3148;
+  overflow-wrap: anywhere;
+}
+.contract-plan .cp-path strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+.contract-plan .cp-associations {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.contract-plan .cp-target {
+  gap: 2px 8px;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 1030px) {
+  .contract-plan .cp-path {
+    flex-wrap: wrap;
+  }
+  .contract-plan .cp-path > div {
+    flex: 1 1 145px;
+  }
+  .contract-plan .cp-detail {
+    padding: 14px;
+  }
+}
+@container (max-width: 800px) {
+  .contract-plan .cp-grid {
+    grid-template-columns: 1fr;
+  }
+  .contract-plan .cp-rail {
+    border-right: 0;
+  }
+  .contract-plan .cp-group {
+    display: inline-grid;
+    vertical-align: top;
+    margin-right: 16px;
+  }
+  .contract-plan .cp-rail h3:not(:first-child) {
+    margin-top: 14px;
+  }
+  .contract-plan .cp-rail > .cp-id {
+    display: flex;
+  }
+}

@@ -1,0 +1,272 @@
+[
+  {
+    "id": "platform/banking@1.0.0",
+    "logical": "platform/banking",
+    "type": "Platform",
+    "label": "Commercial Banking",
+    "version": "1.0.0",
+    "owner": "Banking Platform",
+    "unit": "Commercial Banking",
+    "applications": [
+      "transaction",
+      "settlement",
+      "operations",
+      "regulatory"
+    ],
+    "nodes": {
+      "client": {
+        "label": "Corporate client",
+        "icon": "user",
+        "caption": "Client application",
+        "description": "Sends a synthetic transaction request through the gateway."
+      },
+      "apigee": {
+        "label": "Shared Apigee",
+        "icon": "internet",
+        "caption": "API gateway",
+        "description": "Terminates client TLS and routes the request to the private transaction API.",
+        "dependency": "banking/apigee@1.0.0"
+      },
+      "api": {
+        "label": "Transaction API",
+        "icon": "asg",
+        "caption": "Public API",
+        "description": "Accepts gateway traffic and writes the transaction plus its event to the outbox.",
+        "snapshot": "transaction@target",
+        "component": "app.api"
+      },
+      "db": {
+        "label": "Transaction ledger",
+        "icon": "aurora",
+        "caption": "Aurora PostgreSQL",
+        "description": "Keeps the payment and outbox entry in a single database transaction.",
+        "snapshot": "transaction@target",
+        "component": "data.db"
+      },
+      "publisher": {
+        "label": "Event publisher",
+        "icon": "ec2",
+        "caption": "Private Worker",
+        "description": "Reads committed outbox rows and publishes events with a stable transaction key.",
+        "snapshot": "transaction@target",
+        "component": "app.publisher"
+      },
+      "msk": {
+        "label": "Shared MSK",
+        "icon": "msk",
+        "caption": "Kafka topic",
+        "description": "The shared transactions topic carries Transaction Completed events to Settlement Processing.",
+        "dependency": "banking/msk@1.0.0"
+      },
+      "settlement": {
+        "label": "Settlement",
+        "icon": "ec2",
+        "caption": "Private Worker",
+        "description": "Settlement Processing consumes Transaction Completed events and calculates settlement positions.",
+        "snapshot": "settlement@target",
+        "component": "app.worker"
+      },
+      "book": {
+        "label": "Settlement ledger",
+        "icon": "aurora",
+        "caption": "Aurora PostgreSQL",
+        "description": "A distinct Aurora cluster holds settlement positions.",
+        "snapshot": "settlement@target",
+        "component": "data.db"
+      },
+      "operations": {
+        "label": "Operations Portal",
+        "icon": "user",
+        "caption": "Staff access",
+        "description": "The staff console sends customer lookup requests to the private API.",
+        "snapshot": "operations@target",
+        "component": "app.api"
+      },
+      "cache": {
+        "label": "Shared cache",
+        "icon": "cache",
+        "caption": "ElastiCache · Valkey",
+        "description": "Operations and reporting use separately scoped identities to read shared customer attributes.",
+        "dependency": "banking/cache@1.0.0"
+      },
+      "regulatory": {
+        "label": "Reporting",
+        "icon": "ec2",
+        "caption": "Private Worker",
+        "description": "Regulatory Reporting enriches extracts with customer data before archiving them.",
+        "snapshot": "regulatory@target",
+        "component": "app.worker"
+      },
+      "archive": {
+        "label": "Report archive",
+        "icon": "s3",
+        "caption": "Regulated S3",
+        "description": "Daily reports use a dedicated bucket and the banking/daily/ prefix.",
+        "snapshot": "regulatory@target",
+        "component": "storage.bucket"
+      }
+    },
+    "flows": [
+      {
+        "source": "client",
+        "target": "apigee",
+        "kind": "submitsTransaction",
+        "label": "Submit a transaction",
+        "layer": "functional",
+        "detail": "The client posts a transaction to the shared gateway."
+      },
+      {
+        "source": "client",
+        "target": "apigee",
+        "kind": "submitsTransactionConnection",
+        "label": "HTTPS · 443",
+        "layer": "network",
+        "detail": "The client verifies the gateway certificate and sends an OAuth access token."
+      },
+      {
+        "source": "apigee",
+        "target": "api",
+        "kind": "routesTransaction",
+        "label": "Route the request",
+        "layer": "functional",
+        "detail": "The gateway forwards the validated request to the transaction service."
+      },
+      {
+        "source": "apigee",
+        "target": "api",
+        "kind": "routesTransactionConnection",
+        "label": "Mutual TLS · 443",
+        "layer": "network",
+        "detail": "The private listener and Apigee authenticate one another with certificates."
+      },
+      {
+        "source": "api",
+        "target": "db",
+        "kind": "postsTransaction",
+        "label": "Record the transaction",
+        "layer": "functional",
+        "detail": "Write the payment and its outbox row in one Aurora transaction."
+      },
+      {
+        "source": "api",
+        "target": "db",
+        "kind": "postsTransactionConnection",
+        "label": "Writer · TCP 5432",
+        "layer": "network",
+        "detail": "The API verifies the server certificate and hostname using sslmode=verify-full."
+      },
+      {
+        "source": "db",
+        "target": "publisher",
+        "kind": "suppliesOutbox",
+        "label": "Read the committed event",
+        "layer": "functional",
+        "detail": "The worker polls the reader for committed events and keeps the original transaction key."
+      },
+      {
+        "source": "publisher",
+        "target": "db",
+        "kind": "suppliesOutboxConnection",
+        "label": "Reader · TCP 5432",
+        "layer": "network",
+        "detail": "The publisher initiates a read-only TLS connection using sslmode=verify-full."
+      },
+      {
+        "source": "publisher",
+        "target": "msk",
+        "kind": "publishesEvent",
+        "label": "Publish Transaction Completed",
+        "layer": "functional",
+        "detail": "Publish a Transaction Completed event to the transactions topic with its original key."
+      },
+      {
+        "source": "publisher",
+        "target": "msk",
+        "kind": "publishesEventConnection",
+        "label": "Produce · TCP 9098",
+        "layer": "network",
+        "detail": "The producer uses TLS with broker verification and IAM authentication."
+      },
+      {
+        "source": "msk",
+        "target": "settlement",
+        "kind": "deliversForSettlement",
+        "label": "Receive the settlement event",
+        "layer": "functional",
+        "detail": "The settlement-v1 consumer group receives the event and deduplicates it by transaction key."
+      },
+      {
+        "source": "settlement",
+        "target": "msk",
+        "kind": "deliversForSettlementConnection",
+        "label": "Consume · TCP 9098",
+        "layer": "network",
+        "detail": "Settlement opens a TLS connection to MSK with the settlement consumer role."
+      },
+      {
+        "source": "settlement",
+        "target": "book",
+        "kind": "recordsPosition",
+        "label": "Record a settlement position",
+        "layer": "functional",
+        "detail": "Write the net position in the settlement ledger."
+      },
+      {
+        "source": "settlement",
+        "target": "book",
+        "kind": "recordsPositionConnection",
+        "label": "Writer · TCP 5432",
+        "layer": "network",
+        "detail": "The worker validates the settlement cluster identity over TLS."
+      },
+      {
+        "source": "regulatory",
+        "target": "cache",
+        "kind": "enrichesReports",
+        "label": "Read customer attributes",
+        "layer": "functional",
+        "detail": "The report generator looks up customer attributes for the daily extract."
+      },
+      {
+        "source": "regulatory",
+        "target": "cache",
+        "kind": "enrichesReportsConnection",
+        "label": "Read · TCP 6379",
+        "layer": "network",
+        "detail": "The reporting role uses IAM over TLS with cache endpoint verification."
+      },
+      {
+        "source": "regulatory",
+        "target": "archive",
+        "kind": "storesReport",
+        "label": "Archive the daily report",
+        "layer": "functional",
+        "detail": "Write an encrypted daily extract to the regulated bucket."
+      },
+      {
+        "source": "regulatory",
+        "target": "archive",
+        "kind": "storesReportConnection",
+        "label": "HTTPS · 443",
+        "layer": "network",
+        "detail": "Signed S3 requests through a gateway endpoint use TLS with server verification."
+      },
+      {
+        "source": "operations",
+        "target": "cache",
+        "kind": "looksUpCustomer",
+        "label": "Look up a customer",
+        "layer": "functional",
+        "detail": "Read customer attributes through the staff portal API."
+      },
+      {
+        "source": "operations",
+        "target": "cache",
+        "kind": "looksUpCustomerConnection",
+        "label": "Read · TCP 6379",
+        "layer": "network",
+        "detail": "The operations reader uses a separate IAM identity and validates the cache endpoint over TLS."
+      }
+    ]
+  }
+]

@@ -1,0 +1,2157 @@
+{
+  "platforms": {
+    "ecommerce": {
+      "title": "Ecommerce",
+      "owner": "Commerce",
+      "apps": [
+        "orders",
+        "billing"
+      ],
+      "states": {
+        "p1": "Current",
+        "p2": "Hybrid",
+        "p3": "Target",
+        "p4": "Read scaled",
+        "p5": "Capacity proposal"
+      }
+    },
+    "banking": {
+      "title": "Commercial Banking",
+      "owner": "Commercial Banking",
+      "apps": [
+        "transaction",
+        "settlement",
+        "operations",
+        "regulatory"
+      ],
+      "states": {
+        "p2": "Hybrid",
+        "p3": "Target",
+        "p4": "Alternative"
+      }
+    }
+  },
+  "preferred": {
+    "orders": "api",
+    "billing": "api",
+    "transaction": "publisher",
+    "settlement": "worker",
+    "operations": "api",
+    "regulatory": "reports"
+  },
+  "catalog": {
+    "compute": {
+      "name": "Compute",
+      "family": "Compute",
+      "icon": "ec2",
+      "services": [
+        "asg",
+        "launch",
+        "sg",
+        "profile",
+        "logs",
+        "ssm"
+      ],
+      "inputs": {},
+      "outputs": [
+        "groupArn",
+        "securityGroup"
+      ],
+      "ingress": "Optional",
+      "version": "1.0.0",
+      "metadata": {
+        "owner": "Compute Engineering",
+        "lifecycle": "Published",
+        "purpose": "Defines shared placement and scaling rules for compute workloads.",
+        "guidance": "Choose a concrete specialization before binding a component.",
+        "reviews": [
+          {
+            "status": "Approved",
+            "actor": "Example Architecture Council",
+            "effectiveOn": "2026-11-10",
+            "recordedAt": "2026-11-10T15:00:00Z",
+            "reference": "DEMO-COMPUTE",
+            "notes": "Reviewed as an abstract definition only.",
+            "reviewBy": "2027-11-10",
+            "example": true
+          }
+        ]
+      }
+    },
+    "public": {
+      "name": "Public Web",
+      "family": "Compute",
+      "icon": "alb",
+      "services": [
+        "asg",
+        "launch",
+        "sg",
+        "profile",
+        "logs",
+        "ssm",
+        "alb",
+        "listener",
+        "targets",
+        "waf"
+      ],
+      "inputs": {
+        "api": "endpoint",
+        "internal": false
+      },
+      "outputs": [
+        "endpoint"
+      ],
+      "ingress": "Internet-facing",
+      "version": "1.0.0",
+      "metadata": {
+        "owner": "Compute Engineering",
+        "lifecycle": "Published",
+        "purpose": "Serves web traffic through an internet-facing listener.",
+        "guidance": "Review the public endpoint and upstream API before release.",
+        "reviews": []
+      }
+    },
+    "private": {
+      "name": "Private API",
+      "family": "Compute",
+      "icon": "asg",
+      "services": [
+        "asg",
+        "launch",
+        "sg",
+        "profile",
+        "logs",
+        "ssm",
+        "alb",
+        "listener",
+        "targets"
+      ],
+      "inputs": {
+        "database": "endpoint",
+        "bucket": "arn",
+        "internal": true
+      },
+      "outputs": [
+        "endpoint"
+      ],
+      "ingress": "Internal",
+      "version": "1.0.0",
+      "metadata": {
+        "owner": "Compute Engineering",
+        "lifecycle": "Published",
+        "purpose": "Hosts an internal API behind a private load balancer.",
+        "guidance": "Keep ingress internal and use the database writer for mutations.",
+        "reviews": [
+          {
+            "status": "Approved",
+            "actor": "Example Architecture Council",
+            "effectiveOn": "2026-11-10",
+            "recordedAt": "2026-11-10T15:00:00Z",
+            "reference": "DEMO-PRIVATE",
+            "notes": "Internal ingress and database access reviewed.",
+            "reviewBy": "2027-11-10",
+            "example": true
+          }
+        ]
+      }
+    },
+    "next": {
+      "name": "Private API",
+      "family": "Compute",
+      "icon": "asg",
+      "services": [
+        "asg",
+        "launch",
+        "sg",
+        "profile",
+        "logs",
+        "ssm",
+        "alb",
+        "listener",
+        "targets"
+      ],
+      "inputs": {
+        "database": "endpoint",
+        "bucket": "arn",
+        "internal": true
+      },
+      "outputs": [
+        "endpoint"
+      ],
+      "ingress": "Internal",
+      "version": "1.1.0",
+      "metadata": {
+        "owner": "Compute Engineering",
+        "lifecycle": "Proposed",
+        "purpose": "Raises the proposed capacity ceiling for internal APIs.",
+        "guidance": "Confirm database capacity before adopting the higher limit.",
+        "reviews": [
+          {
+            "status": "In review",
+            "actor": "Example Architecture Council",
+            "effectiveOn": "2026-11-10",
+            "recordedAt": "2026-11-10T15:00:00Z",
+            "reference": "DEMO-NEXT",
+            "notes": "Capacity assessment outstanding.",
+            "reviewBy": "2027-01-15",
+            "example": true
+          }
+        ]
+      }
+    },
+    "worker": {
+      "name": "Private Worker",
+      "family": "Compute",
+      "icon": "ec2",
+      "services": [
+        "asg",
+        "launch",
+        "sg",
+        "profile",
+        "logs",
+        "ssm"
+      ],
+      "inputs": {
+        "database": "endpoint",
+        "bucket": "arn",
+        "broker": "endpoint",
+        "cache": "endpoint"
+      },
+      "outputs": [],
+      "ingress": "Disabled",
+      "version": "1.0.0",
+      "metadata": {
+        "owner": "Compute Engineering",
+        "lifecycle": "Published",
+        "purpose": "Runs background jobs without inbound web traffic.",
+        "guidance": "Bind only the data sources and destinations required by the job.",
+        "reviews": []
+      }
+    },
+    "regional": {
+      "name": "Regional HA",
+      "family": "Database",
+      "icon": "aurora",
+      "services": [
+        "cluster",
+        "instances"
+      ],
+      "inputs": {
+        "readers": 1,
+        "writer": 1,
+        "encrypted": true
+      },
+      "outputs": [
+        "writer",
+        "reader",
+        "port"
+      ],
+      "version": "1.0.0",
+      "metadata": {
+        "owner": "Database Engineering",
+        "lifecycle": "Published",
+        "purpose": "Provides a regional relational store with separate writer and reader endpoints.",
+        "guidance": "Direct read-only workloads to the reader.",
+        "reviews": []
+      }
+    },
+    "scaled": {
+      "name": "Read Scaled",
+      "family": "Database",
+      "icon": "aurora",
+      "services": [
+        "cluster",
+        "instances"
+      ],
+      "inputs": {
+        "readers": 2,
+        "writer": 1,
+        "encrypted": true
+      },
+      "outputs": [
+        "writer",
+        "reader",
+        "port"
+      ],
+      "version": "1.0.0",
+      "metadata": {
+        "owner": "Database Engineering",
+        "lifecycle": "Published",
+        "purpose": "Adds read capacity for reporting workloads.",
+        "guidance": "Confirm that the workload tolerates replica lag.",
+        "reviews": []
+      }
+    },
+    "standard": {
+      "name": "Standard Storage",
+      "family": "Storage",
+      "icon": "s3",
+      "services": [
+        "object"
+      ],
+      "inputs": {
+        "versioning": true
+      },
+      "outputs": [
+        "bucketArn",
+        "regionalEndpoint"
+      ],
+      "version": "1.0.0",
+      "metadata": {
+        "owner": "Storage Engineering",
+        "lifecycle": "Published",
+        "purpose": "Stores application exports and generated reports.",
+        "guidance": "Agree retention and recovery requirements with the data owner.",
+        "reviews": []
+      }
+    },
+    "legacyweb": {
+      "name": "On-premises Web",
+      "family": "On-premises Compute",
+      "icon": "server",
+      "services": [
+        "vm",
+        "monitoring"
+      ],
+      "inputs": {
+        "api": "endpoint"
+      },
+      "outputs": [
+        "endpoint"
+      ],
+      "ingress": "Public",
+      "version": "2.4.0",
+      "metadata": {
+        "owner": "Datacenter Operations",
+        "lifecycle": "Existing",
+        "purpose": "Documents the existing web tier.",
+        "guidance": "Use for existing installations during transition.",
+        "reviews": []
+      }
+    },
+    "legacyapi": {
+      "name": "On-premises API",
+      "family": "On-premises Compute",
+      "icon": "server",
+      "services": [
+        "vm",
+        "monitoring"
+      ],
+      "inputs": {
+        "database": "endpoint"
+      },
+      "outputs": [
+        "endpoint"
+      ],
+      "ingress": "Internal",
+      "version": "2.1.0",
+      "metadata": {
+        "owner": "Datacenter Operations",
+        "lifecycle": "Existing",
+        "purpose": "Documents the existing internal application tier.",
+        "guidance": "Retain the current database endpoint during transition.",
+        "reviews": []
+      }
+    },
+    "oracle": {
+      "name": "Enterprise Oracle",
+      "family": "Enterprise Oracle",
+      "icon": "database",
+      "services": [
+        "engine",
+        "backup"
+      ],
+      "inputs": {},
+      "outputs": [
+        "writer"
+      ],
+      "version": "4.3.0",
+      "metadata": {
+        "owner": "Datacenter Operations",
+        "lifecycle": "Existing",
+        "purpose": "Represents the retained Oracle ledger.",
+        "guidance": "Verify client compatibility before moving the data tier.",
+        "reviews": []
+      }
+    },
+    "legacyworker": {
+      "name": "On-premises Worker",
+      "family": "On-premises Compute",
+      "icon": "server",
+      "services": [
+        "vm",
+        "monitoring"
+      ],
+      "inputs": {
+        "database": "endpoint"
+      },
+      "outputs": [],
+      "ingress": "Disabled",
+      "version": "1.5.0",
+      "metadata": {
+        "owner": "Datacenter Operations",
+        "lifecycle": "Existing",
+        "purpose": "Documents the current batch processing host.",
+        "guidance": "Confirm the job schedule before cutover.",
+        "reviews": []
+      }
+    },
+    "gateway": {
+      "name": "Public API",
+      "family": "Compute",
+      "icon": "asg",
+      "services": [
+        "asg",
+        "launch",
+        "sg",
+        "profile",
+        "logs",
+        "ssm",
+        "alb",
+        "listener",
+        "targets"
+      ],
+      "inputs": {
+        "database": "endpoint",
+        "bucket": "arn",
+        "internal": true
+      },
+      "outputs": [
+        "endpoint"
+      ],
+      "ingress": "Private listener · Apigee mTLS",
+      "version": "1.0.0",
+      "metadata": {
+        "owner": "Compute Engineering",
+        "lifecycle": "Published",
+        "purpose": "Provides a private listener for traffic from the shared gateway.",
+        "guidance": "Verify the gateway certificate and listener configuration.",
+        "reviews": []
+      }
+    },
+    "lookup": {
+      "name": "Private API",
+      "family": "Compute",
+      "icon": "asg",
+      "services": [
+        "asg",
+        "launch",
+        "sg",
+        "profile",
+        "logs",
+        "ssm",
+        "alb",
+        "listener",
+        "targets"
+      ],
+      "inputs": {
+        "database": "endpoint",
+        "bucket": "arn",
+        "internal": true,
+        "cache": "endpoint"
+      },
+      "outputs": [
+        "endpoint"
+      ],
+      "ingress": "Internal",
+      "version": "0.9.1",
+      "metadata": {
+        "owner": "Compute Engineering",
+        "lifecycle": "Published",
+        "purpose": "Supports internal lookup traffic with caching.",
+        "guidance": "Review cache freshness requirements with the application team.",
+        "reviews": []
+      }
+    },
+    "ha": {
+      "name": "Regional HA",
+      "family": "Database",
+      "icon": "aurora",
+      "services": [
+        "cluster",
+        "instances"
+      ],
+      "inputs": {
+        "readers": 1,
+        "writer": 1,
+        "encrypted": true
+      },
+      "outputs": [
+        "writer",
+        "reader",
+        "port"
+      ],
+      "version": "1.1.2",
+      "metadata": {
+        "owner": "Database Engineering",
+        "lifecycle": "Published",
+        "purpose": "Provides a highly available database for banking applications.",
+        "guidance": "Review recovery requirements with the data owner.",
+        "reviews": []
+      }
+    },
+    "regulated": {
+      "name": "Regulated Storage",
+      "family": "Storage",
+      "icon": "s3",
+      "services": [
+        "object",
+        "lock"
+      ],
+      "inputs": {
+        "versioning": true
+      },
+      "outputs": [
+        "bucketArn",
+        "regionalEndpoint"
+      ],
+      "version": "1.0.0",
+      "metadata": {
+        "owner": "Storage Engineering",
+        "lifecycle": "Published",
+        "purpose": "Stores records subject to retention requirements.",
+        "guidance": "Obtain the applicable retention schedule before adoption.",
+        "reviews": []
+      }
+    },
+    "archive": {
+      "name": "Regulated Storage",
+      "family": "Storage",
+      "icon": "s3",
+      "services": [
+        "object",
+        "lock"
+      ],
+      "inputs": {
+        "versioning": true
+      },
+      "outputs": [
+        "bucketArn",
+        "regionalEndpoint"
+      ],
+      "version": "1.3.1",
+      "metadata": {
+        "owner": "Storage Engineering",
+        "lifecycle": "Published",
+        "purpose": "Stores regulated reporting archives.",
+        "guidance": "Confirm retention and retrieval requirements.",
+        "reviews": []
+      }
+    },
+    "postgres": {
+      "name": "On-premises PostgreSQL",
+      "family": "PostgreSQL",
+      "icon": "database",
+      "services": [
+        "pg"
+      ],
+      "inputs": {},
+      "outputs": [
+        "writer",
+        "reader"
+      ],
+      "version": "1.0.0",
+      "metadata": {
+        "owner": "Datacenter Operations",
+        "lifecycle": "Existing",
+        "purpose": "Represents an existing PostgreSQL deployment.",
+        "guidance": "Validate the client connection before migration.",
+        "reviews": []
+      }
+    },
+    "console": {
+      "name": "Staff Console",
+      "family": "On-premises Compute",
+      "icon": "server",
+      "services": [
+        "vm",
+        "monitoring"
+      ],
+      "inputs": {
+        "api": "endpoint"
+      },
+      "outputs": [
+        "endpoint"
+      ],
+      "ingress": "Internal",
+      "version": "1.0.0",
+      "metadata": {
+        "owner": "Datacenter Operations",
+        "lifecycle": "Existing",
+        "purpose": "Hosts a staff-facing user interface.",
+        "guidance": "Keep staff traffic on internal endpoints.",
+        "reviews": []
+      }
+    }
+  },
+  "services": {
+    "asg": [
+      "Auto Scaling",
+      "asg",
+      "Amazon EC2 Auto Scaling",
+      "aws_autoscaling_group"
+    ],
+    "launch": [
+      "Launch template",
+      "ec2",
+      "Amazon EC2",
+      "aws_launch_template"
+    ],
+    "sg": [
+      "Security group",
+      "vpc",
+      "Amazon VPC",
+      "aws_security_group"
+    ],
+    "profile": [
+      "Instance profile",
+      "iam",
+      "AWS IAM",
+      "aws_iam_instance_profile"
+    ],
+    "logs": [
+      "CloudWatch",
+      "cloudwatch",
+      "Amazon CloudWatch",
+      "aws_cloudwatch_log_group"
+    ],
+    "ssm": [
+      "Systems Manager",
+      "ssm",
+      "AWS Systems Manager",
+      "aws_ssm_association"
+    ],
+    "alb": [
+      "Load balancer",
+      "alb",
+      "Elastic Load Balancing",
+      "aws_lb"
+    ],
+    "listener": [
+      "HTTPS listener",
+      "alb",
+      "Elastic Load Balancing",
+      "aws_lb_listener"
+    ],
+    "targets": [
+      "Target group",
+      "alb",
+      "Elastic Load Balancing",
+      "aws_lb_target_group"
+    ],
+    "waf": [
+      "WAF association",
+      "waf",
+      "AWS WAF",
+      "aws_wafv2_web_acl_association"
+    ],
+    "cluster": [
+      "Aurora cluster",
+      "aurora",
+      "Amazon Aurora",
+      "aws_rds_cluster"
+    ],
+    "instances": [
+      "Cluster instances",
+      "aurora",
+      "Amazon Aurora",
+      "aws_rds_cluster_instance"
+    ],
+    "object": [
+      "Object bucket",
+      "s3",
+      "Amazon S3",
+      "aws_s3_bucket"
+    ],
+    "vm": [
+      "Virtual machines",
+      "server",
+      "VMware vSphere"
+    ],
+    "monitoring": [
+      "Monitoring",
+      "server",
+      "Enterprise monitoring"
+    ],
+    "engine": [
+      "Database engine",
+      "database",
+      "Oracle Database"
+    ],
+    "backup": [
+      "Backups",
+      "database",
+      "Enterprise backup"
+    ],
+    "lock": [
+      "Object Lock",
+      "s3",
+      "Amazon S3",
+      "aws_s3_bucket_object_lock_configuration"
+    ],
+    "pg": [
+      "Database engine",
+      "database",
+      "PostgreSQL"
+    ]
+  },
+  "orderStages": {
+    "p1": "current",
+    "p2": "hybrid",
+    "p3": "target",
+    "p4": "alternative",
+    "p5": "proposal"
+  },
+  "defaults": {
+    "min": 2,
+    "desired": 2,
+    "max": 6,
+    "instanceType": "m7i.large",
+    "encrypted": true
+  },
+  "states": {
+    "current": {
+      "label": "Current",
+      "stage": "On-premises",
+      "id": "S1",
+      "pins": [
+        1,
+        1,
+        1,
+        0
+      ]
+    },
+    "hybrid": {
+      "label": "Intermediate",
+      "stage": "Hybrid",
+      "id": "S2",
+      "pins": [
+        2,
+        1,
+        1,
+        1
+      ]
+    },
+    "target": {
+      "label": "Target",
+      "stage": "Regional HA",
+      "id": "S3",
+      "pins": [
+        2,
+        2,
+        2,
+        1
+      ]
+    },
+    "alternative": {
+      "label": "Alternative",
+      "stage": "Read Scaled",
+      "id": "S4",
+      "pins": [
+        2,
+        3,
+        2,
+        1
+      ]
+    },
+    "proposal": {
+      "label": "Proposal",
+      "stage": "API capacity",
+      "id": "S5",
+      "pins": [
+        3,
+        2,
+        2,
+        1
+      ]
+    }
+  },
+  "components": [
+    "web",
+    "api",
+    "db",
+    "batch",
+    "bucket"
+  ],
+  "names": [
+    "Storefront",
+    "Orders API",
+    "Order Ledger",
+    "Reporting",
+    "Order Exports"
+  ],
+  "groups": [
+    "Application",
+    "Data",
+    "Batch",
+    "Storage"
+  ],
+  "membership": [
+    0,
+    0,
+    1,
+    2,
+    3
+  ],
+  "logicalIds": [
+    "storefront",
+    "orders-api",
+    "order-ledger",
+    "reporting",
+    "order-exports"
+  ],
+  "items": {
+    "transaction": {
+      "name": "Transaction Processing",
+      "icon": "asg",
+      "detail": "Payments Engineering"
+    },
+    "settlement": {
+      "name": "Settlement Processing",
+      "icon": "ec2",
+      "detail": "Settlement Engineering"
+    },
+    "operations": {
+      "name": "Operations Portal",
+      "icon": "user",
+      "detail": "Customer Lookup"
+    },
+    "regulatory": {
+      "name": "Regulatory Reporting",
+      "icon": "s3",
+      "detail": "Report archive"
+    },
+    "api": {
+      "name": "Transaction API",
+      "icon": "asg",
+      "detail": "Public API",
+      "parent": "transaction"
+    },
+    "record": {
+      "name": "Transaction Record",
+      "icon": "file",
+      "detail": "Record · v1.0.0"
+    },
+    "publisher": {
+      "name": "Event Publisher",
+      "icon": "ec2",
+      "detail": "Private Worker",
+      "parent": "transaction"
+    },
+    "event": {
+      "name": "Transaction Completed",
+      "icon": "event",
+      "detail": "Event · v2.0.0",
+      "yaml": "type: InformationObject\nversion: 2.0.0\nclassification: Event"
+    },
+    "worker": {
+      "name": "Settlement Worker",
+      "icon": "ec2",
+      "detail": "Private Worker",
+      "parent": "settlement"
+    },
+    "ledger": {
+      "name": "Settlement Ledger",
+      "icon": "aurora",
+      "detail": "Aurora PostgreSQL",
+      "parent": "settlement"
+    },
+    "msk": {
+      "name": "Shared MSK",
+      "icon": "msk",
+      "detail": "Amazon MSK",
+      "yaml": "type: SharedResource\nversion: 1.0.0\nblueprint: managed-kafka@2.1.0\ninputs:\n  partitions: 12\n  replicationFactor: 3"
+    },
+    "apigee": {
+      "name": "Shared Apigee",
+      "icon": "internet",
+      "detail": "API gateway",
+      "yaml": "type: SharedResource\nversion: 1.0.0\nblueprint: api-proxy@1.3.0"
+    },
+    "cache": {
+      "name": "Shared cache",
+      "icon": "cache",
+      "detail": "ElastiCache · Valkey",
+      "yaml": "type: SharedResource\nversion: 1.0.0\nblueprint: cache@1.2.0\ninputs:\n  ttlSeconds: 120"
+    },
+    "lookup": {
+      "name": "Customer Lookup",
+      "icon": "asg",
+      "detail": "Operations Portal",
+      "parent": "operations"
+    },
+    "reports": {
+      "name": "Report Generator",
+      "icon": "ec2",
+      "detail": "Regulatory Reporting",
+      "parent": "regulatory"
+    }
+  },
+  "snapshots": {
+    "orders/S1": {
+      "name": "Orders",
+      "owner": "Order Engineering",
+      "cap": "Order Processing",
+      "snapshot": "S1",
+      "parts": [
+        {
+          "key": "web",
+          "name": "Storefront",
+          "group": "Application",
+          "rev": 1,
+          "bp": "legacyweb",
+          "role": "Submit orders"
+        },
+        {
+          "key": "api",
+          "name": "Orders API",
+          "group": "Application",
+          "rev": 1,
+          "bp": "legacyapi",
+          "role": "Validate and persist orders"
+        },
+        {
+          "key": "db",
+          "name": "Order Ledger",
+          "group": "Data",
+          "rev": 1,
+          "bp": "oracle",
+          "role": "Maintain accepted orders"
+        },
+        {
+          "key": "batch",
+          "name": "Reporting",
+          "group": "Batch",
+          "rev": 1,
+          "bp": "legacyworker",
+          "role": "Generate reports"
+        }
+      ],
+      "flow": [
+        "web",
+        "Submit Order",
+        "api",
+        "Order Record",
+        "batch"
+      ],
+      "links": [
+        [
+          "web",
+          "api",
+          "api",
+          "endpoint",
+          "HTTPS · 443"
+        ],
+        [
+          "api",
+          "database",
+          "db",
+          "writer",
+          "Oracle TCPS"
+        ],
+        [
+          "batch",
+          "database",
+          "db",
+          "writer",
+          "Oracle TCPS"
+        ]
+      ]
+    },
+    "billing/S1": {
+      "name": "Billing",
+      "owner": "Billing Engineering",
+      "cap": "Payment Processing",
+      "snapshot": "S1",
+      "parts": [
+        {
+          "key": "api",
+          "name": "Billing API",
+          "group": "Application",
+          "rev": 1,
+          "bp": "private",
+          "role": "Process payments and generate invoices"
+        },
+        {
+          "key": "bucket",
+          "name": "Invoices",
+          "group": "Storage",
+          "rev": 1,
+          "bp": "regulated",
+          "role": "Retain invoice documents"
+        }
+      ],
+      "flow": [
+        "api",
+        "Invoice",
+        "bucket"
+      ],
+      "links": [
+        [
+          "api",
+          "bucket",
+          "bucket",
+          "bucketArn"
+        ]
+      ]
+    },
+    "orders/S2": {
+      "name": "Orders",
+      "owner": "Order Engineering",
+      "cap": "Order Processing",
+      "snapshot": "S2",
+      "parts": [
+        {
+          "key": "web",
+          "name": "Storefront",
+          "group": "Application",
+          "rev": 2,
+          "bp": "public",
+          "role": "Submit orders"
+        },
+        {
+          "key": "api",
+          "name": "Orders API",
+          "group": "Application",
+          "rev": 2,
+          "bp": "private",
+          "role": "Validate and persist orders"
+        },
+        {
+          "key": "db",
+          "name": "Order Ledger",
+          "group": "Data",
+          "rev": 1,
+          "bp": "oracle",
+          "role": "Maintain accepted orders"
+        },
+        {
+          "key": "batch",
+          "name": "Reporting",
+          "group": "Batch",
+          "rev": 1,
+          "bp": "legacyworker",
+          "role": "Generate reports"
+        },
+        {
+          "key": "bucket",
+          "name": "Order Exports",
+          "group": "Storage",
+          "rev": 1,
+          "bp": "standard",
+          "role": "Retain reports and exports"
+        }
+      ],
+      "flow": [
+        "web",
+        "Submit Order",
+        "api",
+        "Order Record",
+        "batch"
+      ],
+      "links": [
+        [
+          "web",
+          "api",
+          "api",
+          "endpoint",
+          "HTTPS · 443"
+        ],
+        [
+          "api",
+          "database",
+          "db",
+          "writer",
+          "Oracle TCPS"
+        ],
+        [
+          "batch",
+          "database",
+          "db",
+          "writer",
+          "Oracle TCPS"
+        ],
+        [
+          "api",
+          "bucket",
+          "bucket",
+          "bucketArn",
+          "HTTPS · 443"
+        ]
+      ]
+    },
+    "orders/S3": {
+      "name": "Orders",
+      "owner": "Order Engineering",
+      "cap": "Order Processing",
+      "snapshot": "S3",
+      "parts": [
+        {
+          "key": "web",
+          "name": "Storefront",
+          "group": "Application",
+          "rev": 2,
+          "bp": "public",
+          "role": "Submit orders"
+        },
+        {
+          "key": "api",
+          "name": "Orders API",
+          "group": "Application",
+          "rev": 2,
+          "bp": "private",
+          "role": "Validate and persist orders"
+        },
+        {
+          "key": "db",
+          "name": "Order Ledger",
+          "group": "Data",
+          "rev": 2,
+          "bp": "regional",
+          "role": "Maintain accepted orders"
+        },
+        {
+          "key": "batch",
+          "name": "Reporting",
+          "group": "Batch",
+          "rev": 2,
+          "bp": "worker",
+          "role": "Generate reports"
+        },
+        {
+          "key": "bucket",
+          "name": "Order Exports",
+          "group": "Storage",
+          "rev": 1,
+          "bp": "standard",
+          "role": "Retain reports and exports"
+        }
+      ],
+      "flow": [
+        "web",
+        "Submit Order",
+        "api",
+        "Order Record",
+        "batch"
+      ],
+      "links": [
+        [
+          "web",
+          "api",
+          "api",
+          "endpoint",
+          "HTTPS · 443"
+        ],
+        [
+          "api",
+          "database",
+          "db",
+          "writer",
+          "TCP 5432 · TLS"
+        ],
+        [
+          "batch",
+          "database",
+          "db",
+          "reader",
+          "TCP 5432 · TLS"
+        ],
+        [
+          "api",
+          "bucket",
+          "bucket",
+          "bucketArn",
+          "HTTPS · 443"
+        ],
+        [
+          "batch",
+          "bucket",
+          "bucket",
+          "bucketArn",
+          "HTTPS · 443"
+        ]
+      ]
+    },
+    "orders/S4": {
+      "name": "Orders",
+      "owner": "Order Engineering",
+      "cap": "Order Processing",
+      "snapshot": "S4",
+      "parts": [
+        {
+          "key": "web",
+          "name": "Storefront",
+          "group": "Application",
+          "rev": 2,
+          "bp": "public",
+          "role": "Submit orders"
+        },
+        {
+          "key": "api",
+          "name": "Orders API",
+          "group": "Application",
+          "rev": 2,
+          "bp": "private",
+          "role": "Validate and persist orders"
+        },
+        {
+          "key": "db",
+          "name": "Order Ledger",
+          "group": "Data",
+          "rev": 3,
+          "bp": "scaled",
+          "role": "Maintain accepted orders"
+        },
+        {
+          "key": "batch",
+          "name": "Reporting",
+          "group": "Batch",
+          "rev": 2,
+          "bp": "worker",
+          "role": "Generate reports"
+        },
+        {
+          "key": "bucket",
+          "name": "Order Exports",
+          "group": "Storage",
+          "rev": 1,
+          "bp": "standard",
+          "role": "Retain reports and exports"
+        }
+      ],
+      "flow": [
+        "web",
+        "Submit Order",
+        "api",
+        "Order Record",
+        "batch"
+      ],
+      "links": [
+        [
+          "web",
+          "api",
+          "api",
+          "endpoint",
+          "HTTPS · 443"
+        ],
+        [
+          "api",
+          "database",
+          "db",
+          "writer",
+          "TCP 5432 · TLS"
+        ],
+        [
+          "batch",
+          "database",
+          "db",
+          "reader",
+          "TCP 5432 · TLS"
+        ],
+        [
+          "api",
+          "bucket",
+          "bucket",
+          "bucketArn",
+          "HTTPS · 443"
+        ],
+        [
+          "batch",
+          "bucket",
+          "bucket",
+          "bucketArn",
+          "HTTPS · 443"
+        ]
+      ]
+    },
+    "orders/S5": {
+      "name": "Orders",
+      "owner": "Order Engineering",
+      "cap": "Order Processing",
+      "snapshot": "S5",
+      "parts": [
+        {
+          "key": "web",
+          "name": "Storefront",
+          "group": "Application",
+          "rev": 3,
+          "bp": "public",
+          "role": "Submit orders"
+        },
+        {
+          "key": "api",
+          "name": "Orders API",
+          "group": "Application",
+          "rev": 3,
+          "bp": "next",
+          "role": "Validate and persist orders"
+        },
+        {
+          "key": "db",
+          "name": "Order Ledger",
+          "group": "Data",
+          "rev": 2,
+          "bp": "regional",
+          "role": "Maintain accepted orders"
+        },
+        {
+          "key": "batch",
+          "name": "Reporting",
+          "group": "Batch",
+          "rev": 2,
+          "bp": "worker",
+          "role": "Generate reports"
+        },
+        {
+          "key": "bucket",
+          "name": "Order Exports",
+          "group": "Storage",
+          "rev": 1,
+          "bp": "standard",
+          "role": "Retain reports and exports"
+        }
+      ],
+      "flow": [
+        "web",
+        "Submit Order",
+        "api",
+        "Order Record",
+        "batch"
+      ],
+      "links": [
+        [
+          "web",
+          "api",
+          "api",
+          "endpoint",
+          "HTTPS · 443"
+        ],
+        [
+          "api",
+          "database",
+          "db",
+          "writer",
+          "TCP 5432 · TLS"
+        ],
+        [
+          "batch",
+          "database",
+          "db",
+          "reader",
+          "TCP 5432 · TLS"
+        ],
+        [
+          "api",
+          "bucket",
+          "bucket",
+          "bucketArn",
+          "HTTPS · 443"
+        ],
+        [
+          "batch",
+          "bucket",
+          "bucket",
+          "bucketArn",
+          "HTTPS · 443"
+        ]
+      ]
+    },
+    "transaction/S2": {
+      "name": "Transaction Processing",
+      "owner": "Payments Engineering",
+      "cap": "Transaction Processing",
+      "snapshot": "S2",
+      "parts": [
+        {
+          "key": "api",
+          "name": "Transaction API",
+          "group": "Application",
+          "rev": 2,
+          "bp": "gateway",
+          "role": "Accept transactions through Apigee"
+        },
+        {
+          "key": "publisher",
+          "name": "Event Publisher",
+          "group": "Application",
+          "rev": 2,
+          "bp": "worker",
+          "role": "Publish committed transactions to MSK"
+        },
+        {
+          "key": "db",
+          "name": "Transaction Ledger",
+          "group": "Data",
+          "rev": 1,
+          "bp": "postgres",
+          "role": "Persist transactions and outbox entries"
+        }
+      ],
+      "flow": [
+        "api",
+        "Transaction Record",
+        "publisher",
+        "Transaction Completed",
+        "MSK"
+      ],
+      "links": [
+        [
+          "api",
+          "database",
+          "db",
+          "writer"
+        ],
+        [
+          "publisher",
+          "database",
+          "db",
+          "reader"
+        ]
+      ]
+    },
+    "settlement/S1": {
+      "name": "Settlement Processing",
+      "owner": "Settlement Engineering",
+      "cap": "Settlement Processing",
+      "snapshot": "S1",
+      "parts": [
+        {
+          "key": "worker",
+          "name": "Settlement Worker",
+          "group": "Application",
+          "rev": 1,
+          "bp": "worker",
+          "role": "Consume completed transactions"
+        },
+        {
+          "key": "db",
+          "name": "Settlement Ledger",
+          "group": "Data",
+          "rev": 1,
+          "bp": "ha",
+          "role": "Store settlement positions"
+        }
+      ],
+      "flow": [
+        "MSK",
+        "Transaction Completed",
+        "worker",
+        "Settlement position",
+        "db"
+      ],
+      "links": [
+        [
+          "worker",
+          "database",
+          "db",
+          "writer"
+        ]
+      ]
+    },
+    "operations/S1": {
+      "name": "Operations Portal",
+      "owner": "Banking Operations",
+      "cap": "Customer Lookup",
+      "snapshot": "S1",
+      "parts": [
+        {
+          "key": "web",
+          "name": "Staff Console",
+          "group": "Application",
+          "rev": 1,
+          "bp": "console",
+          "role": "Submit customer inquiries"
+        },
+        {
+          "key": "api",
+          "name": "Customer Lookup",
+          "group": "Application",
+          "rev": 1,
+          "bp": "lookup",
+          "role": "Retrieve customer attributes"
+        }
+      ],
+      "flow": [
+        "web",
+        "Customer inquiry",
+        "api"
+      ],
+      "links": [
+        [
+          "web",
+          "api",
+          "api",
+          "endpoint"
+        ]
+      ]
+    },
+    "regulatory/S1": {
+      "name": "Regulatory Reporting",
+      "owner": "Reporting Engineering",
+      "cap": "Regulatory Reporting",
+      "snapshot": "S1",
+      "parts": [
+        {
+          "key": "reports",
+          "name": "Report Generator",
+          "group": "Application",
+          "rev": 1,
+          "bp": "worker",
+          "role": "Enrich and generate daily reports"
+        },
+        {
+          "key": "bucket",
+          "name": "Report Archive",
+          "group": "Storage",
+          "rev": 1,
+          "bp": "archive",
+          "role": "Retain regulated extracts"
+        }
+      ],
+      "flow": [
+        "reports",
+        "Daily report",
+        "bucket"
+      ],
+      "links": [
+        [
+          "reports",
+          "bucket",
+          "bucket",
+          "bucketArn"
+        ]
+      ]
+    },
+    "transaction/S3": {
+      "name": "Transaction Processing",
+      "owner": "Payments Engineering",
+      "cap": "Transaction Processing",
+      "snapshot": "S3",
+      "parts": [
+        {
+          "key": "api",
+          "name": "Transaction API",
+          "group": "Application",
+          "rev": 2,
+          "bp": "gateway",
+          "role": "Accept transactions through Apigee"
+        },
+        {
+          "key": "publisher",
+          "name": "Event Publisher",
+          "group": "Application",
+          "rev": 2,
+          "bp": "worker",
+          "role": "Publish committed transactions to MSK"
+        },
+        {
+          "key": "db",
+          "name": "Transaction Ledger",
+          "group": "Data",
+          "rev": 2,
+          "bp": "ha",
+          "role": "Persist transactions and outbox entries"
+        }
+      ],
+      "flow": [
+        "api",
+        "Transaction Record",
+        "publisher",
+        "Transaction Completed",
+        "MSK"
+      ],
+      "links": [
+        [
+          "api",
+          "database",
+          "db",
+          "writer"
+        ],
+        [
+          "publisher",
+          "database",
+          "db",
+          "reader"
+        ]
+      ]
+    }
+  },
+  "scopes": [
+    {
+      "platform": "ecommerce",
+      "pin": "p1",
+      "members": {
+        "orders": "orders/S1",
+        "billing": "billing/S1"
+      },
+      "bindings": []
+    },
+    {
+      "platform": "ecommerce",
+      "pin": "p2",
+      "members": {
+        "orders": "orders/S2",
+        "billing": "billing/S1"
+      },
+      "bindings": []
+    },
+    {
+      "platform": "ecommerce",
+      "pin": "p3",
+      "members": {
+        "orders": "orders/S3",
+        "billing": "billing/S1"
+      },
+      "bindings": []
+    },
+    {
+      "platform": "ecommerce",
+      "pin": "p4",
+      "members": {
+        "orders": "orders/S4",
+        "billing": "billing/S1"
+      },
+      "bindings": []
+    },
+    {
+      "platform": "ecommerce",
+      "pin": "p5",
+      "members": {
+        "orders": "orders/S5",
+        "billing": "billing/S1"
+      },
+      "bindings": []
+    },
+    {
+      "platform": "banking",
+      "pin": "p2",
+      "members": {
+        "transaction": "transaction/S2",
+        "settlement": "settlement/S1",
+        "operations": "operations/S1",
+        "regulatory": "regulatory/S1"
+      },
+      "bindings": [
+        [
+          "transaction",
+          "publisher",
+          "broker",
+          "Shared MSK",
+          "transactions"
+        ],
+        [
+          "settlement",
+          "worker",
+          "broker",
+          "Shared MSK",
+          "settlement-v1"
+        ],
+        [
+          "operations",
+          "api",
+          "cache",
+          "Shared cache",
+          "endpoint"
+        ],
+        [
+          "regulatory",
+          "reports",
+          "cache",
+          "Shared cache",
+          "endpoint"
+        ]
+      ]
+    },
+    {
+      "platform": "banking",
+      "pin": "p3",
+      "members": {
+        "transaction": "transaction/S3",
+        "settlement": "settlement/S1",
+        "operations": "operations/S1",
+        "regulatory": "regulatory/S1"
+      },
+      "bindings": [
+        [
+          "transaction",
+          "publisher",
+          "broker",
+          "Shared MSK",
+          "transactions"
+        ],
+        [
+          "settlement",
+          "worker",
+          "broker",
+          "Shared MSK",
+          "settlement-v1"
+        ],
+        [
+          "operations",
+          "api",
+          "cache",
+          "Shared cache",
+          "endpoint"
+        ],
+        [
+          "regulatory",
+          "reports",
+          "cache",
+          "Shared cache",
+          "endpoint"
+        ]
+      ]
+    },
+    {
+      "platform": "banking",
+      "pin": "p4",
+      "members": {
+        "transaction": "transaction/S3",
+        "settlement": "settlement/S1",
+        "operations": "operations/S1",
+        "regulatory": "regulatory/S1"
+      },
+      "bindings": [
+        [
+          "transaction",
+          "publisher",
+          "broker",
+          "Shared MSK",
+          "transactions"
+        ],
+        [
+          "settlement",
+          "worker",
+          "broker",
+          "Shared MSK",
+          "settlement-v2"
+        ],
+        [
+          "operations",
+          "api",
+          "cache",
+          "Shared cache",
+          "endpoint"
+        ],
+        [
+          "regulatory",
+          "reports",
+          "cache",
+          "Shared cache",
+          "endpoint"
+        ]
+      ]
+    }
+  ],
+  "information": {
+    "request": {
+      "id": "request",
+      "name": "Submit Order",
+      "classification": "Request",
+      "binding": "api",
+      "version": "1.2.0"
+    },
+    "record": {
+      "id": "record",
+      "name": "Order Record",
+      "classification": "Record",
+      "binding": "db",
+      "version": "3.1.0"
+    },
+    "summary": {
+      "id": "summary",
+      "name": "Order Summary",
+      "classification": "Report",
+      "binding": "bucket",
+      "version": "2.2.0"
+    },
+    "export": {
+      "id": "export",
+      "name": "Order Export",
+      "classification": "Dataset",
+      "binding": "bucket",
+      "version": "1.4.0"
+    },
+    "confirmation": {
+      "id": "confirmation",
+      "name": "Order Confirmation",
+      "classification": "Response",
+      "binding": "web",
+      "version": "1.0.0"
+    },
+    "rejection": {
+      "id": "rejection",
+      "name": "Order Rejection",
+      "classification": "Response",
+      "binding": "web",
+      "version": "1.0.0"
+    },
+    "invoice": {
+      "id": "invoice",
+      "name": "Invoice",
+      "classification": "Record",
+      "binding": "bucket",
+      "version": "1.0.0"
+    },
+    "transaction-record": {
+      "id": "transaction-record",
+      "name": "Transaction Record",
+      "classification": "Record",
+      "binding": "db",
+      "version": "1.0.0"
+    },
+    "transaction-completed": {
+      "id": "transaction-completed",
+      "name": "Transaction Completed",
+      "classification": "Event",
+      "binding": "Shared MSK",
+      "version": "2.0.0"
+    },
+    "position": {
+      "id": "position",
+      "name": "Settlement Position",
+      "classification": "Record",
+      "binding": "db",
+      "version": "1.0.0"
+    },
+    "inquiry": {
+      "id": "inquiry",
+      "name": "Customer Inquiry",
+      "classification": "Request",
+      "binding": "api",
+      "version": "1.0.0"
+    },
+    "daily-report": {
+      "id": "daily-report",
+      "name": "Daily Report",
+      "classification": "Report",
+      "binding": "bucket",
+      "version": "1.0.0"
+    }
+  },
+  "workflows": {
+    "place-order": {
+      "id": "place-order",
+      "name": "Place Order",
+      "steps": [
+        {
+          "id": "submit",
+          "name": "Submit order",
+          "performer": "web",
+          "requires": [
+            "Order Processing"
+          ],
+          "consumes": [],
+          "produces": [
+            "request"
+          ],
+          "transitions": [
+            {
+              "to": "validate"
+            }
+          ]
+        },
+        {
+          "id": "validate",
+          "name": "Validate order",
+          "performer": "api",
+          "requires": [
+            "Order Processing"
+          ],
+          "consumes": [
+            "request"
+          ],
+          "produces": [],
+          "transitions": [
+            {
+              "to": "persist",
+              "condition": "valid"
+            },
+            {
+              "to": "reject",
+              "condition": "invalid"
+            }
+          ]
+        },
+        {
+          "id": "persist",
+          "name": "Persist order",
+          "performer": "api",
+          "requires": [
+            "Order Processing"
+          ],
+          "consumes": [],
+          "produces": [
+            "record",
+            "confirmation"
+          ],
+          "transitions": [
+            {
+              "to": "confirm"
+            }
+          ]
+        },
+        {
+          "id": "reject",
+          "name": "Reject order",
+          "performer": "api",
+          "requires": [
+            "Order Processing"
+          ],
+          "consumes": [],
+          "produces": [
+            "rejection"
+          ],
+          "transitions": [
+            {
+              "to": "display-rejection"
+            }
+          ]
+        },
+        {
+          "id": "confirm",
+          "name": "Display confirmation",
+          "performer": "web",
+          "requires": [
+            "Order Processing"
+          ],
+          "consumes": [
+            "confirmation"
+          ],
+          "produces": [],
+          "transitions": [],
+          "outcome": "Order accepted"
+        },
+        {
+          "id": "display-rejection",
+          "name": "Display rejection",
+          "performer": "web",
+          "requires": [
+            "Order Processing"
+          ],
+          "consumes": [
+            "rejection"
+          ],
+          "produces": [],
+          "transitions": [],
+          "outcome": "Order rejected"
+        }
+      ]
+    },
+    "summary": {
+      "id": "summary",
+      "name": "Generate Order Summary",
+      "steps": [
+        {
+          "id": "retrieve",
+          "name": "Retrieve orders",
+          "performer": "batch",
+          "requires": [
+            "Order Processing"
+          ],
+          "consumes": [
+            "record"
+          ],
+          "produces": [],
+          "transitions": [
+            {
+              "to": "generate"
+            }
+          ]
+        },
+        {
+          "id": "generate",
+          "name": "Generate summary",
+          "performer": "batch",
+          "requires": [
+            "Order Processing"
+          ],
+          "consumes": [],
+          "produces": [
+            "summary"
+          ],
+          "transitions": [],
+          "outcome": "Summary generated"
+        }
+      ]
+    },
+    "export": {
+      "id": "export",
+      "name": "Export Orders",
+      "steps": [
+        {
+          "id": "retrieve",
+          "name": "Retrieve orders",
+          "performer": "api",
+          "requires": [
+            "Order Processing"
+          ],
+          "consumes": [
+            "record"
+          ],
+          "produces": [],
+          "transitions": [
+            {
+              "to": "generate"
+            }
+          ]
+        },
+        {
+          "id": "generate",
+          "name": "Generate export",
+          "performer": "api",
+          "requires": [
+            "Order Processing"
+          ],
+          "consumes": [],
+          "produces": [
+            "export"
+          ],
+          "transitions": [],
+          "outcome": "Orders exported"
+        }
+      ]
+    }
+  },
+  "activities": {
+    "orders/S1": {
+      "workflows": [
+        "place-order"
+      ],
+      "direct": [
+        {
+          "component": "batch",
+          "relationship": "CONSUMES",
+          "object": "record"
+        }
+      ]
+    },
+    "billing/S1": {
+      "workflows": [],
+      "direct": [
+        {
+          "component": "api",
+          "relationship": "PRODUCES",
+          "object": "invoice"
+        }
+      ]
+    },
+    "orders/S2": {
+      "workflows": [
+        "place-order",
+        "export"
+      ],
+      "direct": [
+        {
+          "component": "batch",
+          "relationship": "CONSUMES",
+          "object": "record"
+        }
+      ]
+    },
+    "orders/S3": {
+      "workflows": [
+        "place-order",
+        "summary",
+        "export"
+      ],
+      "direct": []
+    },
+    "orders/S4": {
+      "workflows": [
+        "place-order",
+        "summary",
+        "export"
+      ],
+      "direct": []
+    },
+    "orders/S5": {
+      "workflows": [
+        "place-order",
+        "summary",
+        "export"
+      ],
+      "direct": []
+    },
+    "transaction/S2": {
+      "workflows": [],
+      "direct": [
+        {
+          "component": "api",
+          "relationship": "PRODUCES",
+          "object": "transaction-record"
+        },
+        {
+          "component": "publisher",
+          "relationship": "CONSUMES",
+          "object": "transaction-record"
+        },
+        {
+          "component": "publisher",
+          "relationship": "PRODUCES",
+          "object": "transaction-completed"
+        }
+      ]
+    },
+    "settlement/S1": {
+      "workflows": [],
+      "direct": [
+        {
+          "component": "worker",
+          "relationship": "CONSUMES",
+          "object": "transaction-completed"
+        },
+        {
+          "component": "worker",
+          "relationship": "PRODUCES",
+          "object": "position"
+        }
+      ]
+    },
+    "operations/S1": {
+      "workflows": [],
+      "direct": [
+        {
+          "component": "web",
+          "relationship": "PRODUCES",
+          "object": "inquiry"
+        },
+        {
+          "component": "api",
+          "relationship": "CONSUMES",
+          "object": "inquiry"
+        }
+      ]
+    },
+    "regulatory/S1": {
+      "workflows": [],
+      "direct": [
+        {
+          "component": "reports",
+          "relationship": "PRODUCES",
+          "object": "daily-report"
+        }
+      ]
+    },
+    "transaction/S3": {
+      "workflows": [],
+      "direct": [
+        {
+          "component": "api",
+          "relationship": "PRODUCES",
+          "object": "transaction-record"
+        },
+        {
+          "component": "publisher",
+          "relationship": "CONSUMES",
+          "object": "transaction-record"
+        },
+        {
+          "component": "publisher",
+          "relationship": "PRODUCES",
+          "object": "transaction-completed"
+        }
+      ]
+    }
+  }
+}

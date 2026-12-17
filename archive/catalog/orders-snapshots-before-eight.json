@@ -1,0 +1,193 @@
+[
+  {
+    "kind": "ArchitectureSnapshot",
+    "id": "orders-data",
+    "name": "Existing database and reporting",
+    "version": "1.0.0",
+    "metadata": {
+      "owner": "Team/order-engineering",
+      "description": "Orders S2 data and reporting boundary."
+    },
+    "lifecycle": {
+      "status": "Published",
+      "current": true,
+      "support": "Supported"
+    },
+    "governance": {
+      "requiredDomains": [],
+      "reviews": [],
+      "certifications": [],
+      "exceptions": []
+    },
+    "specification": {
+      "specifies": [
+        "Application/orders/1.1.0"
+      ],
+      "includes": [
+        "SubsystemSpecification/orders-data/1.0.0",
+        "SubsystemSpecification/orders-batch/1.0.0"
+      ],
+      "bindings": [
+        {
+          "from": "SubsystemSpecification/orders-application/2.0.0#api",
+          "to": "SubsystemSpecification/orders-data/1.0.0#db",
+          "properties": {
+            "input": "database",
+            "output": "writer"
+          }
+        },
+        {
+          "from": "SubsystemSpecification/orders-batch/1.0.0#batch",
+          "to": "SubsystemSpecification/orders-data/1.0.0#db",
+          "properties": {
+            "input": "database",
+            "output": "writer"
+          }
+        },
+        {
+          "from": "InformationObject/record/3.1.0",
+          "to": "SubsystemSpecification/orders-data/1.0.0#db",
+          "properties": {}
+        }
+      ],
+      "connectivity": [
+        {
+          "from": "SubsystemSpecification/orders-application/2.0.0#api",
+          "to": "SubsystemSpecification/orders-data/1.0.0#db",
+          "properties": {
+            "protocol": "Oracle TCPS"
+          }
+        },
+        {
+          "from": "SubsystemSpecification/orders-batch/1.0.0#batch",
+          "to": "SubsystemSpecification/orders-data/1.0.0#db",
+          "properties": {
+            "protocol": "Oracle TCPS"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "from": "Subsystem/orders-batch/1.0.0#batch",
+          "to": "InformationObject/record/3.1.0",
+          "properties": {},
+          "relationship": "CONSUMES"
+        }
+      ],
+      "boundary": [
+        "Subsystem/orders-data/1.0.0",
+        "Subsystem/orders-batch/1.0.0"
+      ]
+    },
+    "provenance": {},
+    "audit": {
+      "sequence": 1,
+      "createdAt": "2026-11-12T12:00:00Z",
+      "updatedAt": "2026-11-12T12:00:00Z"
+    }
+  },
+  {
+    "kind": "ArchitectureSnapshot",
+    "id": "orders-data",
+    "name": "AWS database and reporting",
+    "version": "2.0.0",
+    "metadata": {
+      "owner": "Team/order-engineering",
+      "description": "Orders S3 data and reporting boundary."
+    },
+    "lifecycle": {
+      "status": "Published",
+      "current": false,
+      "support": "Supported"
+    },
+    "governance": {
+      "requiredDomains": [],
+      "reviews": [],
+      "certifications": [],
+      "exceptions": []
+    },
+    "specification": {
+      "specifies": [
+        "Application/orders/1.1.0"
+      ],
+      "includes": [
+        "SubsystemSpecification/orders-data/2.0.0",
+        "SubsystemSpecification/orders-batch/2.0.0",
+        "Workflow/summary/1.0.0"
+      ],
+      "bindings": [
+        {
+          "from": "SubsystemSpecification/orders-application/2.0.0#api",
+          "to": "SubsystemSpecification/orders-data/2.0.0#db",
+          "properties": {
+            "input": "database",
+            "output": "writer"
+          }
+        },
+        {
+          "from": "SubsystemSpecification/orders-batch/2.0.0#batch",
+          "to": "SubsystemSpecification/orders-data/2.0.0#db",
+          "properties": {
+            "input": "database",
+            "output": "reader"
+          }
+        },
+        {
+          "from": "SubsystemSpecification/orders-batch/2.0.0#batch",
+          "to": "SubsystemSpecification/orders-storage/1.0.0#bucket",
+          "properties": {
+            "input": "bucket",
+            "output": "bucketArn"
+          }
+        },
+        {
+          "from": "InformationObject/record/3.1.0",
+          "to": "SubsystemSpecification/orders-data/2.0.0#db",
+          "properties": {}
+        },
+        {
+          "from": "InformationObject/summary/2.2.0",
+          "to": "SubsystemSpecification/orders-storage/1.0.0#bucket",
+          "properties": {}
+        }
+      ],
+      "connectivity": [
+        {
+          "from": "SubsystemSpecification/orders-application/2.0.0#api",
+          "to": "SubsystemSpecification/orders-data/2.0.0#db",
+          "properties": {
+            "protocol": "TCP 5432 · TLS"
+          }
+        },
+        {
+          "from": "SubsystemSpecification/orders-batch/2.0.0#batch",
+          "to": "SubsystemSpecification/orders-data/2.0.0#db",
+          "properties": {
+            "protocol": "TCP 5432 · TLS"
+          }
+        },
+        {
+          "from": "SubsystemSpecification/orders-batch/2.0.0#batch",
+          "to": "SubsystemSpecification/orders-storage/1.0.0#bucket",
+          "properties": {
+            "protocol": "HTTPS · 443"
+          }
+        }
+      ],
+      "exchanges": [],
+      "boundary": [
+        "Subsystem/orders-data/1.0.0",
+        "Subsystem/orders-batch/1.0.0",
+        "Workflow/summary/1.0.0"
+      ]
+    },
+    "provenance": {
+      "derivedFrom": "ArchitectureSnapshot/orders-data/1.0.0"
+    },
+    "audit": {
+      "sequence": 1,
+      "createdAt": "2026-11-12T12:00:00Z",
+      "updatedAt": "2026-11-12T12:00:00Z"
+    }
+  }
+]

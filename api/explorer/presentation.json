@@ -1,0 +1,161 @@
+{
+  "preferred": {
+    "orders": "api",
+    "billing": "api",
+    "transaction": "publisher",
+    "settlement": "worker",
+    "operations": "api",
+    "regulatory": "reports"
+  },
+  "orderStages": {
+    "p1": "current",
+    "p2": "hybrid",
+    "p3": "target",
+    "p4": "alternative",
+    "p5": "proposal"
+  },
+  "states": {
+    "current": {
+      "label": "Current",
+      "stage": "On-premises",
+      "id": "S1"
+    },
+    "hybrid": {
+      "label": "Intermediate",
+      "stage": "Hybrid",
+      "id": "S2"
+    },
+    "target": {
+      "label": "Target",
+      "stage": "Regional HA",
+      "id": "S3"
+    },
+    "alternative": {
+      "label": "Alternative",
+      "stage": "Read Scaled",
+      "id": "S4"
+    },
+    "proposal": {
+      "label": "Proposal",
+      "stage": "API capacity",
+      "id": "S5"
+    }
+  },
+  "components": [
+    "web",
+    "api",
+    "db",
+    "batch",
+    "bucket"
+  ],
+  "names": [
+    "Storefront",
+    "Orders API",
+    "Order Ledger",
+    "Reporting",
+    "Order Exports"
+  ],
+  "groups": [
+    "Application",
+    "Data",
+    "Batch",
+    "Storage"
+  ],
+  "membership": [
+    0,
+    0,
+    1,
+    2,
+    3
+  ],
+  "logicalIds": [
+    "storefront",
+    "orders-api",
+    "order-ledger",
+    "reporting",
+    "order-exports"
+  ],
+  "items": {
+    "transaction": {
+      "name": "Transaction Processing",
+      "icon": "asg",
+      "detail": "Payments Engineering"
+    },
+    "settlement": {
+      "name": "Settlement Processing",
+      "icon": "ec2",
+      "detail": "Settlement Engineering"
+    },
+    "operations": {
+      "name": "Operations Portal",
+      "icon": "user",
+      "detail": "Customer Lookup"
+    },
+    "regulatory": {
+      "name": "Regulatory Reporting",
+      "icon": "s3",
+      "detail": "Report archive"
+    },
+    "api": {
+      "name": "Transaction API",
+      "icon": "asg",
+      "detail": "Public API",
+      "parent": "transaction"
+    },
+    "record": {
+      "name": "Transaction Record",
+      "icon": "file",
+      "detail": "Record · v1.0.0"
+    },
+    "publisher": {
+      "name": "Event Publisher",
+      "icon": "ec2",
+      "detail": "Private Worker",
+      "parent": "transaction"
+    },
+    "event": {
+      "name": "Transaction Completed",
+      "icon": "event",
+      "detail": "Event · v2.0.0"
+    },
+    "worker": {
+      "name": "Settlement Worker",
+      "icon": "ec2",
+      "detail": "Private Worker",
+      "parent": "settlement"
+    },
+    "ledger": {
+      "name": "Settlement Ledger",
+      "icon": "aurora",
+      "detail": "Aurora PostgreSQL",
+      "parent": "settlement"
+    },
+    "msk": {
+      "name": "Shared MSK",
+      "icon": "msk",
+      "detail": "Amazon MSK"
+    },
+    "apigee": {
+      "name": "Shared Apigee",
+      "icon": "internet",
+      "detail": "API gateway"
+    },
+    "cache": {
+      "name": "Shared cache",
+      "icon": "cache",
+      "detail": "ElastiCache · Valkey"
+    },
+    "lookup": {
+      "name": "Customer Lookup",
+      "icon": "asg",
+      "detail": "Operations Portal",
+      "parent": "operations"
+    },
+    "reports": {
+      "name": "Report Generator",
+      "icon": "ec2",
+      "detail": "Regulatory Reporting",
+      "parent": "regulatory"
+    }
+  }
+}

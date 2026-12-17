@@ -1,0 +1,137 @@
+.ag-states {
+  margin: 16px 0;
+  border-block: 1px solid var(--line);
+}
+.ag-state {
+  display: grid;
+  grid-template-columns: 130px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  font-size: 13px;
+}
+.ag-state + .ag-state {
+  border-top: 1px solid var(--line);
+}
+.ag-state[data-stage="target"] {
+  background: #f1f7ff;
+}
+.ag-state .ag-graph {
+  font-size: 12px;
+}
+.ag-states + footer {
+  justify-content: flex-start;
+}
+.ag-states small,
+.ag-map small {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--dim);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.ag-map {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 14px;
+  border-top: 1px solid var(--line);
+  padding: 13px 0;
+  font-size: 13px;
+}
+.ag-map:last-child {
+  padding-bottom: 0;
+}
+.ag-map b {
+  font-weight: 600;
+}
+.entity :is(.ag-term, .ag-requirement details) {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 7px;
+}
+.entity :is(.ag-term, .ag-requirement details) summary {
+  font-size: 13px;
+  color: var(--ink);
+}
+.ag-requirement summary b {
+  color: var(--accent);
+  margin-right: 6px;
+}
+.ag-requirement dl {
+  background: #f5f8fc;
+  border-radius: 8px;
+  padding: 14px;
+  font-size: 13px;
+}
+@container (max-width: 490px) {
+  .ag-map {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .ag-map > :first-child {
+    grid-column: 1/-1;
+  }
+  .ag-state {
+    grid-template-columns: 1fr auto;
+    padding: 10px 4px;
+    gap: 4px;
+  }
+  .ag-state small {
+    grid-column: 1 / -1;
+  }
+  .bp-record.entity dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.state-view {
+  overflow-wrap: anywhere;
+}
+.state-view h3 {
+  font-size: 14px;
+  margin: 22px 0 10px;
+}
+.state-view .contract-pin {
+  align-items: start;
+}
+.state-view .contract-pin > div,
+.ag-map > div {
+  min-width: 0;
+}
+.state-view .contract-pin small,
+.state-view .ag-map small {
+  margin-top: 4px;
+}
+.state-pickers {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.state-pickers label {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  min-width: min(180px, 100%);
+  font-size: 12px;
+  color: var(--dim);
+}
+.state-pickers select {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+}
+.state-pickers button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.state-view .ag-map > div:last-child {
+  background: #f1f7ff;
+  padding: 6px;
+}

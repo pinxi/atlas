@@ -1,0 +1,537 @@
+[
+  {
+    "id": "banking/apigee@1.0.0",
+    "type": "Dependency",
+    "logical": "banking/apigee",
+    "label": "Shared Apigee",
+    "version": "1.0.0",
+    "owner": "Banking Platform",
+    "unit": "Commercial Banking",
+    "offering": "Apigee",
+    "resource": "API proxy",
+    "purpose": "Route client and operator requests to the transaction endpoint.",
+    "value": "https://gateway.bank.example.test/v1/transactions",
+    "managedBy": "Shared banking services",
+    "design": {
+      "proxy": "transaction-v1",
+      "authentication": "OAuth 2.0 client credentials or operator identity",
+      "backend": "Private HTTPS with mutual TLS",
+      "logs": "Redacted request metadata in encrypted central logs"
+    }
+  },
+  {
+    "id": "banking/msk@1.0.0",
+    "type": "Dependency",
+    "logical": "banking/msk",
+    "label": "Shared MSK",
+    "version": "1.0.0",
+    "owner": "Banking Platform",
+    "unit": "Commercial Banking",
+    "offering": "Amazon Managed Streaming for Apache Kafka",
+    "resource": "aws_msk_cluster",
+    "purpose": "Publish Transaction Completed events for Settlement Processing.",
+    "value": "broker.bank.example.test:9098",
+    "managedBy": "Shared banking services",
+    "design": {
+      "topic": "transactions",
+      "partitions": 12,
+      "replication_factor": 3,
+      "client_broker": "TLS",
+      "in_cluster": true,
+      "authentication": "SASL IAM",
+      "encryption_at_rest_kms_key_arn": "arn:aws:kms:us-east-1:111122223333:key/00000000-1111-2222-3333-00000000b001",
+      "consumerGroups": [
+        "settlement-v1"
+      ]
+    }
+  },
+  {
+    "id": "banking/cache@1.0.0",
+    "type": "Dependency",
+    "logical": "banking/cache",
+    "label": "Shared cache",
+    "version": "1.0.0",
+    "owner": "Banking Platform",
+    "unit": "Commercial Banking",
+    "offering": "Amazon ElastiCache for Valkey",
+    "resource": "aws_elasticache_replication_group",
+    "purpose": "Provide short-lived customer attributes to operations and reporting.",
+    "value": "customers.bank.example.test:6379",
+    "managedBy": "Shared banking services",
+    "design": {
+      "engine": "valkey",
+      "multi_az_enabled": true,
+      "automatic_failover_enabled": true,
+      "at_rest_encryption_enabled": true,
+      "transit_encryption_enabled": true,
+      "kms_key_id": "arn:aws:kms:us-east-1:111122223333:key/00000000-1111-2222-3333-00000000b002",
+      "authentication": "IAM with separate application identities",
+      "ttlSeconds": 120
+    }
+  },
+  {
+    "id": "cloud/compute/variant/public-api@1.0.0",
+    "type": "Variant",
+    "logical": "cloud/compute/variant/public-api",
+    "label": "Public API",
+    "version": "1.0.0",
+    "owner": "Banking Platform",
+    "unit": "Commercial Banking",
+    "parent": "cloud/compute/blueprint/ec2@1.0.0",
+    "description": "Public-facing contract through the shared Apigee gateway. The application load balancer stays private.",
+    "dependencies": [
+      "banking/apigee@1.0.0",
+      "landing/workloada@1.0.0",
+      "landing/workloadb@1.0.0",
+      "landing/cert@1.0.0"
+    ],
+    "inputs": {
+      "database": {
+        "type": "endpoint",
+        "required": true,
+        "service": "launch",
+        "mapping": "user_data.database"
+      },
+      "internal": {
+        "service": "alb",
+        "mapping": "internal",
+        "type": "boolean",
+        "default": true,
+        "fixed": true,
+        "required": true
+      }
+    },
+    "defaults": {
+      "min": 3,
+      "desired": 3,
+      "max": 12
+    },
+    "design": {
+      "scheme": "internal",
+      "ingress": "banking/apigee@1.0.0",
+      "subnets": [
+        "landing/workloada@1.0.0",
+        "landing/workloadb@1.0.0"
+      ],
+      "transport": "Mutual TLS from the gateway to the private listener"
+    },
+    "references": [
+      {
+        "id": "NET-42",
+        "source": "Enterprise library",
+        "title": "External exposure review"
+      }
+    ]
+  },
+  {
+    "id": "transaction/app@1",
+    "type": "Subsystem",
+    "logical": "transaction/app",
+    "label": "Transaction intake",
+    "version": "1",
+    "owner": "Payments Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-410",
+    "classification": "Restricted",
+    "instances": {
+      "api": {
+        "existing": "On-premises transaction service",
+        "inputs": {
+          "database": {
+            "type": "endpoint"
+          }
+        },
+        "outputs": {
+          "endpoint": {
+            "type": "endpoint"
+          }
+        }
+      }
+    },
+    "dependencies": [
+      "banking/apigee@1.0.0"
+    ]
+  },
+  {
+    "id": "transaction/data@1",
+    "type": "Subsystem",
+    "logical": "transaction/data",
+    "label": "Transaction ledger",
+    "version": "1",
+    "owner": "Payments Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-410",
+    "classification": "Restricted",
+    "instances": {
+      "db": {
+        "existing": "On-premises PostgreSQL",
+        "outputs": {
+          "writer": {
+            "type": "endpoint"
+          },
+          "reader": {
+            "type": "endpoint"
+          }
+        },
+        "design": {
+          "encryption": "Encrypted disks and backups"
+        }
+      }
+    },
+    "dependencies": []
+  },
+  {
+    "id": "transaction/app@2",
+    "type": "Subsystem",
+    "logical": "transaction/app",
+    "label": "Transaction intake",
+    "version": "2",
+    "owner": "Payments Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-410",
+    "classification": "Restricted",
+    "instances": {
+      "api": {
+        "variant": "cloud/compute/variant/public-api@1.0.0",
+        "inputs": {}
+      },
+      "publisher": {
+        "variant": "cloud/compute/variant/private-worker@1.0.0",
+        "inputs": {}
+      }
+    },
+    "dependencies": [
+      "banking/msk@1.0.0"
+    ],
+    "derivedFrom": "transaction/app@1"
+  },
+  {
+    "id": "transaction/data@2",
+    "type": "Subsystem",
+    "logical": "transaction/data",
+    "label": "Transaction ledger",
+    "version": "2",
+    "owner": "Payments Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-410",
+    "classification": "Restricted",
+    "instances": {
+      "db": {
+        "variant": "cloud/database/variant/regional-ha@1.1.2",
+        "inputs": {}
+      }
+    },
+    "dependencies": [],
+    "derivedFrom": "transaction/data@1"
+  },
+  {
+    "id": "settlement/app@1",
+    "type": "Subsystem",
+    "logical": "settlement/app",
+    "label": "Settlement consumer",
+    "version": "1",
+    "owner": "Settlement Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-420",
+    "classification": "Restricted",
+    "instances": {
+      "worker": {
+        "variant": "cloud/compute/variant/private-worker@1.0.0",
+        "inputs": {}
+      }
+    },
+    "dependencies": [
+      "banking/msk@1.0.0"
+    ]
+  },
+  {
+    "id": "settlement/data@1",
+    "type": "Subsystem",
+    "logical": "settlement/data",
+    "label": "Settlement ledger",
+    "version": "1",
+    "owner": "Settlement Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-420",
+    "classification": "Restricted",
+    "instances": {
+      "db": {
+        "variant": "cloud/database/variant/regional-ha@1.1.2",
+        "inputs": {}
+      }
+    },
+    "dependencies": []
+  },
+  {
+    "id": "operations/app@1",
+    "type": "Subsystem",
+    "logical": "operations/app",
+    "label": "Operator workspace",
+    "version": "1",
+    "owner": "Banking Operations",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-430",
+    "classification": "Restricted",
+    "instances": {
+      "web": {
+        "existing": "Internal staff console",
+        "inputs": {
+          "api": {
+            "type": "endpoint"
+          }
+        }
+      },
+      "api": {
+        "variant": "cloud/compute/variant/private-api@0.9.1",
+        "inputs": {}
+      }
+    },
+    "dependencies": [
+      "banking/cache@1.0.0",
+      "landing/identity@1.0.0"
+    ]
+  },
+  {
+    "id": "regulatory/app@1",
+    "type": "Subsystem",
+    "logical": "regulatory/app",
+    "label": "Reporting consumer",
+    "version": "1",
+    "owner": "Reporting Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-440",
+    "classification": "Restricted",
+    "instances": {
+      "worker": {
+        "variant": "cloud/compute/variant/private-worker@1.0.0",
+        "inputs": {}
+      }
+    },
+    "dependencies": [
+      "banking/cache@1.0.0"
+    ]
+  },
+  {
+    "id": "regulatory/storage@1",
+    "type": "Subsystem",
+    "logical": "regulatory/storage",
+    "label": "Report archive",
+    "version": "1",
+    "owner": "Reporting Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-440",
+    "classification": "Restricted",
+    "instances": {
+      "bucket": {
+        "variant": "cloud/storage/variant/regulated@1.3.1",
+        "inputs": {
+          "prefix": "banking/daily/"
+        }
+      }
+    },
+    "dependencies": []
+  },
+  {
+    "id": "transaction@current",
+    "type": "Snapshot",
+    "logical": "transaction",
+    "label": "Transaction Processing",
+    "version": "current",
+    "owner": "Payments Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-410",
+    "classification": "Restricted",
+    "role": "current",
+    "subsystems": {
+      "app": "transaction/app@1",
+      "data": "transaction/data@1"
+    },
+    "bindings": [
+      {
+        "source": "app.api",
+        "input": "database",
+        "target": "data.db",
+        "output": "writer",
+        "protocol": "TCP",
+        "port": 5432,
+        "transport": "TLS",
+        "peerAuthentication": "sslmode=verify-full"
+      }
+    ],
+    "description": "Apigee forwards payments to the existing on-premises transaction service.",
+    "dependencies": []
+  },
+  {
+    "id": "transaction@hybrid",
+    "type": "Snapshot",
+    "logical": "transaction",
+    "label": "Transaction Processing",
+    "version": "hybrid",
+    "owner": "Payments Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-410",
+    "classification": "Restricted",
+    "role": "hybrid",
+    "subsystems": {
+      "app": "transaction/app@2",
+      "data": "transaction/data@1"
+    },
+    "bindings": [
+      {
+        "source": "app.api",
+        "input": "database",
+        "target": "data.db",
+        "output": "writer",
+        "protocol": "TCP",
+        "port": 5432,
+        "transport": "TLS",
+        "peerAuthentication": "sslmode=verify-full"
+      },
+      {
+        "source": "app.publisher",
+        "input": "database",
+        "target": "data.db",
+        "output": "reader",
+        "protocol": "TCP",
+        "port": 5432,
+        "transport": "TLS",
+        "peerAuthentication": "sslmode=verify-full"
+      }
+    ],
+    "description": "The API and event publisher use private routes to the retained ledger.",
+    "derivedFrom": "transaction@current",
+    "dependencies": [
+      "landing/route@1.0.0"
+    ]
+  },
+  {
+    "id": "transaction@target",
+    "type": "Snapshot",
+    "logical": "transaction",
+    "label": "Transaction Processing",
+    "version": "target",
+    "owner": "Payments Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-410",
+    "classification": "Restricted",
+    "role": "target",
+    "subsystems": {
+      "app": "transaction/app@2",
+      "data": "transaction/data@2"
+    },
+    "bindings": [
+      {
+        "source": "app.api",
+        "input": "database",
+        "target": "data.db",
+        "output": "writer",
+        "protocol": "TCP",
+        "port": 5432,
+        "transport": "TLS",
+        "peerAuthentication": "sslmode=verify-full"
+      },
+      {
+        "source": "app.publisher",
+        "input": "database",
+        "target": "data.db",
+        "output": "reader",
+        "protocol": "TCP",
+        "port": 5432,
+        "transport": "TLS",
+        "peerAuthentication": "sslmode=verify-full"
+      }
+    ],
+    "description": "Commit transactions and outbox entries together in Aurora. Publish committed events to the shared Kafka topic.",
+    "derivedFrom": "transaction@hybrid",
+    "dependencies": []
+  },
+  {
+    "id": "settlement@target",
+    "type": "Snapshot",
+    "logical": "settlement",
+    "label": "Settlement Processing",
+    "version": "target",
+    "owner": "Settlement Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-420",
+    "classification": "Restricted",
+    "role": "target",
+    "subsystems": {
+      "app": "settlement/app@1",
+      "data": "settlement/data@1"
+    },
+    "bindings": [
+      {
+        "source": "app.worker",
+        "input": "database",
+        "target": "data.db",
+        "output": "writer",
+        "protocol": "TCP",
+        "port": 5432,
+        "transport": "TLS",
+        "peerAuthentication": "sslmode=verify-full"
+      }
+    ],
+    "description": "Consume Transaction Completed events through the settlement group and record positions in a separate Aurora cluster.",
+    "dependencies": []
+  },
+  {
+    "id": "operations@target",
+    "type": "Snapshot",
+    "logical": "operations",
+    "label": "Operations Portal",
+    "version": "target",
+    "owner": "Banking Operations",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-430",
+    "classification": "Restricted",
+    "role": "target",
+    "subsystems": {
+      "app": "operations/app@1"
+    },
+    "bindings": [
+      {
+        "source": "app.web",
+        "input": "api",
+        "target": "app.api",
+        "output": "endpoint",
+        "protocol": "TCP",
+        "port": 443,
+        "transport": "TLS",
+        "peerAuthentication": "CA and hostname verification"
+      }
+    ],
+    "description": "Staff use the internal console to look up customer attributes through the private API.",
+    "dependencies": []
+  },
+  {
+    "id": "regulatory@target",
+    "type": "Snapshot",
+    "logical": "regulatory",
+    "label": "Regulatory Reporting",
+    "version": "target",
+    "owner": "Reporting Engineering",
+    "unit": "Commercial Banking",
+    "costCenter": "CB-440",
+    "classification": "Restricted",
+    "role": "target",
+    "subsystems": {
+      "app": "regulatory/app@1",
+      "storage": "regulatory/storage@1"
+    },
+    "bindings": [
+      {
+        "source": "app.worker",
+        "input": "bucket",
+        "target": "storage.bucket",
+        "output": "bucketArn",
+        "protocol": "TCP",
+        "port": 443,
+        "transport": "TLS",
+        "peerAuthentication": "AWS endpoint certificate and signed requests"
+      }
+    ],
+    "description": "Enrich daily extracts with customer attributes and archive the results in a regulated S3 bucket.",
+    "dependencies": []
+  }
+]

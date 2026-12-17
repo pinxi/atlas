@@ -1,0 +1,223 @@
+.io-view {
+  overflow: auto;
+  flex: 1;
+  padding: 0 clamp(14px, 2vw, 32px) 30px;
+  background: #f6f9fd;
+  container-type: inline-size;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.io-view h2 {
+  font-size: 17px;
+  margin: 24px 0 12px;
+  font-weight: 600;
+}
+.io-view h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 18px 0 10px;
+}
+.io-group h3 {
+  margin: 0 0 6px;
+}
+.io-group h3 span {
+  background: #eff4fb;
+  color: #38547a;
+  border-radius: 7px;
+  padding: 2px 6px;
+  margin-left: 5px;
+}
+.io-view section {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.io-view p,
+.io-view small {
+  color: var(--dim);
+}
+.io-view small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+.io-columns,
+.io-flow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.io-view a,
+.io-object {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 4px;
+  border-radius: 7px;
+  font-weight: 550;
+  text-decoration: none;
+  color: var(--ink);
+}
+.io-view a:hover,
+.io-view a:hover small {
+  color: var(--accent);
+  background: #f1f6ff;
+}
+.io-view a svg {
+  color: var(--accent);
+}
+.io-view section > a + a,
+.io-person + .io-person {
+  border-top: 1px solid var(--line);
+}
+.io-person {
+  padding: 7px 0;
+}
+.io-person summary,
+.io-person > small {
+  margin-left: 29px;
+  font-size: 12px;
+}
+.io-person summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.io-person .io-step {
+  margin: 5px 0 0 20px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.io-flow {
+  grid-template-columns: 1fr 16px 1fr 16px 1fr;
+  align-items: center;
+}
+.io-view .io-object {
+  background: #fffbf0;
+  border: 1px solid #ead29d;
+  color: #754b07;
+  padding: 12px;
+  justify-content: center;
+}
+.io-view .io-object svg {
+  color: #ae7315;
+}
+.io-bound {
+  margin: 12px 0;
+  text-align: center;
+}
+.io-bound a {
+  justify-content: center;
+}
+.io-flow > svg,
+.io-path svg {
+  color: #6c89ab;
+}
+.io-path > div,
+.io-hop,
+.io-hop > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.io-path > div {
+  margin-top: 12px;
+}
+.io-path a {
+  font-size: 12px;
+  color: var(--accent);
+}
+.io-hop > span {
+  flex-direction: column;
+  gap: 1px;
+  font-size: 11px;
+  color: var(--dim);
+}
+@container (max-width:710px) {
+  .io-columns,
+  .io-flow {
+    grid-template-columns: 1fr;
+  }
+  .io-flow,
+  .io-path > div,
+  .io-hop {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .io-flow > svg,
+  .io-path > div > svg,
+  .io-hop > span svg {
+    align-self: center;
+    transform: rotate(90deg);
+  }
+  .io-path a {
+    justify-content: center;
+    text-align: center;
+  }
+}
+.io-view a img {
+  width: 24px;
+  height: 24px;
+}
+.io-view .io-person > a,
+.io-view section > a {
+  justify-content: flex-start;
+  border: 0;
+  text-align: left;
+}
+.io-view section > a > svg:last-child {
+  margin-left: auto;
+}
+.io-view .io-person .io-step {
+  justify-content: flex-start;
+  border: 0;
+  text-align: left;
+  background: #f6f9fd;
+  padding: 8px;
+}
+.io-view .io-person .io-step:hover {
+  background: #eaf1fc;
+}
+.io-view .io-bound a {
+  overflow-wrap: anywhere;
+}
+
+.io-facts {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(146px, 25%) 1fr;
+  gap: 8px 16px;
+}
+.io-facts h3 {
+  margin: 0;
+  color: var(--dim);
+  font-weight: 500;
+}
+.io-facts a,
+.io-bound a {
+  justify-content: flex-start;
+  border: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.io-facts svg:last-child {
+  margin-left: auto;
+}
+.io-bound a span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+@container (max-width:500px) {
+  .io-facts {
+    grid-template-columns: 1fr;
+  }
+  .io-bound a span {
+    display: block;
+  }
+}

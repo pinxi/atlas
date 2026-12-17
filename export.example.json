@@ -1,0 +1,2076 @@
+{
+  "diagnostics": [],
+  "edges": [
+    {
+      "id": "\"orders@hybrid\"/consumes/\"app.api.bucket ← storage.bucket.bucketArn\"/\"orders/storage@1\"",
+      "type": "consumes",
+      "source": "orders@hybrid",
+      "target": "orders/storage@1",
+      "label": "app.api.bucket ← storage.bucket.bucketArn"
+    },
+    {
+      "id": "\"orders/storage@1\"/pinsVariant/\"instances.bucket.variant\"/\"cloud/storage/variant/standard@1.0.0\"",
+      "type": "pinsVariant",
+      "source": "orders/storage@1",
+      "target": "cloud/storage/variant/standard@1.0.0",
+      "label": "instances.bucket.variant"
+    },
+    {
+      "id": "\"cloud/storage/variant/standard@1.0.0\"/specializes/\"parent\"/\"cloud/storage/blueprint/s3@1.0.0\"",
+      "type": "specializes",
+      "source": "cloud/storage/variant/standard@1.0.0",
+      "target": "cloud/storage/blueprint/s3@1.0.0",
+      "label": "parent"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/configures/\"components.bucket\"/\"internal/bucket@1.0.0\"",
+      "type": "configures",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "internal/bucket@1.0.0",
+      "label": "components.bucket"
+    },
+    {
+      "id": "\"internal/bucket@1.0.0\"/provisions/\"core\"/\"terraform/bucket@1.0.0\"",
+      "type": "provisions",
+      "source": "internal/bucket@1.0.0",
+      "target": "terraform/bucket@1.0.0",
+      "label": "core"
+    },
+    {
+      "id": "\"internal/bucket@1.0.0\"/requires/\"dependencies[0]\"/\"landing/keys3@1.0.0\"",
+      "type": "requires",
+      "source": "internal/bucket@1.0.0",
+      "target": "landing/keys3@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"internal/bucket@1.0.0\"/requires/\"dependencies[1]\"/\"landing/endpoint@1.0.0\"",
+      "type": "requires",
+      "source": "internal/bucket@1.0.0",
+      "target": "landing/endpoint@1.0.0",
+      "label": "dependencies[1]"
+    },
+    {
+      "id": "\"internal/bucket@1.0.0\"/requires/\"dependencies[2]\"/\"landing/role@1.0.0\"",
+      "type": "requires",
+      "source": "internal/bucket@1.0.0",
+      "target": "landing/role@1.0.0",
+      "label": "dependencies[2]"
+    },
+    {
+      "id": "\"internal/bucket@1.0.0\"/requires/\"dependencies[3]\"/\"landing/logs@1.0.0\"",
+      "type": "requires",
+      "source": "internal/bucket@1.0.0",
+      "target": "landing/logs@1.0.0",
+      "label": "dependencies[3]"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/provides/\"outputs.allowedPrefix\"/\"internal/bucket@1.0.0\"",
+      "type": "provides",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "internal/bucket@1.0.0",
+      "label": "outputs.allowedPrefix"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/provides/\"outputs.bucketArn\"/\"internal/bucket@1.0.0\"",
+      "type": "provides",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "internal/bucket@1.0.0",
+      "label": "outputs.bucketArn"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/provides/\"outputs.regionalEndpoint\"/\"internal/bucket@1.0.0\"",
+      "type": "provides",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "internal/bucket@1.0.0",
+      "label": "outputs.regionalEndpoint"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/requires/\"dependencies[0]\"/\"landing/account@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "landing/account@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/requires/\"dependencies[1]\"/\"landing/region@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "landing/region@1.0.0",
+      "label": "dependencies[1]"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/requires/\"dependencies[2]\"/\"landing/vpc@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "landing/vpc@1.0.0",
+      "label": "dependencies[2]"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/requires/\"dependencies[3]\"/\"landing/dns@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "landing/dns@1.0.0",
+      "label": "dependencies[3]"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/requires/\"dependencies[4]\"/\"landing/logs@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "landing/logs@1.0.0",
+      "label": "dependencies[4]"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/requires/\"dependencies[5]\"/\"landing/keylogs@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "landing/keylogs@1.0.0",
+      "label": "dependencies[5]"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/requires/\"dependencies[6]\"/\"landing/endpoint@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "landing/endpoint@1.0.0",
+      "label": "dependencies[6]"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/requires/\"dependencies[7]\"/\"landing/keys3@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "landing/keys3@1.0.0",
+      "label": "dependencies[7]"
+    },
+    {
+      "id": "\"cloud/storage/blueprint/s3@1.0.0\"/requires/\"dependencies[8]\"/\"landing/role@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/storage/blueprint/s3@1.0.0",
+      "target": "landing/role@1.0.0",
+      "label": "dependencies[8]"
+    },
+    {
+      "id": "\"orders@hybrid\"/consumes/\"app.api.database ← data.oracle.writer\"/\"orders/data@1\"",
+      "type": "consumes",
+      "source": "orders@hybrid",
+      "target": "orders/data@1",
+      "label": "app.api.database ← data.oracle.writer"
+    },
+    {
+      "id": "\"orders@hybrid\"/consumes/\"app.web.api ← app.api.endpoint\"/\"orders/app@2\"",
+      "type": "consumes",
+      "source": "orders@hybrid",
+      "target": "orders/app@2",
+      "label": "app.web.api ← app.api.endpoint"
+    },
+    {
+      "id": "\"orders/app@2\"/pinsVariant/\"instances.api.variant\"/\"cloud/compute/variant/private-api@1.0.0\"",
+      "type": "pinsVariant",
+      "source": "orders/app@2",
+      "target": "cloud/compute/variant/private-api@1.0.0",
+      "label": "instances.api.variant"
+    },
+    {
+      "id": "\"cloud/compute/variant/private-api@1.0.0\"/requires/\"dependencies[0]\"/\"landing/workloada@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/variant/private-api@1.0.0",
+      "target": "landing/workloada@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"cloud/compute/variant/private-api@1.0.0\"/requires/\"dependencies[1]\"/\"landing/workloadb@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/variant/private-api@1.0.0",
+      "target": "landing/workloadb@1.0.0",
+      "label": "dependencies[1]"
+    },
+    {
+      "id": "\"cloud/compute/variant/private-api@1.0.0\"/requires/\"dependencies[2]\"/\"landing/cert@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/variant/private-api@1.0.0",
+      "target": "landing/cert@1.0.0",
+      "label": "dependencies[2]"
+    },
+    {
+      "id": "\"cloud/compute/variant/private-api@1.0.0\"/requires/\"dependencies[3]\"/\"landing/callers@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/variant/private-api@1.0.0",
+      "target": "landing/callers@1.0.0",
+      "label": "dependencies[3]"
+    },
+    {
+      "id": "\"cloud/compute/variant/private-api@1.0.0\"/specializes/\"parent\"/\"cloud/compute/blueprint/ec2@1.0.0\"",
+      "type": "specializes",
+      "source": "cloud/compute/variant/private-api@1.0.0",
+      "target": "cloud/compute/blueprint/ec2@1.0.0",
+      "label": "parent"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/configures/\"components.alb\"/\"internal/alb@1.0.0\"",
+      "type": "configures",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/alb@1.0.0",
+      "label": "components.alb"
+    },
+    {
+      "id": "\"internal/alb@1.0.0\"/provisions/\"core\"/\"terraform/alb@1.0.0\"",
+      "type": "provisions",
+      "source": "internal/alb@1.0.0",
+      "target": "terraform/alb@1.0.0",
+      "label": "core"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/configures/\"components.asg\"/\"internal/asg@1.0.0\"",
+      "type": "configures",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/asg@1.0.0",
+      "label": "components.asg"
+    },
+    {
+      "id": "\"internal/asg@1.0.0\"/provisions/\"core\"/\"terraform/asg@1.0.0\"",
+      "type": "provisions",
+      "source": "internal/asg@1.0.0",
+      "target": "terraform/asg@1.0.0",
+      "label": "core"
+    },
+    {
+      "id": "\"internal/asg@1.0.0\"/requires/\"dependencies[0]\"/\"landing/slr@1.0.0\"",
+      "type": "requires",
+      "source": "internal/asg@1.0.0",
+      "target": "landing/slr@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"internal/asg@1.0.0\"/requires/\"dependencies[1]\"/\"landing/workloada@1.0.0\"",
+      "type": "requires",
+      "source": "internal/asg@1.0.0",
+      "target": "landing/workloada@1.0.0",
+      "label": "dependencies[1]"
+    },
+    {
+      "id": "\"internal/asg@1.0.0\"/requires/\"dependencies[2]\"/\"landing/workloadb@1.0.0\"",
+      "type": "requires",
+      "source": "internal/asg@1.0.0",
+      "target": "landing/workloadb@1.0.0",
+      "label": "dependencies[2]"
+    },
+    {
+      "id": "\"internal/asg@1.0.0\"/requires/\"dependencies[3]\"/\"landing/keyebs@1.0.0\"",
+      "type": "requires",
+      "source": "internal/asg@1.0.0",
+      "target": "landing/keyebs@1.0.0",
+      "label": "dependencies[3]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/configures/\"components.launch\"/\"internal/launch@1.0.0\"",
+      "type": "configures",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/launch@1.0.0",
+      "label": "components.launch"
+    },
+    {
+      "id": "\"internal/launch@1.0.0\"/provisions/\"core\"/\"terraform/launch@1.0.0\"",
+      "type": "provisions",
+      "source": "internal/launch@1.0.0",
+      "target": "terraform/launch@1.0.0",
+      "label": "core"
+    },
+    {
+      "id": "\"internal/launch@1.0.0\"/requires/\"dependencies[0]\"/\"landing/ami@1.0.0\"",
+      "type": "requires",
+      "source": "internal/launch@1.0.0",
+      "target": "landing/ami@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"internal/launch@1.0.0\"/requires/\"dependencies[1]\"/\"landing/keyebs@1.0.0\"",
+      "type": "requires",
+      "source": "internal/launch@1.0.0",
+      "target": "landing/keyebs@1.0.0",
+      "label": "dependencies[1]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/configures/\"components.listener\"/\"internal/listener@1.0.0\"",
+      "type": "configures",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/listener@1.0.0",
+      "label": "components.listener"
+    },
+    {
+      "id": "\"internal/listener@1.0.0\"/provisions/\"core\"/\"terraform/listener@1.0.0\"",
+      "type": "provisions",
+      "source": "internal/listener@1.0.0",
+      "target": "terraform/listener@1.0.0",
+      "label": "core"
+    },
+    {
+      "id": "\"internal/listener@1.0.0\"/requires/\"dependencies[0]\"/\"landing/cert@1.0.0\"",
+      "type": "requires",
+      "source": "internal/listener@1.0.0",
+      "target": "landing/cert@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/configures/\"components.logs\"/\"internal/logs@1.0.0\"",
+      "type": "configures",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/logs@1.0.0",
+      "label": "components.logs"
+    },
+    {
+      "id": "\"internal/logs@1.0.0\"/provisions/\"core\"/\"terraform/logs@1.0.0\"",
+      "type": "provisions",
+      "source": "internal/logs@1.0.0",
+      "target": "terraform/logs@1.0.0",
+      "label": "core"
+    },
+    {
+      "id": "\"internal/logs@1.0.0\"/requires/\"dependencies[0]\"/\"landing/logs@1.0.0\"",
+      "type": "requires",
+      "source": "internal/logs@1.0.0",
+      "target": "landing/logs@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"internal/logs@1.0.0\"/requires/\"dependencies[1]\"/\"landing/keylogs@1.0.0\"",
+      "type": "requires",
+      "source": "internal/logs@1.0.0",
+      "target": "landing/keylogs@1.0.0",
+      "label": "dependencies[1]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/configures/\"components.profile\"/\"internal/profile@1.0.0\"",
+      "type": "configures",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/profile@1.0.0",
+      "label": "components.profile"
+    },
+    {
+      "id": "\"internal/profile@1.0.0\"/provisions/\"core\"/\"terraform/profile@1.0.0\"",
+      "type": "provisions",
+      "source": "internal/profile@1.0.0",
+      "target": "terraform/profile@1.0.0",
+      "label": "core"
+    },
+    {
+      "id": "\"internal/profile@1.0.0\"/requires/\"dependencies[0]\"/\"landing/role@1.0.0\"",
+      "type": "requires",
+      "source": "internal/profile@1.0.0",
+      "target": "landing/role@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"internal/profile@1.0.0\"/requires/\"dependencies[1]\"/\"landing/boundary@1.0.0\"",
+      "type": "requires",
+      "source": "internal/profile@1.0.0",
+      "target": "landing/boundary@1.0.0",
+      "label": "dependencies[1]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/configures/\"components.sg\"/\"internal/sg@1.0.0\"",
+      "type": "configures",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/sg@1.0.0",
+      "label": "components.sg"
+    },
+    {
+      "id": "\"internal/sg@1.0.0\"/provisions/\"core\"/\"terraform/sg@1.0.0\"",
+      "type": "provisions",
+      "source": "internal/sg@1.0.0",
+      "target": "terraform/sg@1.0.0",
+      "label": "core"
+    },
+    {
+      "id": "\"internal/sg@1.0.0\"/requires/\"dependencies[0]\"/\"landing/vpc@1.0.0\"",
+      "type": "requires",
+      "source": "internal/sg@1.0.0",
+      "target": "landing/vpc@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/configures/\"components.ssm\"/\"internal/ssm@1.0.0\"",
+      "type": "configures",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/ssm@1.0.0",
+      "label": "components.ssm"
+    },
+    {
+      "id": "\"internal/ssm@1.0.0\"/provisions/\"core\"/\"terraform/ssm@1.0.0\"",
+      "type": "provisions",
+      "source": "internal/ssm@1.0.0",
+      "target": "terraform/ssm@1.0.0",
+      "label": "core"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/configures/\"components.targets\"/\"internal/targets@1.0.0\"",
+      "type": "configures",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/targets@1.0.0",
+      "label": "components.targets"
+    },
+    {
+      "id": "\"internal/targets@1.0.0\"/provisions/\"core\"/\"terraform/targets@1.0.0\"",
+      "type": "provisions",
+      "source": "internal/targets@1.0.0",
+      "target": "terraform/targets@1.0.0",
+      "label": "core"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/provides/\"outputs.endpoint\"/\"internal/alb@1.0.0\"",
+      "type": "provides",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/alb@1.0.0",
+      "label": "outputs.endpoint"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/provides/\"outputs.groupArn\"/\"internal/asg@1.0.0\"",
+      "type": "provides",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/asg@1.0.0",
+      "label": "outputs.groupArn"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/provides/\"outputs.securityGroup\"/\"internal/sg@1.0.0\"",
+      "type": "provides",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "internal/sg@1.0.0",
+      "label": "outputs.securityGroup"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[0]\"/\"landing/account@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/account@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[10]\"/\"landing/keyebs@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/keyebs@1.0.0",
+      "label": "dependencies[10]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[11]\"/\"landing/identity@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/identity@1.0.0",
+      "label": "dependencies[11]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[12]\"/\"landing/boundary@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/boundary@1.0.0",
+      "label": "dependencies[12]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[13]\"/\"landing/ami@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/ami@1.0.0",
+      "label": "dependencies[13]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[1]\"/\"landing/region@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/region@1.0.0",
+      "label": "dependencies[1]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[2]\"/\"landing/vpc@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/vpc@1.0.0",
+      "label": "dependencies[2]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[3]\"/\"landing/dns@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/dns@1.0.0",
+      "label": "dependencies[3]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[4]\"/\"landing/logs@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/logs@1.0.0",
+      "label": "dependencies[4]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[5]\"/\"landing/keylogs@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/keylogs@1.0.0",
+      "label": "dependencies[5]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[6]\"/\"landing/workloada@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/workloada@1.0.0",
+      "label": "dependencies[6]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[7]\"/\"landing/workloadb@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/workloadb@1.0.0",
+      "label": "dependencies[7]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[8]\"/\"landing/role@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/role@1.0.0",
+      "label": "dependencies[8]"
+    },
+    {
+      "id": "\"cloud/compute/blueprint/ec2@1.0.0\"/requires/\"dependencies[9]\"/\"landing/slr@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/blueprint/ec2@1.0.0",
+      "target": "landing/slr@1.0.0",
+      "label": "dependencies[9]"
+    },
+    {
+      "id": "\"orders/app@2\"/pinsVariant/\"instances.web.variant\"/\"cloud/compute/variant/public-web@1.0.0\"",
+      "type": "pinsVariant",
+      "source": "orders/app@2",
+      "target": "cloud/compute/variant/public-web@1.0.0",
+      "label": "instances.web.variant"
+    },
+    {
+      "id": "\"cloud/compute/variant/public-web@1.0.0\"/configures/\"components.waf\"/\"internal/waf@1.0.0\"",
+      "type": "configures",
+      "source": "cloud/compute/variant/public-web@1.0.0",
+      "target": "internal/waf@1.0.0",
+      "label": "components.waf"
+    },
+    {
+      "id": "\"internal/waf@1.0.0\"/provisions/\"core\"/\"terraform/waf@1.0.0\"",
+      "type": "provisions",
+      "source": "internal/waf@1.0.0",
+      "target": "terraform/waf@1.0.0",
+      "label": "core"
+    },
+    {
+      "id": "\"internal/waf@1.0.0\"/requires/\"dependencies[0]\"/\"landing/waf@1.0.0\"",
+      "type": "requires",
+      "source": "internal/waf@1.0.0",
+      "target": "landing/waf@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"cloud/compute/variant/public-web@1.0.0\"/requires/\"dependencies[0]\"/\"landing/ingressa@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/variant/public-web@1.0.0",
+      "target": "landing/ingressa@1.0.0",
+      "label": "dependencies[0]"
+    },
+    {
+      "id": "\"cloud/compute/variant/public-web@1.0.0\"/requires/\"dependencies[1]\"/\"landing/ingressb@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/variant/public-web@1.0.0",
+      "target": "landing/ingressb@1.0.0",
+      "label": "dependencies[1]"
+    },
+    {
+      "id": "\"cloud/compute/variant/public-web@1.0.0\"/requires/\"dependencies[2]\"/\"landing/cert@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/variant/public-web@1.0.0",
+      "target": "landing/cert@1.0.0",
+      "label": "dependencies[2]"
+    },
+    {
+      "id": "\"cloud/compute/variant/public-web@1.0.0\"/requires/\"dependencies[3]\"/\"landing/waf@1.0.0\"",
+      "type": "requires",
+      "source": "cloud/compute/variant/public-web@1.0.0",
+      "target": "landing/waf@1.0.0",
+      "label": "dependencies[3]"
+    },
+    {
+      "id": "\"cloud/compute/variant/public-web@1.0.0\"/specializes/\"parent\"/\"cloud/compute/blueprint/ec2@1.0.0\"",
+      "type": "specializes",
+      "source": "cloud/compute/variant/public-web@1.0.0",
+      "target": "cloud/compute/blueprint/ec2@1.0.0",
+      "label": "parent"
+    },
+    {
+      "id": "\"orders@hybrid\"/consumes/\"batch.batch.database ← data.oracle.writer\"/\"orders/data@1\"",
+      "type": "consumes",
+      "source": "orders@hybrid",
+      "target": "orders/data@1",
+      "label": "batch.batch.database ← data.oracle.writer"
+    },
+    {
+      "id": "\"orders@hybrid\"/contains/\"subsystems.app\"/\"orders/app@2\"",
+      "type": "contains",
+      "source": "orders@hybrid",
+      "target": "orders/app@2",
+      "label": "subsystems.app"
+    },
+    {
+      "id": "\"orders@hybrid\"/contains/\"subsystems.batch\"/\"orders/batch@1\"",
+      "type": "contains",
+      "source": "orders@hybrid",
+      "target": "orders/batch@1",
+      "label": "subsystems.batch"
+    },
+    {
+      "id": "\"orders@hybrid\"/contains/\"subsystems.data\"/\"orders/data@1\"",
+      "type": "contains",
+      "source": "orders@hybrid",
+      "target": "orders/data@1",
+      "label": "subsystems.data"
+    },
+    {
+      "id": "\"orders@hybrid\"/contains/\"subsystems.storage\"/\"orders/storage@1\"",
+      "type": "contains",
+      "source": "orders@hybrid",
+      "target": "orders/storage@1",
+      "label": "subsystems.storage"
+    },
+    {
+      "id": "\"orders@hybrid\"/requires/\"dependencies[0]\"/\"landing/route@1.0.0\"",
+      "type": "requires",
+      "source": "orders@hybrid",
+      "target": "landing/route@1.0.0",
+      "label": "dependencies[0]"
+    }
+  ],
+  "effective": {
+    "bindings": [
+      {
+        "input": "api",
+        "output": "endpoint",
+        "peerAuthentication": "CA and hostname verification",
+        "source": "app.web",
+        "target": "app.api",
+        "transport": "TLS"
+      },
+      {
+        "input": "database",
+        "output": "writer",
+        "peerAuthentication": "Oracle TCPS server DN verification",
+        "source": "app.api",
+        "target": "data.oracle",
+        "transport": "TLS"
+      },
+      {
+        "input": "database",
+        "output": "writer",
+        "peerAuthentication": "Oracle TCPS server DN verification",
+        "source": "batch.batch",
+        "target": "data.oracle",
+        "transport": "TLS"
+      },
+      {
+        "input": "bucket",
+        "output": "bucketArn",
+        "peerAuthentication": "AWS endpoint certificate and signed requests",
+        "source": "app.api",
+        "target": "storage.bucket",
+        "transport": "TLS"
+      }
+    ],
+    "instances": {
+      "app.api": {
+        "components": {
+          "alb": "internal/alb@1.0.0",
+          "asg": "internal/asg@1.0.0",
+          "launch": "internal/launch@1.0.0",
+          "listener": "internal/listener@1.0.0",
+          "logs": "internal/logs@1.0.0",
+          "profile": "internal/profile@1.0.0",
+          "sg": "internal/sg@1.0.0",
+          "ssm": "internal/ssm@1.0.0",
+          "targets": "internal/targets@1.0.0"
+        },
+        "dependencies": [
+          "landing/account@1.0.0",
+          "landing/region@1.0.0",
+          "landing/vpc@1.0.0",
+          "landing/dns@1.0.0",
+          "landing/logs@1.0.0",
+          "landing/keylogs@1.0.0",
+          "landing/workloada@1.0.0",
+          "landing/workloadb@1.0.0",
+          "landing/role@1.0.0",
+          "landing/slr@1.0.0",
+          "landing/keyebs@1.0.0",
+          "landing/identity@1.0.0",
+          "landing/boundary@1.0.0",
+          "landing/ami@1.0.0",
+          "landing/workloada@1.0.0",
+          "landing/workloadb@1.0.0",
+          "landing/cert@1.0.0",
+          "landing/callers@1.0.0"
+        ],
+        "inputs": {
+          "bucket": {
+            "mapping": "user_data.bucket",
+            "service": "launch",
+            "source": "binding",
+            "type": "arn",
+            "value": "${storage.bucket.bucketArn}"
+          },
+          "database": {
+            "mapping": "user_data.database",
+            "service": "launch",
+            "source": "binding",
+            "type": "endpoint",
+            "value": "${data.oracle.writer}"
+          },
+          "desired": {
+            "default": 2,
+            "mapping": "desired_capacity",
+            "max": 100,
+            "min": 0,
+            "required": true,
+            "service": "asg",
+            "source": "blueprint",
+            "type": "number",
+            "value": 2
+          },
+          "encrypted": {
+            "default": true,
+            "fixed": true,
+            "mapping": "block_device_mappings.ebs.encrypted",
+            "required": true,
+            "service": "launch",
+            "source": "fixed",
+            "type": "boolean",
+            "value": true
+          },
+          "instanceType": {
+            "allowed": [
+              "m7i.large",
+              "m7i.xlarge"
+            ],
+            "default": "m7i.large",
+            "mapping": "instance_type",
+            "required": true,
+            "service": "launch",
+            "source": "blueprint",
+            "type": "string",
+            "value": "m7i.large"
+          },
+          "internal": {
+            "default": true,
+            "fixed": true,
+            "mapping": "internal",
+            "required": true,
+            "service": "alb",
+            "source": "fixed",
+            "type": "boolean",
+            "value": true
+          },
+          "max": {
+            "default": 6,
+            "mapping": "max_size",
+            "max": 100,
+            "min": 0,
+            "required": true,
+            "service": "asg",
+            "source": "variant",
+            "type": "number",
+            "value": 6,
+            "variantDefault": 6
+          },
+          "min": {
+            "default": 2,
+            "mapping": "min_size",
+            "max": 100,
+            "min": 0,
+            "required": true,
+            "service": "asg",
+            "source": "blueprint",
+            "type": "number",
+            "value": 2
+          }
+        },
+        "outputs": {
+          "endpoint": {
+            "mapping": "dns_name",
+            "service": "alb",
+            "type": "endpoint",
+            "value": "${app.api.endpoint}"
+          },
+          "groupArn": {
+            "mapping": "arn",
+            "service": "asg",
+            "type": "arn",
+            "value": "${app.api.groupArn}"
+          },
+          "securityGroup": {
+            "mapping": "id",
+            "service": "sg",
+            "type": "securityGroup",
+            "value": "${app.api.securityGroup}"
+          }
+        },
+        "parent": "cloud/compute/blueprint/ec2@1.0.0",
+        "variant": "cloud/compute/variant/private-api@1.0.0"
+      },
+      "app.web": {
+        "components": {
+          "alb": "internal/alb@1.0.0",
+          "asg": "internal/asg@1.0.0",
+          "launch": "internal/launch@1.0.0",
+          "listener": "internal/listener@1.0.0",
+          "logs": "internal/logs@1.0.0",
+          "profile": "internal/profile@1.0.0",
+          "sg": "internal/sg@1.0.0",
+          "ssm": "internal/ssm@1.0.0",
+          "targets": "internal/targets@1.0.0",
+          "waf": "internal/waf@1.0.0"
+        },
+        "dependencies": [
+          "landing/account@1.0.0",
+          "landing/region@1.0.0",
+          "landing/vpc@1.0.0",
+          "landing/dns@1.0.0",
+          "landing/logs@1.0.0",
+          "landing/keylogs@1.0.0",
+          "landing/workloada@1.0.0",
+          "landing/workloadb@1.0.0",
+          "landing/role@1.0.0",
+          "landing/slr@1.0.0",
+          "landing/keyebs@1.0.0",
+          "landing/identity@1.0.0",
+          "landing/boundary@1.0.0",
+          "landing/ami@1.0.0",
+          "landing/ingressa@1.0.0",
+          "landing/ingressb@1.0.0",
+          "landing/cert@1.0.0",
+          "landing/waf@1.0.0"
+        ],
+        "inputs": {
+          "api": {
+            "mapping": "user_data.api",
+            "service": "launch",
+            "source": "binding",
+            "type": "endpoint",
+            "value": "${app.api.endpoint}"
+          },
+          "desired": {
+            "default": 2,
+            "mapping": "desired_capacity",
+            "max": 100,
+            "min": 0,
+            "required": true,
+            "service": "asg",
+            "source": "blueprint",
+            "type": "number",
+            "value": 2
+          },
+          "encrypted": {
+            "default": true,
+            "fixed": true,
+            "mapping": "block_device_mappings.ebs.encrypted",
+            "required": true,
+            "service": "launch",
+            "source": "fixed",
+            "type": "boolean",
+            "value": true
+          },
+          "instanceType": {
+            "allowed": [
+              "m7i.large",
+              "m7i.xlarge"
+            ],
+            "default": "m7i.large",
+            "mapping": "instance_type",
+            "required": true,
+            "service": "launch",
+            "source": "blueprint",
+            "type": "string",
+            "value": "m7i.large"
+          },
+          "internal": {
+            "default": false,
+            "fixed": true,
+            "mapping": "internal",
+            "required": true,
+            "service": "alb",
+            "source": "fixed",
+            "type": "boolean",
+            "value": false
+          },
+          "max": {
+            "default": 6,
+            "mapping": "max_size",
+            "max": 100,
+            "min": 0,
+            "required": true,
+            "service": "asg",
+            "source": "blueprint",
+            "type": "number",
+            "value": 6
+          },
+          "min": {
+            "default": 2,
+            "mapping": "min_size",
+            "max": 100,
+            "min": 0,
+            "required": true,
+            "service": "asg",
+            "source": "blueprint",
+            "type": "number",
+            "value": 2
+          }
+        },
+        "outputs": {
+          "endpoint": {
+            "mapping": "dns_name",
+            "service": "alb",
+            "type": "endpoint",
+            "value": "${app.web.endpoint}"
+          },
+          "groupArn": {
+            "mapping": "arn",
+            "service": "asg",
+            "type": "arn",
+            "value": "${app.web.groupArn}"
+          },
+          "securityGroup": {
+            "mapping": "id",
+            "service": "sg",
+            "type": "securityGroup",
+            "value": "${app.web.securityGroup}"
+          }
+        },
+        "parent": "cloud/compute/blueprint/ec2@1.0.0",
+        "variant": "cloud/compute/variant/public-web@1.0.0"
+      },
+      "batch.batch": {
+        "design": {
+          "storage": "Encrypted volumes, logs and backups",
+          "transport": "TLS with certificate verification"
+        },
+        "existing": "Batch",
+        "inputs": {
+          "database": {
+            "source": "binding",
+            "type": "endpoint",
+            "value": "${data.oracle.writer}"
+          }
+        },
+        "outputs": {}
+      },
+      "data.oracle": {
+        "design": {
+          "storage": "Encrypted volumes, logs and backups",
+          "transport": "TLS with certificate verification"
+        },
+        "existing": "Oracle",
+        "inputs": {},
+        "outputs": {
+          "writer": {
+            "type": "endpoint",
+            "value": "${data.oracle.writer}"
+          }
+        }
+      },
+      "storage.bucket": {
+        "components": {
+          "bucket": "internal/bucket@1.0.0"
+        },
+        "dependencies": [
+          "landing/account@1.0.0",
+          "landing/region@1.0.0",
+          "landing/vpc@1.0.0",
+          "landing/dns@1.0.0",
+          "landing/logs@1.0.0",
+          "landing/keylogs@1.0.0",
+          "landing/endpoint@1.0.0",
+          "landing/keys3@1.0.0",
+          "landing/role@1.0.0"
+        ],
+        "inputs": {
+          "prefix": {
+            "default": "exports/",
+            "mapping": "policy.prefix",
+            "required": true,
+            "service": "bucket",
+            "source": "blueprint",
+            "type": "string",
+            "value": "exports/"
+          },
+          "versioning": {
+            "default": true,
+            "fixed": true,
+            "mapping": "versioning.enabled",
+            "required": true,
+            "service": "bucket",
+            "source": "fixed",
+            "type": "boolean",
+            "value": true
+          }
+        },
+        "outputs": {
+          "allowedPrefix": {
+            "mapping": "policy.prefix",
+            "service": "bucket",
+            "type": "string",
+            "value": "${storage.bucket.allowedPrefix}"
+          },
+          "bucketArn": {
+            "mapping": "arn",
+            "service": "bucket",
+            "type": "arn",
+            "value": "${storage.bucket.bucketArn}"
+          },
+          "regionalEndpoint": {
+            "mapping": "bucket_regional_domain_name",
+            "service": "bucket",
+            "type": "endpoint",
+            "value": "${storage.bucket.regionalEndpoint}"
+          }
+        },
+        "parent": "cloud/storage/blueprint/s3@1.0.0",
+        "variant": "cloud/storage/variant/standard@1.0.0"
+      }
+    },
+    "subsystems": {
+      "app": "orders/app@2",
+      "batch": "orders/batch@1",
+      "data": "orders/data@1",
+      "storage": "orders/storage@1"
+    }
+  },
+  "records": [
+    {
+      "bindings": [
+        {
+          "input": "api",
+          "output": "endpoint",
+          "peerAuthentication": "CA and hostname verification",
+          "source": "app.web",
+          "target": "app.api",
+          "transport": "TLS"
+        },
+        {
+          "input": "database",
+          "output": "writer",
+          "peerAuthentication": "Oracle TCPS server DN verification",
+          "source": "app.api",
+          "target": "data.oracle",
+          "transport": "TLS"
+        },
+        {
+          "input": "database",
+          "output": "writer",
+          "peerAuthentication": "Oracle TCPS server DN verification",
+          "source": "batch.batch",
+          "target": "data.oracle",
+          "transport": "TLS"
+        },
+        {
+          "input": "bucket",
+          "output": "bucketArn",
+          "peerAuthentication": "AWS endpoint certificate and signed requests",
+          "source": "app.api",
+          "target": "storage.bucket",
+          "transport": "TLS"
+        }
+      ],
+      "classification": "Confidential",
+      "costCenter": "CC-420",
+      "dependencies": [
+        "landing/route@1.0.0"
+      ],
+      "derivedFrom": "orders@current",
+      "description": "Private TLS path to retained Oracle",
+      "id": "orders@hybrid",
+      "label": "Orders",
+      "logical": "orders",
+      "owner": "Order Engineering",
+      "role": "hybrid",
+      "subsystems": {
+        "app": "orders/app@2",
+        "batch": "orders/batch@1",
+        "data": "orders/data@1",
+        "storage": "orders/storage@1"
+      },
+      "type": "Snapshot",
+      "unit": "Commerce",
+      "version": "hybrid"
+    },
+    {
+      "classification": "Confidential",
+      "costCenter": "CC-420",
+      "id": "orders/storage@1",
+      "instances": {
+        "bucket": {
+          "inputs": {},
+          "variant": "cloud/storage/variant/standard@1.0.0"
+        }
+      },
+      "label": "Orders exports",
+      "logical": "orders/storage",
+      "owner": "Order Engineering",
+      "type": "Subsystem",
+      "unit": "Commerce",
+      "version": "1"
+    },
+    {
+      "id": "cloud/storage/variant/standard@1.0.0",
+      "label": "Standard",
+      "logical": "cloud/storage/variant/standard",
+      "owner": "Cloud Platform",
+      "parent": "cloud/storage/blueprint/s3@1.0.0",
+      "type": "Variant",
+      "version": "1.0.0"
+    },
+    {
+      "components": {
+        "bucket": "internal/bucket@1.0.0"
+      },
+      "dependencies": [
+        "landing/account@1.0.0",
+        "landing/region@1.0.0",
+        "landing/vpc@1.0.0",
+        "landing/dns@1.0.0",
+        "landing/logs@1.0.0",
+        "landing/keylogs@1.0.0",
+        "landing/endpoint@1.0.0",
+        "landing/keys3@1.0.0",
+        "landing/role@1.0.0"
+      ],
+      "description": "Amazon S3 object storage",
+      "id": "cloud/storage/blueprint/s3@1.0.0",
+      "inputs": {
+        "prefix": {
+          "default": "exports/",
+          "mapping": "policy.prefix",
+          "required": true,
+          "service": "bucket",
+          "type": "string"
+        },
+        "versioning": {
+          "default": true,
+          "fixed": true,
+          "mapping": "versioning.enabled",
+          "required": true,
+          "service": "bucket",
+          "type": "boolean"
+        }
+      },
+      "label": "Storage",
+      "logical": "cloud/storage/blueprint/s3",
+      "outputs": {
+        "allowedPrefix": {
+          "mapping": "policy.prefix",
+          "service": "bucket",
+          "type": "string"
+        },
+        "bucketArn": {
+          "mapping": "arn",
+          "service": "bucket",
+          "type": "arn"
+        },
+        "regionalEndpoint": {
+          "mapping": "bucket_regional_domain_name",
+          "service": "bucket",
+          "type": "endpoint"
+        }
+      },
+      "owner": "Cloud Platform",
+      "references": [
+        {
+          "id": "LOG-3",
+          "source": "Enterprise library",
+          "title": "Access logging"
+        }
+      ],
+      "type": "Blueprint",
+      "version": "1.0.0"
+    },
+    {
+      "core": "terraform/bucket@1.0.0",
+      "dependencies": [
+        "landing/keys3@1.0.0",
+        "landing/endpoint@1.0.0",
+        "landing/role@1.0.0",
+        "landing/logs@1.0.0"
+      ],
+      "design": {
+        "accessLogs": "Central encrypted access logs required",
+        "block_public_acls": true,
+        "block_public_policy": true,
+        "ignore_public_acls": true,
+        "kms_master_key_id": "landing/keys3@1.0.0",
+        "lifecycle": "Expire noncurrent versions after 400 days",
+        "object_ownership": "BucketOwnerEnforced",
+        "policy": "Deny aws:SecureTransport=false. Allow named workload roles within prefix only.",
+        "restrict_public_buckets": true,
+        "sse_algorithm": "aws:kms",
+        "versioning": "Enabled"
+      },
+      "id": "internal/bucket@1.0.0",
+      "label": "Object bucket",
+      "logical": "internal/bucket",
+      "offering": "Amazon S3",
+      "owner": "Cloud Platform",
+      "resource": "aws_s3_bucket",
+      "type": "Service",
+      "version": "1.0.0"
+    },
+    {
+      "id": "terraform/bucket@1.0.0",
+      "label": "Object bucket module",
+      "logical": "terraform/bucket",
+      "module": "registry.example.test/platform/bucket/aws",
+      "owner": "Cloud Platform",
+      "resource": "aws_s3_bucket",
+      "type": "Core",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/keys3@1.0.0",
+      "label": "KMS · s3",
+      "logical": "landing/keys3",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Customer managed encryption key for s3",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "arn:aws:kms:us-east-1:111122223333:key/00000000-1111-2222-3333-000000000001",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/endpoint@1.0.0",
+      "label": "S3 gateway",
+      "logical": "landing/endpoint",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Private S3 route",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "vpce-0123456789abcdef0",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/role@1.0.0",
+      "label": "Workload role",
+      "logical": "landing/role",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Instance credentials with scoped permissions",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "arn:aws:iam::111122223333:role/demo-workload",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/logs@1.0.0",
+      "label": "Central logging",
+      "logical": "landing/logs",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "TLS with server verification and KMS storage",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "central-log-stream",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/account@1.0.0",
+      "label": "Workload account",
+      "logical": "landing/account",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Application isolation",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "111122223333",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/region@1.0.0",
+      "label": "Region",
+      "logical": "landing/region",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Regional placement",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "us-east-1",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/vpc@1.0.0",
+      "label": "Workload VPC",
+      "logical": "landing/vpc",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Private routing",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "vpc-0123456789abcdef0",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/dns@1.0.0",
+      "label": "Private DNS",
+      "logical": "landing/dns",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Service resolution",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "apps.example.test",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/keylogs@1.0.0",
+      "label": "KMS · logs",
+      "logical": "landing/keylogs",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Customer managed encryption key for logs",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "arn:aws:kms:us-east-1:111122223333:key/00000000-1111-2222-3333-000000000003",
+      "version": "1.0.0"
+    },
+    {
+      "classification": "Confidential",
+      "costCenter": "CC-420",
+      "id": "orders/data@1",
+      "instances": {
+        "oracle": {
+          "design": {
+            "storage": "Encrypted volumes, logs and backups",
+            "transport": "TLS with certificate verification"
+          },
+          "existing": "Oracle",
+          "inputs": {},
+          "outputs": {
+            "writer": {
+              "type": "endpoint"
+            }
+          }
+        }
+      },
+      "label": "Orders database",
+      "logical": "orders/data",
+      "owner": "Order Engineering",
+      "type": "Subsystem",
+      "unit": "Commerce",
+      "version": "1"
+    },
+    {
+      "classification": "Confidential",
+      "costCenter": "CC-420",
+      "id": "orders/app@2",
+      "instances": {
+        "api": {
+          "inputs": {},
+          "variant": "cloud/compute/variant/private-api@1.0.0"
+        },
+        "web": {
+          "inputs": {},
+          "variant": "cloud/compute/variant/public-web@1.0.0"
+        }
+      },
+      "label": "Orders application",
+      "logical": "orders/app",
+      "owner": "Order Engineering",
+      "type": "Subsystem",
+      "unit": "Commerce",
+      "version": "2"
+    },
+    {
+      "defaults": {
+        "max": 6
+      },
+      "dependencies": [
+        "landing/workloada@1.0.0",
+        "landing/workloadb@1.0.0",
+        "landing/cert@1.0.0",
+        "landing/callers@1.0.0"
+      ],
+      "design": {
+        "ingress": "landing/callers@1.0.0",
+        "scheme": "internal",
+        "subnets": [
+          "landing/workloada@1.0.0",
+          "landing/workloadb@1.0.0"
+        ],
+        "transport": "HTTPS, client verifies ACM certificate"
+      },
+      "id": "cloud/compute/variant/private-api@1.0.0",
+      "inputs": {
+        "bucket": {
+          "mapping": "user_data.bucket",
+          "service": "launch",
+          "type": "arn"
+        },
+        "database": {
+          "mapping": "user_data.database",
+          "service": "launch",
+          "type": "endpoint"
+        },
+        "internal": {
+          "default": true,
+          "fixed": true,
+          "mapping": "internal",
+          "required": true,
+          "service": "alb",
+          "type": "boolean"
+        }
+      },
+      "label": "Private API",
+      "logical": "cloud/compute/variant/private-api",
+      "owner": "Cloud Platform",
+      "parent": "cloud/compute/blueprint/ec2@1.0.0",
+      "type": "Variant",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/workloada@1.0.0",
+      "label": "workload · us-east-1a",
+      "logical": "landing/workloada",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Private workload subnet in us-east-1a",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "subnet-0123456789abcde1a",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/workloadb@1.0.0",
+      "label": "workload · us-east-1b",
+      "logical": "landing/workloadb",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Private workload subnet in us-east-1b",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "subnet-0123456789abcde1b",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/cert@1.0.0",
+      "label": "ACM certificate",
+      "logical": "landing/cert",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "HTTPS listener identity",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "arn:aws:acm:us-east-1:111122223333:certificate/00000000-1111-2222-3333-000000000000",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/callers@1.0.0",
+      "label": "Approved callers",
+      "logical": "landing/callers",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Source group for internal HTTPS",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "sg-0123456789abcdef0",
+      "version": "1.0.0"
+    },
+    {
+      "components": {
+        "alb": "internal/alb@1.0.0",
+        "asg": "internal/asg@1.0.0",
+        "launch": "internal/launch@1.0.0",
+        "listener": "internal/listener@1.0.0",
+        "logs": "internal/logs@1.0.0",
+        "profile": "internal/profile@1.0.0",
+        "sg": "internal/sg@1.0.0",
+        "ssm": "internal/ssm@1.0.0",
+        "targets": "internal/targets@1.0.0"
+      },
+      "dependencies": [
+        "landing/account@1.0.0",
+        "landing/region@1.0.0",
+        "landing/vpc@1.0.0",
+        "landing/dns@1.0.0",
+        "landing/logs@1.0.0",
+        "landing/keylogs@1.0.0",
+        "landing/workloada@1.0.0",
+        "landing/workloadb@1.0.0",
+        "landing/role@1.0.0",
+        "landing/slr@1.0.0",
+        "landing/keyebs@1.0.0",
+        "landing/identity@1.0.0",
+        "landing/boundary@1.0.0",
+        "landing/ami@1.0.0"
+      ],
+      "description": "Amazon EC2 Auto Scaling across two private zones",
+      "id": "cloud/compute/blueprint/ec2@1.0.0",
+      "inputs": {
+        "desired": {
+          "default": 2,
+          "mapping": "desired_capacity",
+          "max": 100,
+          "min": 0,
+          "required": true,
+          "service": "asg",
+          "type": "number"
+        },
+        "encrypted": {
+          "default": true,
+          "fixed": true,
+          "mapping": "block_device_mappings.ebs.encrypted",
+          "required": true,
+          "service": "launch",
+          "type": "boolean"
+        },
+        "instanceType": {
+          "allowed": [
+            "m7i.large",
+            "m7i.xlarge"
+          ],
+          "default": "m7i.large",
+          "mapping": "instance_type",
+          "required": true,
+          "service": "launch",
+          "type": "string"
+        },
+        "max": {
+          "default": 6,
+          "mapping": "max_size",
+          "max": 100,
+          "min": 0,
+          "required": true,
+          "service": "asg",
+          "type": "number"
+        },
+        "min": {
+          "default": 2,
+          "mapping": "min_size",
+          "max": 100,
+          "min": 0,
+          "required": true,
+          "service": "asg",
+          "type": "number"
+        }
+      },
+      "label": "Compute",
+      "logical": "cloud/compute/blueprint/ec2",
+      "outputs": {
+        "endpoint": {
+          "mapping": "dns_name",
+          "service": "alb",
+          "type": "endpoint"
+        },
+        "groupArn": {
+          "mapping": "arn",
+          "service": "asg",
+          "type": "arn"
+        },
+        "securityGroup": {
+          "mapping": "id",
+          "service": "sg",
+          "type": "securityGroup"
+        }
+      },
+      "owner": "Cloud Platform",
+      "references": [
+        {
+          "id": "STD-101",
+          "source": "Enterprise library",
+          "title": "Workload encryption and private instances"
+        }
+      ],
+      "type": "Blueprint",
+      "version": "1.0.0"
+    },
+    {
+      "core": "terraform/alb@1.0.0",
+      "dependencies": [],
+      "design": {
+        "load_balancer_type": "application",
+        "security_groups": [
+          "sg"
+        ]
+      },
+      "id": "internal/alb@1.0.0",
+      "label": "Load balancer",
+      "logical": "internal/alb",
+      "offering": "Elastic Load Balancing",
+      "owner": "Cloud Platform",
+      "resource": "aws_lb",
+      "type": "Service",
+      "version": "1.0.0"
+    },
+    {
+      "id": "terraform/alb@1.0.0",
+      "label": "Load balancer module",
+      "logical": "terraform/alb",
+      "module": "registry.example.test/platform/alb/aws",
+      "owner": "Cloud Platform",
+      "resource": "aws_lb",
+      "type": "Core",
+      "version": "1.0.0"
+    },
+    {
+      "core": "terraform/asg@1.0.0",
+      "dependencies": [
+        "landing/slr@1.0.0",
+        "landing/workloada@1.0.0",
+        "landing/workloadb@1.0.0",
+        "landing/keyebs@1.0.0"
+      ],
+      "design": {
+        "launch_template": "launch",
+        "service_linked_role_arn": "landing/slr@1.0.0",
+        "vpc_zone_identifier": [
+          "landing/workloada@1.0.0",
+          "landing/workloadb@1.0.0"
+        ]
+      },
+      "id": "internal/asg@1.0.0",
+      "label": "Auto Scaling",
+      "logical": "internal/asg",
+      "offering": "Amazon EC2 Auto Scaling",
+      "owner": "Cloud Platform",
+      "resource": "aws_autoscaling_group",
+      "type": "Service",
+      "version": "1.0.0"
+    },
+    {
+      "id": "terraform/asg@1.0.0",
+      "label": "Auto Scaling module",
+      "logical": "terraform/asg",
+      "module": "registry.example.test/platform/asg/aws",
+      "owner": "Cloud Platform",
+      "resource": "aws_autoscaling_group",
+      "type": "Core",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/slr@1.0.0",
+      "label": "Auto Scaling role",
+      "logical": "landing/slr",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Encrypted EBS key use and grant creation",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "arn:aws:iam::111122223333:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/keyebs@1.0.0",
+      "label": "KMS · ebs",
+      "logical": "landing/keyebs",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Customer managed encryption key for ebs",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "arn:aws:kms:us-east-1:111122223333:key/00000000-1111-2222-3333-000000000000",
+      "version": "1.0.0"
+    },
+    {
+      "core": "terraform/launch@1.0.0",
+      "dependencies": [
+        "landing/ami@1.0.0",
+        "landing/keyebs@1.0.0"
+      ],
+      "design": {
+        "associate_public_ip_address": false,
+        "encrypted": true,
+        "http_tokens": "required",
+        "iam_instance_profile": "profile",
+        "image_id": "landing/ami@1.0.0",
+        "kms_key_id": "landing/keyebs@1.0.0",
+        "volume_type": "gp3",
+        "vpc_security_group_ids": [
+          "sg"
+        ]
+      },
+      "id": "internal/launch@1.0.0",
+      "label": "Launch template",
+      "logical": "internal/launch",
+      "offering": "Amazon EC2",
+      "owner": "Cloud Platform",
+      "resource": "aws_launch_template",
+      "type": "Service",
+      "version": "1.0.0"
+    },
+    {
+      "id": "terraform/launch@1.0.0",
+      "label": "Launch template module",
+      "logical": "terraform/launch",
+      "module": "registry.example.test/platform/launch/aws",
+      "owner": "Cloud Platform",
+      "resource": "aws_launch_template",
+      "type": "Core",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/ami@1.0.0",
+      "label": "Platform AMI",
+      "logical": "landing/ami",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Approved sample image with SSM and CloudWatch agents",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "ami-0123456789abcdef0",
+      "version": "1.0.0"
+    },
+    {
+      "core": "terraform/listener@1.0.0",
+      "dependencies": [
+        "landing/cert@1.0.0"
+      ],
+      "design": {
+        "certificate_arn": "landing/cert@1.0.0",
+        "load_balancer_arn": "alb",
+        "port": 443,
+        "protocol": "HTTPS",
+        "target_group_arn": "targets"
+      },
+      "id": "internal/listener@1.0.0",
+      "label": "HTTPS listener",
+      "logical": "internal/listener",
+      "offering": "Elastic Load Balancing",
+      "owner": "Cloud Platform",
+      "resource": "aws_lb_listener",
+      "type": "Service",
+      "version": "1.0.0"
+    },
+    {
+      "id": "terraform/listener@1.0.0",
+      "label": "HTTPS listener module",
+      "logical": "terraform/listener",
+      "module": "registry.example.test/platform/listener/aws",
+      "owner": "Cloud Platform",
+      "resource": "aws_lb_listener",
+      "type": "Core",
+      "version": "1.0.0"
+    },
+    {
+      "core": "terraform/logs@1.0.0",
+      "dependencies": [
+        "landing/logs@1.0.0",
+        "landing/keylogs@1.0.0"
+      ],
+      "design": {
+        "kms_key_id": "landing/keylogs@1.0.0",
+        "transport": "HTTPS with server verification"
+      },
+      "id": "internal/logs@1.0.0",
+      "label": "CloudWatch",
+      "logical": "internal/logs",
+      "offering": "Amazon CloudWatch",
+      "owner": "Cloud Platform",
+      "resource": "aws_cloudwatch_log_group",
+      "type": "Service",
+      "version": "1.0.0"
+    },
+    {
+      "id": "terraform/logs@1.0.0",
+      "label": "CloudWatch module",
+      "logical": "terraform/logs",
+      "module": "registry.example.test/platform/logs/aws",
+      "owner": "Cloud Platform",
+      "resource": "aws_cloudwatch_log_group",
+      "type": "Core",
+      "version": "1.0.0"
+    },
+    {
+      "core": "terraform/profile@1.0.0",
+      "dependencies": [
+        "landing/role@1.0.0",
+        "landing/boundary@1.0.0"
+      ],
+      "design": {
+        "role": "landing/role@1.0.0"
+      },
+      "id": "internal/profile@1.0.0",
+      "label": "Instance profile",
+      "logical": "internal/profile",
+      "offering": "AWS IAM",
+      "owner": "Cloud Platform",
+      "resource": "aws_iam_instance_profile",
+      "type": "Service",
+      "version": "1.0.0"
+    },
+    {
+      "id": "terraform/profile@1.0.0",
+      "label": "Instance profile module",
+      "logical": "terraform/profile",
+      "module": "registry.example.test/platform/profile/aws",
+      "owner": "Cloud Platform",
+      "resource": "aws_iam_instance_profile",
+      "type": "Core",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/boundary@1.0.0",
+      "label": "IAM boundary",
+      "logical": "landing/boundary",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Workload permissions boundary",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "arn:aws:iam::111122223333:policy/demo-boundary",
+      "version": "1.0.0"
+    },
+    {
+      "core": "terraform/sg@1.0.0",
+      "dependencies": [
+        "landing/vpc@1.0.0"
+      ],
+      "design": {
+        "ingress": "Only declared listener paths",
+        "vpc_id": "landing/vpc@1.0.0"
+      },
+      "id": "internal/sg@1.0.0",
+      "label": "Security group",
+      "logical": "internal/sg",
+      "offering": "Amazon VPC",
+      "owner": "Cloud Platform",
+      "resource": "aws_security_group",
+      "type": "Service",
+      "version": "1.0.0"
+    },
+    {
+      "id": "terraform/sg@1.0.0",
+      "label": "Security group module",
+      "logical": "terraform/sg",
+      "module": "registry.example.test/platform/sg/aws",
+      "owner": "Cloud Platform",
+      "resource": "aws_security_group",
+      "type": "Core",
+      "version": "1.0.0"
+    },
+    {
+      "core": "terraform/ssm@1.0.0",
+      "dependencies": [],
+      "design": {
+        "name": "AWS-UpdateSSMAgent",
+        "transport": "HTTPS with server verification"
+      },
+      "id": "internal/ssm@1.0.0",
+      "label": "Systems Manager",
+      "logical": "internal/ssm",
+      "offering": "AWS Systems Manager",
+      "owner": "Cloud Platform",
+      "resource": "aws_ssm_association",
+      "type": "Service",
+      "version": "1.0.0"
+    },
+    {
+      "id": "terraform/ssm@1.0.0",
+      "label": "Systems Manager module",
+      "logical": "terraform/ssm",
+      "module": "registry.example.test/platform/ssm/aws",
+      "owner": "Cloud Platform",
+      "resource": "aws_ssm_association",
+      "type": "Core",
+      "version": "1.0.0"
+    },
+    {
+      "core": "terraform/targets@1.0.0",
+      "dependencies": [],
+      "design": {
+        "health_check": {
+          "path": "/health",
+          "protocol": "HTTPS"
+        },
+        "peerAuthentication": "ALB does not validate target certificates, including on HTTPS health checks",
+        "port": 443,
+        "protocol": "HTTPS",
+        "targets": "asg"
+      },
+      "id": "internal/targets@1.0.0",
+      "label": "Target group",
+      "logical": "internal/targets",
+      "offering": "Elastic Load Balancing",
+      "owner": "Cloud Platform",
+      "resource": "aws_lb_target_group",
+      "type": "Service",
+      "version": "1.0.0"
+    },
+    {
+      "id": "terraform/targets@1.0.0",
+      "label": "Target group module",
+      "logical": "terraform/targets",
+      "module": "registry.example.test/platform/targets/aws",
+      "owner": "Cloud Platform",
+      "resource": "aws_lb_target_group",
+      "type": "Core",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/identity@1.0.0",
+      "label": "Enterprise identity",
+      "logical": "landing/identity",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Application authentication over verified TLS",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "identity.example.test",
+      "version": "1.0.0"
+    },
+    {
+      "components": {
+        "waf": "internal/waf@1.0.0"
+      },
+      "dependencies": [
+        "landing/ingressa@1.0.0",
+        "landing/ingressb@1.0.0",
+        "landing/cert@1.0.0",
+        "landing/waf@1.0.0"
+      ],
+      "design": {
+        "scheme": "internet-facing",
+        "subnets": [
+          "landing/ingressa@1.0.0",
+          "landing/ingressb@1.0.0"
+        ],
+        "transport": "HTTPS, client verifies ACM certificate"
+      },
+      "id": "cloud/compute/variant/public-web@1.0.0",
+      "inputs": {
+        "api": {
+          "mapping": "user_data.api",
+          "service": "launch",
+          "type": "endpoint"
+        },
+        "internal": {
+          "default": false,
+          "fixed": true,
+          "mapping": "internal",
+          "required": true,
+          "service": "alb",
+          "type": "boolean"
+        }
+      },
+      "label": "Public Web",
+      "logical": "cloud/compute/variant/public-web",
+      "owner": "Cloud Platform",
+      "parent": "cloud/compute/blueprint/ec2@1.0.0",
+      "references": [
+        {
+          "id": "NET-42",
+          "source": "Enterprise library",
+          "title": "External exposure review"
+        }
+      ],
+      "type": "Variant",
+      "version": "1.0.0"
+    },
+    {
+      "core": "terraform/waf@1.0.0",
+      "dependencies": [
+        "landing/waf@1.0.0"
+      ],
+      "design": {
+        "resource_arn": "alb",
+        "web_acl_arn": "landing/waf@1.0.0"
+      },
+      "id": "internal/waf@1.0.0",
+      "label": "WAF association",
+      "logical": "internal/waf",
+      "offering": "AWS WAF",
+      "owner": "Cloud Platform",
+      "resource": "aws_wafv2_web_acl_association",
+      "type": "Service",
+      "version": "1.0.0"
+    },
+    {
+      "id": "terraform/waf@1.0.0",
+      "label": "WAF association module",
+      "logical": "terraform/waf",
+      "module": "registry.example.test/platform/waf/aws",
+      "owner": "Cloud Platform",
+      "resource": "aws_wafv2_web_acl_association",
+      "type": "Core",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/waf@1.0.0",
+      "label": "Regional web ACL",
+      "logical": "landing/waf",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Public application filtering",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "arn:aws:wafv2:us-east-1:111122223333:regional/webacl/demo/00000000-1111-2222-3333-000000000001",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/ingressa@1.0.0",
+      "label": "ingress · us-east-1a",
+      "logical": "landing/ingressa",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Public ingress subnet in us-east-1a",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "subnet-0123456789abcde0a",
+      "version": "1.0.0"
+    },
+    {
+      "id": "landing/ingressb@1.0.0",
+      "label": "ingress · us-east-1b",
+      "logical": "landing/ingressb",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Public ingress subnet in us-east-1b",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "subnet-0123456789abcde0b",
+      "version": "1.0.0"
+    },
+    {
+      "classification": "Confidential",
+      "costCenter": "CC-420",
+      "id": "orders/batch@1",
+      "instances": {
+        "batch": {
+          "design": {
+            "storage": "Encrypted volumes, logs and backups",
+            "transport": "TLS with certificate verification"
+          },
+          "existing": "Batch",
+          "inputs": {
+            "database": {
+              "type": "endpoint"
+            }
+          },
+          "outputs": {}
+        }
+      },
+      "label": "Orders batch",
+      "logical": "orders/batch",
+      "owner": "Order Engineering",
+      "type": "Subsystem",
+      "unit": "Commerce",
+      "version": "1"
+    },
+    {
+      "id": "landing/route@1.0.0",
+      "label": "Hybrid routing",
+      "logical": "landing/route",
+      "managedBy": "Existing landing zone",
+      "owner": "Cloud Platform",
+      "purpose": "Private network to retained on-premises systems",
+      "region": "us-east-1",
+      "type": "Dependency",
+      "value": "tgw-0123456789abcdef0",
+      "version": "1.0.0"
+    }
+  ],
+  "root": "orders@hybrid",
+  "schemaVersion": 1
+}
