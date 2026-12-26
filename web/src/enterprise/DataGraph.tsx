@@ -17,33 +17,36 @@ type Props = {
   grouping: string;
   anchor?: string;
   levels?: string[][];
+  explore?: (key: string) => void;
 };
 type Tile = { x: number; y: number; id: string; rows: DNode[] };
 const W = 196,
   H = 76;
 const ranks = [
-  "BusinessUnit Team Contract",
-  "ArchitectureState Platform",
+  "Contract",
+  "Platform",
   "Application",
-  "Subsystem Workflow",
-  "Component Realization WorkflowStep",
-  "InformationObject",
+  "Component",
+  "Binding",
+  "Information",
   "Blueprint",
 
   "Product Capability",
-  "Identity",
+  "Policy",
 ].map((s) => s.split(" "));
 const icons: Record<string, string> = {
-  Team: "team",
+  Binding: "component",
 
   Product: "box",
   Capability: "group",
   Blueprint: "box",
-  InformationObject: "file",
-  Workflow: "workflow",
+  Information: "file",
+  Policy: "file",
 };
 const colors: Record<string, string> = {
-  IMPLEMENTS: "#158071",
+  BINDS_TO: "#158071",
+  SCOPES: "#7658a7",
+  REQUIRES: "#9a5a12",
   PROVIDES: "#8262b6",
   INCLUDES: "#4675bd",
 };
@@ -61,10 +64,7 @@ function position(
 ) {
   const groups = new Map<string, DNode[]>();
   for (const n of nodes) {
-    const k =
-      n.key.includes("#") || n.kind === "Identity"
-        ? n.key
-        : n.key.slice(0, n.key.lastIndexOf("/"));
+    const k = !n.version ? n.key : n.key.slice(0, n.key.lastIndexOf("/"));
     groups.set(k, [...(groups.get(k) || []), n]);
   }
   const tiles: Tile[] = [],
@@ -146,6 +146,72 @@ function camera(key: string): Camera {
   return { x: 0, y: 0, opened: [] };
 }
 
+function contextLabel(node: DNode) {
+  const [owner, child] = node.key.split("#");
+  if (!child) return node.version ? "v" + node.version : node.kind;
+  return owner.split("/").slice(-1)[0];
+}
+
+function TypeBrowser({
+  nodes,
+  explore,
+  showAll,
+}: {
+  nodes: DNode[];
+  explore: (key: string) => void;
+  showAll: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const groups = new Map<string, DNode[]>();
+  const q = search.toLowerCase().trim();
+  for (const n of nodes) {
+    if (q && !(n.name + " " + n.key).toLowerCase().includes(q)) continue;
+    if (!groups.has(n.kind)) groups.set(n.kind, []);
+    groups.get(n.kind)!.push(n);
+  }
+  return (
+    <div className="dg-browser">
+      <header>
+        <b>{nodes.length} nodes by type</b>
+        <input
+          type="search"
+          aria-label="Find a graph node"
+          placeholder="Find a node by name or ID"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <button onClick={showAll}>Show full graph</button>
+      </header>
+      <p>
+        Open a type, then select a node to explore its neighborhood within the
+        current scope.
+      </p>
+      {!groups.size && <p role="status">No nodes match this search.</p>}
+      <div>
+        {[...groups]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([kind, rows]) => (
+            <details key={kind + (q ? "-search" : "")} open={!!q}>
+              <summary>
+                {kind.replace(/([a-z])([A-Z])/g, "$1 $2")} · {rows.length}
+              </summary>
+              {rows.map((n) => (
+                <button
+                  key={n.key}
+                  title={n.key}
+                  onClick={() => explore(n.key)}
+                >
+                  <b>{n.name}</b>
+                  <small>{n.key}</small>
+                </button>
+              ))}
+            </details>
+          ))}
+      </div>
+    </div>
+  );
+}
+
 export function DataGraph(props: Props) {
   const params = new URLSearchParams(location.hash.split("?")[1]);
   params.delete("select");
@@ -156,10 +222,30 @@ export function DataGraph(props: Props) {
   params.set("layout", props.layout);
   params.set("grouping", props.grouping);
   const cameraKey = "atlas.graph." + params;
-  return <Canvas key={cameraKey} cameraKey={cameraKey} {...props} />;
+  const [full, setFull] = useState("");
+  const grouped = !!props.explore && props.nodes.length >= 100;
+  if (grouped && props.explore && !props.selection && full !== cameraKey)
+    return (
+      <TypeBrowser
+        key={cameraKey}
+        nodes={props.nodes}
+        explore={props.explore}
+        showAll={() => setFull(cameraKey)}
+      />
+    );
+  return (
+    <Canvas
+      key={cameraKey}
+      cameraKey={cameraKey}
+      {...props}
+      browse={grouped && !props.selection ? () => setFull("") : undefined}
+    />
+  );
 }
 
 function Canvas({
+  explore,
+  browse,
   cameraKey,
   nodes,
   edges,
@@ -173,7 +259,7 @@ function Canvas({
   onExpand,
   layout,
   grouping,
-}: Props & { cameraKey: string }) {
+}: Props & { cameraKey: string; browse?: () => void }) {
   const [saved] = useState(() => camera(cameraKey));
   const [opened, setOpened] = useState(saved.opened);
   const [size, resize] = useState([900, 520]);
@@ -266,6 +352,23 @@ function Canvas({
       ),
     );
   }
+  const selected = refs.get(selection);
+  function fitSelection() {
+    const el = frame.current;
+    if (!el || !selected) return;
+    const next = Math.min(
+      1.16,
+      el.clientWidth / (W + 64),
+      el.clientHeight / (H + 64),
+    );
+    setZoom(next);
+    requestAnimationFrame(() =>
+      el.scrollTo(
+        (selected.x + W / 2) * next - el.clientWidth / 2,
+        (selected.y + H / 2) * next - el.clientHeight / 2,
+      ),
+    );
+  }
   const list = groups.get(menu);
   return (
     <div className="dg-view">
@@ -345,7 +448,7 @@ function Canvas({
                     (layout === "layered" && dy) ||
                     (layout === "network" && Math.abs(dx) < W);
                   const shift =
-                    r === "BINDS_TO" ? -9 : r === "CONNECTS_TO" ? 9 : 0;
+                    r === "BINDS_TO" ? -9 : r === "REQUIRES" ? 9 : 0;
                   const sx = (Math.sign(dx) * W) / 2,
                     sy = (Math.sign(dy) * H) / 2;
                   const cx = x + dx / 2 + (v ? shift : 0),
@@ -432,13 +535,16 @@ function Canvas({
               const n =
                   t.rows.find((row) => row.key === selection) ?? t.rows[0],
                 group = t.rows.length > 1;
+              // Contract maps already identify the owning application in the node title.
               const caption =
-                n.kind.replace(/([a-z])([A-Z])/g, "$1 $2") +
-                (group
-                  ? " · " + t.rows.length + " revisions"
-                  : n.version
-                    ? " · v" + n.version
-                    : "");
+                (explore || anchor) && n.key.includes("#")
+                  ? contextLabel(n)
+                  : n.kind.replace(/([a-z])([A-Z])/g, "$1 $2") +
+                    (group
+                      ? " · " + t.rows.length + " revisions"
+                      : n.version
+                        ? " · v" + n.version
+                        : "");
               const toggle = () =>
                 setOpened(
                   group ? [...opened, t.id] : opened.filter((k) => k !== t.id),
@@ -457,7 +563,7 @@ function Canvas({
                   <button
                     className="dg-node"
                     data-key={n.key}
-                    title={n.name + " · " + caption}
+                    title={n.name + " · " + n.key}
                     aria-pressed={n.key === selection}
                     onClick={() => {
                       setMenu("");
@@ -475,7 +581,12 @@ function Canvas({
                     grouping !== "revisions" && (
                       <button
                         className="dg-fold"
-                        aria-label={"Toggle revisions of " + n.name}
+                        aria-label={
+                          "Toggle revisions of " +
+                          n.name +
+                          " · " +
+                          contextLabel(n)
+                        }
                         aria-expanded={!group}
                         onClick={toggle}
                       >
@@ -488,7 +599,9 @@ function Canvas({
                       aria-label={
                         (more ? "Collapse" : "Expand") +
                         " neighbors of " +
-                        n.name
+                        n.name +
+                        " · " +
+                        n.key
                       }
                       aria-pressed={more}
                       onClick={() => onExpand(n.key)}
@@ -531,6 +644,8 @@ function Canvas({
           ))}
         </div>
         <div className="dg-zoom">
+          {browse && <button onClick={browse}>By type</button>}
+          {selected && <button onClick={fitSelection}>Fit selection</button>}
           <button
             aria-label="Zoom out"
             disabled={scale < 0.1}

@@ -60,6 +60,11 @@ func contractAction(ctx context.Context, w http.ResponseWriter, r *http.Request,
 	}
 	q := r.URL.Query()
 	if action == "compare" && r.Method == "GET" {
+		view, err := c.effective(e.Key())
+		if err != nil {
+			return fail(400, err.Error())
+		}
+		e = &Entity{Specification: view.Specification}
 		from := contractState(e, q.Get("from"), "baseline")
 		to := contractState(e, q.Get("to"), "target")
 		if from == nil || to == nil {
@@ -72,6 +77,14 @@ func contractAction(ctx context.Context, w http.ResponseWriter, r *http.Request,
 	state := q.Get("state")
 	write := r.Method == "PUT"
 	if write && action != "compare" {
+		if e.Lifecycle["supersededBy"] != nil {
+			return fail(409, "Superseded Contracts are read-only")
+		}
+		if action == "progress" {
+			if err := transitionReadiness(c, e); err != nil {
+				return fail(400, err.Error())
+			}
+		}
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024))
 		if dec.Decode(&body) != nil || body == nil || dec.Decode(new(any)) != io.EOF {
 			return fail(400, "Expected one JSON object")
@@ -85,13 +98,23 @@ func contractAction(ctx context.Context, w http.ResponseWriter, r *http.Request,
 			if e.Lifecycle["status"] != "Published" || next == "" || map[string]string{"": "InProgress", "Planned": "InProgress", "InProgress": "Validating", "Validating": "Accepted"}[old] != next {
 				return fail(400, "Select the next implementation status on an approved contract")
 			}
+			event := doc{"from": old, "to": next, "recordedAt": time.Now().UTC().Format(time.RFC3339Nano), "specificationDigest": specDigest(e)}
 			if next == "Accepted" {
-				if issues := acceptanceIssues(e); len(issues) > 0 {
+				state := str(body["state"])
+				if state == "" {
+					state = singleOption(e)
+				}
+				candidate := contractState(e, state, "")
+				if state == "" || (candidate["role"] != "target" && !(candidate["role"] == "alternative" && candidate["decision"] == "selected")) {
+					return fail(400, "Choose the target or a selected alternative for acceptance")
+				}
+				if issues := stateAcceptanceIssues(e, state); len(issues) > 0 {
 					return fail(400, strings.Join(issues, ", "))
 				}
+				event["state"] = state
 			}
 			e.Lifecycle["implementationStatus"] = next
-			e.Audit["progress"] = append(list(e.Audit["progress"]), doc{"from": old, "to": next, "recordedAt": time.Now().UTC().Format(time.RFC3339Nano), "specificationDigest": specDigest(e)})
+			e.Audit["progress"] = append(list(e.Audit["progress"]), event)
 			if err := save(ctx, e, false); err != nil {
 				return unavailable(err)
 			}
@@ -184,6 +207,18 @@ func contractAction(ctx context.Context, w http.ResponseWriter, r *http.Request,
 	if problem != nil {
 		issues = append(issues, problem.Error())
 	}
-	send(200, doc{"sequence": seq, "active": active.ordered(), "history": history, "state": s["id"], "preview": preview.ordered(), "links": productionLinks(c, active), "previewLinks": productionLinks(c, preview), "previous": previous, "issues": issues, "affected": affected})
+	links, err := productionLinks(c, active)
+	if err != nil {
+		return unavailable(err)
+	}
+	previewLinks, err := productionLinks(c, preview)
+	if err != nil {
+		issues = append(issues, err.Error())
+	}
+	comparisons, err := c.providerComparisons(s, active, q.Get("providerState"))
+	if err != nil {
+		return fail(400, err.Error())
+	}
+	send(200, doc{"providerComparisons": comparisons, "sequence": seq, "active": active.ordered(), "history": history, "state": s["id"], "preview": preview.ordered(), "links": links, "previewLinks": previewLinks, "previous": previous, "issues": issues, "affected": affected})
 	return true
 }

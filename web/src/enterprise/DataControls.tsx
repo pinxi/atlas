@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Plus, Trash2, ArrowRight } from "lucide-react";
+import { decisionData, items } from "./start";
 import { workspace } from "./start";
 import {
   type Query,
@@ -11,7 +12,7 @@ import {
 } from "./data-model";
 
 export const implementation: Step[] = [
-  { direction: "in", relationship: "IMPLEMENTS", kind: "Blueprint" },
+  { direction: "in", relationship: "PROVIDES", kind: "Blueprint" },
   {
     direction: "out",
     relationship: "INCLUDES",
@@ -21,26 +22,19 @@ export const implementation: Step[] = [
 const presets: Record<string, Step[]> = {
   "Blueprint delivery": [...implementation.slice(1)],
   "Application structure": [
-    { direction: "out", relationship: "COMPRISES", kind: "Component" },
+    { direction: "out", relationship: "DEFINES", kind: "Component" },
   ],
-  "Contract states": [
-    {
-      direction: "out",
-      relationship: "COMPRISES",
-      kind: "ArchitectureState",
-    },
-  ],
+  "Contract scope": [{ direction: "out", relationship: "SCOPES" }],
   "Information consumers": [
-    { direction: "in", relationship: "CONSUMES", kind: "WorkflowStep" },
-    { direction: "in", relationship: "PERFORMS", kind: "Component" },
+    { direction: "in", relationship: "REQUIRES", kind: "Component" },
   ],
-  "Workflow outputs": [
-    { direction: "out", relationship: "COMPRISES", kind: "WorkflowStep" },
-    { direction: "out", relationship: "PRODUCES", kind: "InformationObject" },
+  "Capability providers": [
+    { direction: "in", relationship: "PROVIDES", kind: "Component" },
   ],
+  "Policy scope": [{ direction: "out", relationship: "SCOPES" }],
   "Platform applications": [
     { direction: "out", relationship: "INCLUDES", kind: "Application" },
-    { direction: "out", relationship: "COMPRISES", kind: "Subsystem" },
+    { direction: "out", relationship: "DEFINES", kind: "Component" },
   ],
 };
 const consumers: Step[] = [
@@ -50,28 +44,17 @@ const consumers: Step[] = [
     kind: "Blueprint",
     name: "Private API",
   },
-  { direction: "in", relationship: "REQUIRES", kind: "Realization" },
+  { direction: "in", relationship: "BINDS_TO" },
 ];
 const blank: Step = { direction: "out", relationship: "INCLUDES" };
 const unique = (values: (string | undefined)[]) =>
   Array.from(new Set(values.filter(Boolean) as string[])).sort();
 export function scopeName(s: Scope) {
-  if (s.type === "platform")
-    return Object.entries(s.pins || {})
-      .map(
-        ([id, pin]) =>
-          workspace.platforms[id as "banking" | "ecommerce"]?.title +
-          " " +
-          pin.toUpperCase(),
-      )
-      .join(" + ");
-  if (s.type === "contract")
-    return (
-      s.contract?.split("/").slice(1).join(" · ") +
-      " · " +
-      (s.states?.join(", ") || "All states")
-    );
-  return "Entire catalog";
+  const key =
+    s.type === "platform"
+      ? "Platform/" + Object.keys(s.pins || {})[0]
+      : s.contract;
+  return key ? items[key]?.name || key : "Entire catalog";
 }
 export function stepName(s: Step) {
   return (
@@ -230,6 +213,11 @@ function Condition({
     </div>
   );
 }
+function toggle(values: string[] | undefined, key: string) {
+  return values?.includes(key)
+    ? values.filter((k) => k !== key)
+    : [...(values || []), key];
+}
 function ScopeFields({
   scope,
   set,
@@ -237,115 +225,47 @@ function ScopeFields({
   scope: Scope;
   set: (s: Scope) => void;
 }) {
-  type Contract = {
-    id: string;
-    version: string;
-    name: string;
-    specification: { states?: { id: string; role: string }[] };
-  };
-  const [contracts, load] = useState<Contract[]>([]);
-  const [failed, fail] = useState(false);
-  useEffect(() => {
-    fetch("/api/entities?kind=Contract")
-      .then((r) => {
-        if (!r.ok) throw Error();
-        return r.json();
-      })
-      .then(load)
-      .catch(() => fail(true));
-  }, []);
-  const ref = (c: Contract) => "Contract/" + c.id + "/" + c.version;
-  const current = contracts.find((c) => ref(c) === scope.contract);
   return (
-    <>
-      <label>
-        Scope
-        <select
-          value={scope.type}
-          onChange={(e) =>
-            set(
-              e.target.value === "platform"
-                ? { type: "platform", pins: { ecommerce: "p3", banking: "p3" } }
-                : e.target.value === "contract"
-                  ? {
-                      type: "contract",
-                      contract: contracts[0] && ref(contracts[0]),
-                    }
-                  : { type: "catalog" },
-            )
-          }
-        >
-          <option value="catalog">Entire catalog</option>
-          <option value="platform">Platform snapshots</option>
-          <option value="contract">Contract</option>
-        </select>
-      </label>
-      {scope.type === "platform" &&
-        Object.entries(workspace.platforms).map(([id, p]) => (
-          <label key={id}>
-            {p.title}
-            <select
-              value={scope.pins?.[id] || ""}
-              onChange={(e) => {
-                const pins = { ...scope.pins };
-                if (e.target.value) pins[id] = e.target.value;
-                else delete pins[id];
-                set({ ...scope, pins });
-              }}
-            >
-              <option value="">Excluded</option>
-              {Object.entries(p.states).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {k.toUpperCase()} · {v}
+    <label>
+      Scope
+      <select
+        aria-label="Scope"
+        value={
+          scope.type === "platform"
+            ? "Platform/" + Object.keys(scope.pins || {})[0]
+            : scope.contract || ""
+        }
+        onChange={(ev) => {
+          const key = ev.target.value;
+          set(
+            !key
+              ? { type: "catalog" }
+              : key.startsWith("Contract/")
+                ? { type: "contract", contract: key }
+                : {
+                    type: "platform",
+                    pins: { [key.split("/")[1]]: "current" },
+                  },
+          );
+        }}
+      >
+        <option value="">Entire catalog</option>
+        {["Platform", "Contract"].map((kind) => (
+          <optgroup key={kind} label={kind + "s"}>
+            {decisionData.records
+              .filter((r) => r.kind === kind)
+              .map((r) => (
+                <option key={r.key} value={r.key}>
+                  {r.name}
+                  {r.version ? " · v" + r.version : ""}
                 </option>
               ))}
-            </select>
-          </label>
+          </optgroup>
         ))}
-      {scope.type === "contract" && (
-        <>
-          <label>
-            Contract revision
-            <select
-              required
-              value={scope.contract || ""}
-              onChange={(e) =>
-                set({ type: "contract", contract: e.target.value })
-              }
-            >
-              <option value="">Select a revision</option>
-              {contracts.map((c) => (
-                <option key={ref(c)} value={ref(c)}>
-                  {c.name} · {c.version}
-                </option>
-              ))}
-            </select>
-          </label>
-          {failed && <p role="alert">Unable to load contracts.</p>}
-          {current?.specification.states?.map((s) => {
-            const active =
-              scope.states ??
-              (current.specification.states || []).map((x) => x.id);
-            return (
-              <label className="dx-check" key={s.id}>
-                <input
-                  type="checkbox"
-                  checked={active.includes(s.id)}
-                  onChange={() =>
-                    set({ ...scope, states: toggle(active, s.id) })
-                  }
-                />
-                {s.id} · {s.role}
-              </label>
-            );
-          })}
-        </>
-      )}
-    </>
+      </select>
+    </label>
   );
 }
-const toggle = (values: string[], key: string) =>
-  values.includes(key) ? values.filter((x) => x !== key) : [...values, key];
 export function DataControls({
   panel,
   query,
@@ -374,9 +294,9 @@ export function DataControls({
           {
             Application: presets["Application structure"],
             Platform: presets["Platform applications"],
-            Workflow: presets["Workflow outputs"],
-            InformationObject: presets["Information consumers"],
-            Contract: presets["Contract states"],
+            Policy: presets["Policy scope"],
+            Information: presets["Information consumers"],
+            Contract: presets["Contract scope"],
             Blueprint: presets["Blueprint delivery"],
           } as Record<string, Step[]>
         )[query.entities.kinds?.[0] || ""] ||
@@ -470,7 +390,12 @@ export function DataControls({
                 <Field
                   title="Stream"
                   empty="All streams"
-                  list={workspace.streams.map((x) => x.name)}
+                  list={unique([
+                    ...workspace.streams.map((x) => x.name),
+                    ...nodes.flatMap(
+                      (n) => n.classifications?.map((c) => c.stream) || [],
+                    ),
+                  ])}
                   value={e.stream}
                   change={(stream) => update({ stream, capability: undefined })}
                 />
@@ -495,8 +420,8 @@ export function DataControls({
               <details open>
                 <summary>Entity kind</summary>
                 <p>
-                  Choose embedded kinds or Identity explicitly to include graph
-                  nodes. Revision metadata comes from the parent record.
+                  Components and named bindings are embedded. Blueprints,
+                  Policies and Contracts are versioned.
                 </p>
                 <div className="dx-kinds">
                   {unique(nodes.map((n) => n.kind)).map((k) => {
@@ -542,7 +467,8 @@ export function DataControls({
                   >
                     <option value="all">All revisions</option>
                     <option value="published">Published revisions</option>
-                    <option value="latest">Latest revision</option>
+                    <option value="latest">Highest version</option>
+                    <option value="active">Active only</option>
                   </select>
                 </label>
               </div>
@@ -553,34 +479,7 @@ export function DataControls({
                 value={e.owner}
                 change={(owner) => update({ owner })}
               />
-              <details open={!!(e.approval || e.eligibility)}>
-                <summary>Governance</summary>
-                <div className="dx-pair">
-                  <Field
-                    title="Approval"
-                    empty="Any approval"
-                    list={[
-                      "Approved",
-                      "In review",
-                      "Not required",
-                      "Not reviewed",
-                      "Specification changed",
-                      "Expired",
-                      "Rejected",
-                      "Withdrawn",
-                    ]}
-                    value={e.approval}
-                    change={(approval) => update({ approval })}
-                  />
-                  <Field
-                    title="Eligibility"
-                    empty="Any eligibility"
-                    list={["Eligible", "Ineligible"]}
-                    value={e.eligibility}
-                    change={(eligibility) => update({ eligibility })}
-                  />
-                </div>
-              </details>
+
               <b>Has relationship</b>
               {conditions}
             </>
@@ -656,14 +555,7 @@ export function DataControls({
                   <option value="revisions">Individual revisions</option>
                 </select>
               </label>
-              <label className="dx-check">
-                <input
-                  type="checkbox"
-                  checked={d.history}
-                  onChange={() => choose({ history: !d.history })}
-                />
-                Show revision identity and lineage
-              </label>
+
               <b>Show relationships</b>
               <label className="dx-check">
                 <input
@@ -673,21 +565,16 @@ export function DataControls({
                 />
                 All relationship types
               </label>
-              {unique(data.edges.map((x) => x.relationship))
-                .filter(
-                  (t) =>
-                    d.history || !["REVISION_OF", "DERIVED_FROM"].includes(t),
-                )
-                .map((t) => (
-                  <label key={t} className="dx-check">
-                    <input
-                      type="checkbox"
-                      checked={d.types.includes(t)}
-                      onChange={() => choose({ types: toggle(d.types, t) })}
-                    />
-                    {t}
-                  </label>
-                ))}
+              {unique(data.edges.map((x) => x.relationship)).map((t) => (
+                <label key={t} className="dx-check">
+                  <input
+                    type="checkbox"
+                    checked={d.types.includes(t)}
+                    onChange={() => choose({ types: toggle(d.types, t) })}
+                  />
+                  {t}
+                </label>
+              ))}
             </>
           )}
         </div>

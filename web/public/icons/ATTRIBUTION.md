@@ -32,3 +32,13 @@ Amazon Web Services, Inc. or its affiliates created these icons. This local arch
 | internet.svg | Res_Internet_48_Light.svg |
 | vpn.svg | Arch_AWS-Site-to-Site-VPN_64.svg |
 | ssm.svg | Arch_AWS-Systems-Manager_64.svg |
+| eks.svg | Arch_Amazon-Elastic-Kubernetes-Service_64.svg |
+| transfer.svg | Arch_AWS-Transfer-Family_64.svg |
+| identity-center.svg | Arch_AWS-IAM-Identity-Center_64.svg |
+| rds.svg | Arch_Amazon-RDS_64.svg |
+| ecs.svg | Arch_Amazon-Elastic-Container-Service_64.svg |
+| sqs.svg | Arch_Amazon-Simple-Queue-Service_64.svg |
+| eventbridge.svg | Arch_Amazon-EventBridge_64.svg |
+| gateway.svg | Arch_Amazon-API-Gateway_64.svg |
+| efs.svg | Arch_Amazon-EFS_64.svg |
+| batch.svg | Arch_AWS-Batch_64.svg |

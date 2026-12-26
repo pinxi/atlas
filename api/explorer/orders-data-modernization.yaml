@@ -8,6 +8,7 @@ metadata:
   businessOwner: Commerce Operations
 lifecycle:
   status: Draft
+  supersededBy: Contract/orders/1.0.0
 governance:
   approvals: []
   certifications: []

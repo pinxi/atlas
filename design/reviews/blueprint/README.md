@@ -18,3 +18,15 @@ These web screens inform the layout only. Atlas supplies the architecture semant
 Use Variant to switch from Private API to Compute. Confirm consumable is false in YAML and switch to Private Worker to see its architecture. See [technical-check.cjs](../../../web/technical-check.cjs).
 
 [Before](before.png) · [Earlier family navigation](after.png) · [Current Architecture perspective](architecture.png)
+
+
+## Capability directory
+
+[Browse Blueprints](http://localhost:18081/#entities/Blueprints) and filter to Databases → Relational Database. AWS and on-premises options share the same capability. The hierarchy follows exact Blueprint specialization references. For example, a recovery pattern can inherit through Regional HA. A private API and a VMware API can appear under the same capability without either becoming a variant of the other.
+
+- The provider and hosting filters narrow the visible patterns independently.
+- The directory prefers the current revision and offers one link per Blueprint. A version-specific search can surface a different revision.
+- The variant selector only appears when the pattern has relatives. Version choices stay local to the selected Blueprint.
+- Open the Orders RDS alternative from Ecommerce Roadmap → Changes. The draft preserves the writer and reader paths. Return to the Roadmap to compare with S4, which retains Aurora and increases the reader count.
+
+[Desktop directory](databases-1440.png) · [Mobile directory](databases-390.png)

@@ -12,6 +12,21 @@ import (
 // The two resolved states live in the signed record. Draft editing accepts
 // only the source and desired values, never caller-supplied generated states.
 func authored(spec doc) doc {
+	if concise(spec) {
+		d := maps.Clone(spec)
+		for _, k := range []string{"states", "declarations", "origins", "selections", "findings"} {
+			delete(d, k)
+		}
+		return d
+	}
+	if spec["declarations"] != nil {
+		d := maps.Clone(spec)
+		d["states"] = d["declarations"]
+		for _, field := range []string{"declarations", "origins", "selections", "findings"} {
+			delete(d, field)
+		}
+		return d
+	}
 	if spec["baseline"] == nil {
 		return spec
 	}
@@ -113,7 +128,7 @@ func (c Catalog) materializeContract(e *Entity, previous doc, pins productionPin
 	}
 	ids := map[string]string{}
 	rows := map[string]doc{}
-	for _, r := range list(target["realizations"]) {
+	for _, r := range list(target["implementations"]) {
 		subjects := refs(obj(r)["subjects"])
 		if len(subjects) != 1 || !strings.HasPrefix(subjects[0], prefix) {
 			return fmt.Errorf("use explicit states for shared or cross-application implementations")
@@ -215,7 +230,7 @@ func (c Catalog) boundState(full doc, prefix string, components []string) (doc, 
 	s["boundary"] = doc{"coverage": "partial", "subjects": subjects}
 	outside := map[string]string{}
 	managed := map[string]bool{}
-	s["realizations"] = slices.DeleteFunc(list(s["realizations"]), func(v any) bool {
+	s["implementations"] = slices.DeleteFunc(list(s["implementations"]), func(v any) bool {
 		r := obj(v)
 		id := str(r["id"])
 		sub := responsibility(r)
@@ -270,15 +285,20 @@ func (c Catalog) productionSource(app string, pins productionPins) (doc, error) 
 			return nil, fmt.Errorf("production pin no longer matches source")
 		}
 		state := contractState(ref, str(p["state"]), "")
-		for _, r := range list(state["realizations"]) {
-			if obj(r)["id"] != p["realization"] {
+		for _, r := range list(state["implementations"]) {
+			if obj(r)["id"] != p["implementation"] {
 				continue
 			}
-			byPin[str(p["pin"])] = str(p["realization"])
-			s["realizations"] = append(list(s["realizations"]), r)
+			byPin[str(p["pin"])] = str(p["implementation"])
+			s["implementations"] = append(list(s["implementations"]), r)
+		}
+		for _, b := range list(state["bindings"]) {
+			if informationBinding(obj(b)) && obj(b)["to"] == p["implementation"] {
+				s["bindings"] = append(list(s["bindings"]), b)
+			}
 		}
 		for _, rep := range list(state["representations"]) {
-			if obj(rep)["implementation"] == p["realization"] {
+			if obj(rep)["implementation"] == p["implementation"] {
 				s["representations"] = append(list(s["representations"]), rep)
 			}
 		}
@@ -289,7 +309,7 @@ func (c Catalog) productionSource(app string, pins productionPins) (doc, error) 
 			}
 		}
 	}
-	for _, link := range productionLinks(c, pins) {
+	for _, link := range declaredProductionLinks(c, pins) {
 		group := str(link["type"])
 		from, to := byPin[str(link["from"])], byPin[str(link["to"])]
 		if from == "" && to == "" {

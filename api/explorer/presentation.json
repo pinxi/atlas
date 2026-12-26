@@ -5,7 +5,9 @@
     "transaction": "publisher",
     "settlement": "worker",
     "operations": "api",
-    "regulatory": "reports"
+    "regulatory": "reports",
+    "risk-engine": "intake",
+    "workforce": "intake"
   },
   "orderStages": {
     "p1": "current",
@@ -99,7 +101,7 @@
     "api": {
       "name": "Transaction API",
       "icon": "asg",
-      "detail": "Public API",
+      "detail": "Gateway-backed API",
       "parent": "transaction"
     },
     "record": {

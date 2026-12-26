@@ -15,7 +15,7 @@ var errEarlierReview = errors.New("effective date precedes the latest decision i
 var ledgers = []string{"reviews", "certifications", "exceptions"}
 
 func specDigest(e *Entity) string {
-	raw, _ := json.Marshal(e.Specification)
+	raw, _ := json.Marshal(e.signedSpecification())
 	return fmt.Sprintf("sha256:%x", sha256.Sum256(raw))
 }
 
@@ -31,6 +31,12 @@ func seedGovernance(e *Entity) {
 				for _, row := range list(e.Specification[field]) {
 					id := str(obj(row)["id"])
 					entry := doc{"example": true, "requirement": id, "actor": obj(row)[party], decision: value, "recordedAt": "2026-12-14T12:00:00Z", "reference": "DEMO-" + e.ID + "-" + id, "specificationDigest": specDigest(e)}
+					if k == "evidence" || obj(row)["purpose"] == "Acceptance" {
+						entry["state"] = contractState(e, "", "target")["id"]
+						if !acceptanceScope(e, str(entry["state"]))[id] {
+							continue
+						}
+					}
 					e.Governance[k] = append(list(e.Governance[k]), entry)
 				}
 			}
@@ -191,7 +197,7 @@ func decisionStatus(d doc, digest, today string) string {
 }
 
 // dependencyPaths returns one reproducible shortest traversal per reachable record.
-// Realizations already have a scoped identity. Only anchor links that originate
+// Implementations already have a scoped identity. Only anchor links that originate
 // outside a state to that scope, so common entities never bridge states.
 func dependencyPaths(c Catalog, edges []Edge, start string, reverse bool) []doc {
 	type hop struct{ to, via string }
@@ -260,6 +266,13 @@ func dependencyPaths(c Catalog, edges []Edge, start string, reverse bool) []doc 
 	return results
 }
 
+// Follow consumers from a specific provider selection. The owning Contract
+// is the context for this query, not an affected consumer.
+func implementationImpact(c Catalog, edges []Edge, key, state, id string) []doc {
+	paths := dependencyPaths(c, edges, key+"#"+state+"/"+id, true)
+	return slices.DeleteFunc(paths, func(p doc) bool { return p["key"] == key })
+}
+
 func impact(c Catalog, edges []Edge, key string) any {
 	return dependencyPaths(c, edges, key, true)
 }
@@ -270,6 +283,11 @@ func eligibility(c Catalog, edges []Edge, key string) doc {
 
 func eligibilityAt(c Catalog, edges []Edge, key, today string) doc {
 	findings := []doc{}
+	if c[key] != nil && c[key].Kind == "Contract" {
+		for _, msg := range orphanIssues(c[key]) {
+			findings = append(findings, doc{"message": msg, "advisory": true, "path": []string{key}})
+		}
+	}
 	domains := []doc{}
 	overall := "Not required"
 	rank := map[string]int{"Not required": 0, "Approved": 1, "Not reviewed": 2, "In review": 3, "Specification changed": 4, "Expired": 5, "Withdrawn": 6, "Rejected": 7}

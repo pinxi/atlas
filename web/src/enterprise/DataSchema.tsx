@@ -8,8 +8,9 @@ import {
 } from "lucide-react";
 import type { DNode, DEdge } from "./data-model";
 import "./data-schema.css";
+import { decisionData } from "./start";
 
-type Rule = [string, string, string, string, string, string];
+type Rule = [string, string, string, string, string];
 type Schema = { rules: Rule[]; fields: Record<string, Record<string, string>> };
 type Props = {
   nodes: DNode[];
@@ -19,14 +20,9 @@ type Props = {
   onSelect: (key: string) => void;
   onEdge: (edge: DEdge) => void;
 };
-const embedded = [
-  "Component",
-  "WorkflowStep",
-  "ArchitectureState",
-  "Realization",
-  "Subsystem",
-];
-const stored = (k: string) => k !== "Identity" && !embedded.includes(k);
+const embedded = ["Component", "Binding"];
+const versioned = ["Blueprint", "Contract", "Policy"];
+const stored = (k: string) => !embedded.includes(k);
 const accepts = (pattern: string, k: string) =>
   pattern === "Record" ? stored(k) : pattern.split("|").includes(k);
 const label = (s: string) =>
@@ -40,31 +36,27 @@ export function DataSchema({
   onSelect,
   onEdge,
 }: Props) {
-  const [schema, setSchema] = useState<Schema>();
-  const [error, fail] = useState(false);
+  const schema: Schema = {
+    rules: decisionData.schema.map((r) => [
+      r.from,
+      r.type,
+      r.to,
+      r.field,
+      r.derived ? "Derived" : "Declared",
+    ]),
+    fields: { Record: { id: "String", name: "String", kind: "String" } },
+  };
+  for (const r of decisionData.records) {
+    const target = (schema.fields[r.kind] ??= {});
+    for (const [k, v] of Object.entries(r.specification))
+      target[k] = Array.isArray(v) ? "List" : typeof v;
+    for (const k of Object.keys(r.metadata || {}))
+      target["metadata." + k] = typeof r.metadata?.[k];
+  }
   const [full, setFull] = useState(!matches.length);
   const [tab, change] = useState("Entity model");
   const [chosen, choose] = useState("");
   const [open, setOpen] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/data-explorer/schema", { signal: controller.signal })
-      .then((r) => {
-        if (!r.ok) throw Error();
-        return r.json();
-      })
-      .then(setSchema)
-      .catch(() => {
-        if (!controller.signal.aborted) fail(true);
-      });
-    return () => controller.abort();
-  }, []);
-  if (!schema)
-    return (
-      <p>
-        {error ? "Schema unavailable. Reload to retry." : "Loading schema…"}
-      </p>
-    );
   const keyed = new Map(nodes.map((n) => [n.key, n]));
   const roots = new Set(matches);
   const context = [...new Set(nodes.map((n) => n.kind))];
@@ -83,19 +75,13 @@ export function DataSchema({
       ? context.some(stored)
       : s.split("|").some((k) => context.includes(k));
   const rows = schema.rules
-    .filter(
-      ([a, verb, b]) =>
-        full ||
-        (relevant(a) &&
-          relevant(b) &&
-          (!["REVISION_OF", "DERIVED_FROM"].includes(verb) ||
-            edges.some((e) => e.relationship === verb))),
-    )
+    .filter(([a, , b]) => full || (relevant(a) && relevant(b)))
     .map((rule) => {
       const [a, verb, b] = rule;
       const examples = edges.filter(
         (e) =>
           e.relationship === verb &&
+          (!e.properties.field || e.properties.field === rule[3]) &&
           accepts(a, keyed.get(e.from)?.kind || "") &&
           accepts(b, keyed.get(e.to)?.kind || ""),
       );
@@ -134,75 +120,31 @@ export function DataSchema({
     );
   }
   function properties(k: string) {
-    const fields: Record<string, string> = { ...schema!.fields[k] };
+    const fields: Record<string, string> = {
+      ...schema.fields.Record,
+      ...schema.fields[k],
+    };
+    if (versioned.includes(k)) fields.version = "String";
     const fromCapability = "Derived from Capability";
     const isNested = embedded.includes(k);
     if (isNested) {
       fields.id = "String";
       fields.name = "String";
     }
-    for (const [a, verb, , size, f] of schema!.rules) {
-      if (verb === "PERFORMS" && k === "WorkflowStep") {
-        fields.performer = "Reference";
-        continue;
-      }
-      if (
-        a !== k ||
-        ["PERFORMS", "BINDS_TO", "CONNECTS_TO"].includes(verb) ||
-        f === "exchanges"
-      )
-        continue;
-      fields[f] = ["components", "states", "steps", "transitions"].includes(f)
-        ? "Object[]"
-        : size === "1" || size === "0..1"
-          ? ["implements", "requires", "includes"].includes(f)
-            ? "Reference[]"
-            : "Reference"
-          : "Reference[]";
-    }
-    if (k === "Contract") {
-      for (const key of ["approvals", "evidence"])
-        fields["governance." + key] = "External references[]";
-      fields.scope = "Objective, capabilities and exclusions";
-      for (const key of [
-        "mappings",
-        "dependencies",
-        "assumptions",
-        "constraints",
-        "risks",
-        "requirements",
-        "requirements[].acceptanceCriteria",
-        "testing",
-        "approvalRequirements",
-        "evidenceRequirements",
-      ])
-        fields[key] = "Object[]";
-      fields.states = "Embedded architecture states with role and local ID";
-    }
-    if (k === "ArchitectureState")
-      fields.boundary = "Optional · omit for complete coverage";
-    if (k === "ArchitectureState")
-      for (const f of ["bindings", "connectivity", "exchanges"])
-        fields[f] = "Object[]";
-    const props = { ...fields, ...(stored(k) ? schema!.fields.Record : {}) };
     return (
       <>
         <div className="ds-properties">
-          {Object.entries(props).map(([f, t]) => {
+          {Object.entries(fields).map(([f, t]) => {
             const inherited = f.startsWith("classifications");
             const record =
               stored(k) &&
-              (f in schema!.fields.Record || f.startsWith("metadata."));
+              (f === "version" ||
+                f in schema!.fields.Record ||
+                f.startsWith("metadata."));
             return (
               <div key={f}>
                 <code>
-                  {record ||
-                  f.startsWith("governance.") ||
-                  inherited ||
-                  isNested ||
-                  k === "Identity"
-                    ? f
-                    : "specification." + f}
+                  {record || inherited || isNested ? f : "specification." + f}
                 </code>
                 <span>{t}</span>
                 <span>
@@ -210,14 +152,13 @@ export function DataSchema({
                     ? fromCapability
                     : isNested
                       ? "Embedded"
-                      : k === "Identity"
-                        ? "Derived"
-                        : schema!.rules.some((r) => r[4] === f) ||
-                            ["exchanges", "bindings", "connectivity"].includes(
-                              f,
-                            )
-                          ? "Stored · relationship"
-                          : "Stored"}
+                      : schema.rules.some(
+                            (r) =>
+                              accepts(r[0], k) &&
+                              (r[3] === f || r[3].startsWith(f + ".")),
+                          )
+                        ? "Stored · relationship"
+                        : "Stored"}
                 </span>
               </div>
             );
@@ -268,94 +209,94 @@ export function DataSchema({
               </select>
             </label>
           </div>
+          <p className="ds-note">
+            Catalog properties ·{" "}
+            {embedded.includes(kind)
+              ? "Embedded"
+              : versioned.includes(kind)
+                ? "Versioned record"
+                : "Stable record"}
+          </p>
           {kind && properties(kind)}
         </>
       ) : (
         <>
           <div className="ds-legend">
             <span>
-              {kinds.length} types · {rows.length} rules
+              {kinds.length} types · {rows.length} rules ·{" "}
+              {kinds.filter(stored).length} stored ·{" "}
+              {kinds.filter((k) => embedded.includes(k)).length} embedded
             </span>
             <span>Observed</span>
             <span>Permitted only</span>
           </div>
           <div className="ds-rules">
-            {rows.map(
-              ({ rule: [a, verb, b, size, field, condition], examples }) => {
-                const key = a + verb + b;
-                const count = examples.length;
-                const reveal = () => setOpen(open === key ? "" : key);
-                return (
-                  <div className="ds-rule" key={key} data-empty={!count}>
-                    {tab === "Entity model" ? (
-                      <div className="ds-flow">
-                        {typeButton(a)}
-                        <button
-                          className="ds-wire"
-                          aria-expanded={open === key}
-                          onClick={reveal}
-                        >
-                          {verb} · {count}
-                          <span>
-                            <ArrowRight />
-                          </span>
-                        </button>
-                        {typeButton(b)}
-                      </div>
-                    ) : (
+            {rows.map(({ rule: [a, verb, b, field, condition], examples }) => {
+              const key = a + verb + b + field;
+              const count = examples.length;
+              const reveal = () => setOpen(open === key ? "" : key);
+              return (
+                <div className="ds-rule" key={key} data-empty={!count}>
+                  {tab === "Entity model" ? (
+                    <div className="ds-flow">
+                      {typeButton(a)}
                       <button
-                        className="ds-row"
+                        className="ds-wire"
                         aria-expanded={open === key}
                         onClick={reveal}
                       >
-                        <span>{label(a)}</span>
-                        <b>{verb}</b>
-                        <span>{label(b)}</span>
+                        {verb} · {count}
                         <span>
-                          {size} {["PERFORMS"].includes(verb) ? "incoming" : ""}
+                          <ArrowRight />
                         </span>
-                        <span>{count} observed</span>
-                        <ChevronRight />
                       </button>
-                    )}
-                    {open === key && (
-                      <div className="ds-evidence">
+                      {typeButton(b)}
+                    </div>
+                  ) : (
+                    <button
+                      className="ds-row"
+                      aria-expanded={open === key}
+                      onClick={reveal}
+                    >
+                      <span>{label(a)}</span>
+                      <b>{verb}</b>
+                      <span>{label(b)}</span>
+                      <span>{condition}</span>
+                      <span>{count} observed</span>
+                      <ChevronRight />
+                    </button>
+                  )}
+                  {open === key && (
+                    <div className="ds-evidence">
+                      <p>
+                        <b>{condition}</b> · <code>{field}</code>
+                      </p>
+                      {!count && (
                         <p>
-                          <b>
-                            {size}{" "}
-                            {["PERFORMS"].includes(verb)
-                              ? "incoming"
-                              : "per source"}
-                          </b>{" "}
-                          · <code>{field}</code> {condition}
+                          Permitted by the schema. No occurrences in these
+                          results.
                         </p>
-                        {!count && (
-                          <p>
-                            Permitted by the schema. No occurrences in these
-                            results.
-                          </p>
-                        )}
-                        {examples.map((e, i) => (
-                          <button key={i} onClick={() => onEdge(e)}>
-                            {[e.from, e.to].map((id, j) => {
-                              const n = keyed.get(id);
-                              return (
-                                <span key={j}>
-                                  {j === 1 && "→ "}
-                                  {n?.name} {n?.version}
-                                </span>
-                              );
-                            })}
-                            {String(e.properties?.scope || "")}
-                            <ChevronRight />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              },
-            )}
+                      )}
+                      {examples.map((e, i) => (
+                        <button key={i} onClick={() => onEdge(e)}>
+                          {[e.from, e.to].map((id, j) => {
+                            const n = keyed.get(id);
+                            return (
+                              <span key={j}>
+                                {j === 1 && "→ "}
+                                {n?.name} {n?.version}
+                              </span>
+                            );
+                          })}
+                          {String(e.properties?.scope || "")}
+                          <ChevronRight />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
           {!rows.length && (
             <p>

@@ -19,6 +19,7 @@ func TestEntityHTTP(t *testing.T) {
 	if base == "" || os.Getenv("ISOLATED_RECORD_TEST") != "1" {
 		t.Skip("requires isolated catalog")
 	}
+	base = historicalFixture(t)
 	client := http.Client{Timeout: 20 * time.Second}
 	request := func(method, path string, body doc, status int, out any) {
 		t.Helper()
@@ -164,6 +165,26 @@ func TestEntityHTTP(t *testing.T) {
 		t.Fatal(persisted)
 	}
 
+	// The two candidates must round-trip without writable generated fields.
+	const choice = "/Contract/orders-database/0.1.0"
+	var proposal Entity
+	get(choice, &proposal)
+	get(choice+"/specification?format=yaml", &specYAML)
+	if strings.Contains(specYAML, "declarations:") || !strings.Contains(specYAML, "options:") {
+		t.Fatal("expected keyed proposal")
+	}
+	version := number(proposal.Audit["sequence"])
+	request("POST", choice+"/validate", doc{"expected": version, "yaml": strings.ReplaceAll(specYAML, "#S2", "#S3")}, 400, nil)
+	request("POST", choice+"/validate", doc{"expected": version, "yaml": strings.ReplaceAll(specYAML, "dedicatedReader: true", "dedicatedReader: false")}, 400, nil)
+	change := doc{"expected": version, "yaml": specYAML}
+	request("POST", choice+"/validate", change, 200, &eff)
+	request("PUT", choice+"/specification", change, 200, &saved)
+	request("PUT", choice+"/specification", change, 409, nil)
+	var roundTrip string
+	get(choice+"/specification?format=yaml", &roundTrip)
+	if roundTrip != specYAML {
+		t.Fatal("option YAML drift")
+	}
 	const path = "/Contract/orders-data-modernization/1.0.0"
 	var contract Entity
 	get(path, &contract)
@@ -174,6 +195,8 @@ func TestEntityHTTP(t *testing.T) {
 	}
 	get(path+"/specification?format=yaml", &specYAML)
 	n := number(contract.Audit["sequence"])
+	request("PUT", path+"/specification", doc{"expected": n, "yaml": specYAML}, 409, nil)
+	request("PATCH", path+"/metadata", doc{"expected": n, "metadata": doc{"owner": "blocked"}}, 409, nil)
 	request("POST", path+"/validate", doc{"expected": n, "yaml": strings.ReplaceAll(specYAML, "M04", "M05")}, 400, nil)
 	request("POST", path+"/validate", doc{"expected": n, "yaml": specYAML}, 200, &eff)
 	if strings.Contains(specYAML, "states:") || !strings.Contains(specYAML, "implementations:") {
@@ -225,5 +248,5 @@ func TestEntityHTTP(t *testing.T) {
 		t.Fatal("selection was not moved atomically")
 	}
 	request("PUT", snap+"1.1.0/current", doc{"expected": target.Audit["sequence"], "previous": "1.0.0"}, 200, &target)
-	request("PUT", path+"/current", doc{"expected": recorded.Audit["sequence"], "previous": ""}, 400, nil)
+	request("PUT", path+"/current", doc{"expected": recorded.Audit["sequence"], "previous": ""}, 409, nil)
 }

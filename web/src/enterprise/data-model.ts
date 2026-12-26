@@ -5,6 +5,8 @@ export type DNode = {
   version: string;
   icon?: string;
   status?: string;
+  current?: boolean;
+  supersededBy?: string;
   owner?: string;
   classifications?: {
     stream: string;
@@ -41,7 +43,6 @@ export type Entities = {
   stream?: string;
   capability?: string;
   status?: string;
-  approval?: string;
   eligibility?: string;
   versions?: string;
 };
@@ -74,6 +75,7 @@ export const defaults: Query = {
 };
 export const displayDefaults = {
   anchor: "",
+  agreement: false,
   groupBy: "",
   mode: "neighbors",
   direction: "both",
@@ -81,7 +83,6 @@ export const displayDefaults = {
   layout: "hierarchical",
   grouping: "adaptive",
   types: [] as string[],
-  history: false,
   expanded: [] as string[],
 };
 export type Display = typeof displayDefaults;
@@ -125,7 +126,6 @@ export function readData(hash: string): DeskState {
     "capability",
     "key",
     "owner",
-    "approval",
     "eligibility",
     "versions",
     "status",
@@ -158,43 +158,38 @@ export const identity = (e: DEdge) =>
   JSON.stringify([e.from, e.relationship, e.to, e.properties]);
 export const lenses: Record<string, string[]> = {
   "All relationships": [],
-  Composition: ["INCLUDES", "COMPRISES", "SPECIALIZES", "SPECIFIES"],
-  Dependencies: [
-    "REQUIRES",
-    "INCLUDES",
-    "IMPLEMENTS",
-    "SPECIALIZES",
-    "PROVIDES",
-    "SPECIFIES",
-  ],
-  "Information flow": [
-    "PRODUCES",
-    "CONSUMES",
-    "PERFORMS",
-    "TRANSITIONS_TO",
-    "BINDS_TO",
-  ],
-  Connectivity: ["CONNECTS_TO", "BINDS_TO"],
-  Lineage: ["REVISION_OF", "DERIVED_FROM"],
+  Composition: ["INCLUDES", "DEFINES", "SPECIALIZES"],
+  Dependencies: ["REQUIRES", "INCLUDES", "SPECIALIZES", "PROVIDES", "BINDS_TO"],
+  "Inputs and outputs": ["PROVIDES", "REQUIRES"],
+  Bindings: ["BINDS_TO"],
+  Scope: ["SCOPES"],
 };
 export function neighborhood(data: Result, display: Display, trace: boolean) {
   const { matches, edges, nodes, paths } = data;
   const roots = display.anchor ? [display.anchor] : matches;
   const keys = new Set(roots);
   const found = new Set<DEdge>();
-  const showHistory =
-    display.history || roots.some((k) => nodes[k]?.kind === "Identity");
   const allowed = edges.filter(
-    (e) =>
-      (showHistory ||
-        !["DERIVED_FROM", "REVISION_OF"].includes(e.relationship)) &&
-      (!display.types.length || display.types.includes(e.relationship)),
+    (e) => !display.types.length || display.types.includes(e.relationship),
   );
   const add = (e: DEdge) => {
     keys.add(e.from);
     keys.add(e.to);
     found.add(e);
   };
+  if (display.agreement && nodes[display.anchor]?.kind === "Contract") {
+    const links = agreementLinks(data, display.anchor);
+    for (const e of links)
+      if (!display.types.length || display.types.includes(e.relationship))
+        add(e);
+    for (const key of display.expanded)
+      if (keys.has(key))
+        for (const e of allowed) if (e.from === key || e.to === key) add(e);
+    return {
+      nodes: [...keys].map((k) => nodes[k]).filter(Boolean),
+      edges: [...found],
+    };
+  }
   if (trace && !display.anchor) {
     const permitted = new Set(allowed);
     for (const i of paths.flat()) {
@@ -245,4 +240,22 @@ export function neighborhood(data: Result, display: Display, trace: boolean) {
     nodes: [...keys].map((k) => nodes[k]).filter(Boolean),
     edges: [...found],
   };
+}
+
+export function agreementLinks(data: Result, contract: string) {
+  const direct = data.edges.filter((e) => e.from === contract);
+  const scoped = new Set(
+    direct.filter((e) => e.relationship === "SCOPES").map((e) => e.to),
+  );
+  const members = data.edges.filter(
+    (e) => scoped.has(e.from) && e.relationship === "DEFINES",
+  );
+  for (const e of members) scoped.add(e.to);
+  return [
+    ...direct,
+    ...members,
+    ...data.edges.filter(
+      (e) => scoped.has(e.from) && e.relationship === "BINDS_TO",
+    ),
+  ];
 }

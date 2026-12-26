@@ -1,35 +1,45 @@
 # Atlas Enterprise Explorer
 
-Run `just up` with Docker Compose and just. Open [Explorer](http://localhost:18081) when using this workspace's PORT setting. Compose defaults to 8080 without a local override. Only nginx publishes a loopback port. This is a local development app with synthetic data and no authentication.
+Atlas is a local architecture catalog with synthetic data and no authentication. Use the existing Explorer to inspect desired production, compare a proposed Contract with its baseline and follow the graph to the supporting providers and terms.
 
-See the [design decisions and before-and-after screens](design/DESIGN_DECISIONS.md). Use **Find entity** or press **Command K** or **Ctrl K** to search across directories in the selected snapshots.
+Run `just up` with Docker Compose and just. Open [Explorer](http://localhost:18081) for this checkout. The default loopback port is 8080 if `PORT` is unset. `just down` preserves the development volumes.
 
-## Contract workbench
+## Start with Orders
 
-Start at [Contracts](http://localhost:18081/#records/Contract/) or use [Orders → Contracts](http://localhost:18081/#ecommerce/p2/orders/api/application/contracts). Select a component in the application diagram and follow **Linked contracts** to narrow the results. A dependency can participate without transferring its hosting to the agreement.
+1. Open [Orders Secrets Rotation](http://localhost:18081/#entities/Contracts/orders-secrets/1/Dependencies). The API proposes Kubernetes Workload v1.0.1. Its Workload Security group pins [Dynamic Secrets v2](http://localhost:18081/#entities/Policies/dynamic-secrets/2/overview). The maximum lifetime changes from 24 hours to one hour. The actual lifetime is unknown.
+2. On **Architecture**, select the change and open **Effective** in the Inspector. Follow the Blueprint link and use Back to return to the selection. Click the change again to clear it.
+3. On **Agreement**, try adding `configuration: {secretLifetimeHours: 24}` on the binding alongside `from` and `to`. Preview the proposal. **Impact** explains the conflict. Try a value of 1. Preview leaves production unchanged.
+4. Open [Orders Roadmap](http://localhost:18081/#entities/Applications/orders/current/api/roadmap?view=Contracts). Compare Reporting Isolation and [Enterprise Database RDS Adoption](http://localhost:18081/#entities/Contracts/enterprise-database-rds/1/Impact). Reporting needs read scaling. Billing shares the database and has a separate schema.
 
-[Orders Architecture](http://localhost:18081/#records/Contract/orders/1.1.0) opens a comparison of current production and a named plan. The Contract connects the application or platform to the selected Blueprints and Products. In the sample data, production is Hybrid S2 from Orders v1.0.0. The v1.1.0 agreement retains S1 as its baseline. Switch to **Diagram** for connectivity or **Review changes** for the same comparison grouped by change type. Select Reporting to follow the writer-to-reader binding through M04 to acceptance criteria. **Technical details** opens the implementation inventory and production history. [Agreement](http://localhost:18081/#records/Contract/orders/1.1.0/Agreement) groups the summary, editable draft specification, and dependencies. [Impact](http://localhost:18081/#records/Contract/orders/1.1.0/Impact) traces exposure to changes in the selected plan. Expand Acceptance, Governance or History under Future features to preview sample data.
+## Other journeys
 
-The [Banking Roadmap](http://localhost:18081/#banking/p4/transaction/publisher/platform/roadmap) groups linked revisions by Contract or Application. P4 is an alternative. The [Private API 1.1.0 graph](http://localhost:18081/#ecommerce/p5/orders/api/blueprint/consumers/next/blueprint) distinguishes the two proposal paths from production. The [review notes](design/reviews/contracts/README.md) cover the screens.
+| Start | What to inspect |
+|---|---|
+| [Commercial Banking](http://localhost:18081/#entities/Platforms/banking/current/roadmap?view=Contracts) | Add Transaction Ledger recovery beside the primary. Compare a partition increase, a compatible messaging upgrade and the loss of subscription access for Settlement. |
+| [Market Risk](http://localhost:18081/#entities/Contracts/market-risk-gpu/1/Dependencies) | Compare GPU and high-memory alternatives. Both workloads need a container image. Only Simulation needs GPU compatibility on the GPU path. |
+| [Corporate ERP](http://localhost:18081/#entities/Platforms/erp/current/architecture) | Follow Employee Record to Employee Directory and inspect the [Restricted PII Policy](http://localhost:18081/#entities/Policies/restricted-pii/1/overview). |
+| [Data Explorer](http://localhost:18081/#data/records) | Use Records, Graph and Schema with the same search, filters and selection. Inspect the origin of a relationship. |
 
-### Commercial Banking impact
+## Try Fraud Detection in Preview
 
-Open [Transaction Processing S2 → S3](http://localhost:18081/#records/Contract/transaction/1.0.0/Impact) and select Settlement Worker. Its inspector follows Transaction Ledger → Transaction Record → Event Publisher → Transaction Completed → Settlement Worker. The shared transport uses the transactions topic. Downstream exposure is enabled by default. Supporting infrastructure and optional upstream producers are excluded from impact totals. The [P3 → P4 alternative](http://localhost:18081/#records/Contract/banking/1.0.0/Impact/Definition/p4/from:p3) changes the settlement consumer group alone.
+Use the [example Agreement](api/explorer/testdata/fraud-detection.yaml) in an editable Contract. Choose **Preview** and inspect **Architecture**, **Dependencies** and **Impact**. Reload without saving to discard the trial.
 
-Run `docker compose run --rm -T browser node banking-impact-check.cjs` against a running prototype. The partition increase and production precedence checks use browser-only response overrides. They leave the saved contracts and production selections unchanged.
+Commercial Banking adds an asynchronous screening Component to Transaction Processing. It needs Transaction Completed through the existing Transaction Stream and Order Created from Ecommerce. The Orders publication leaves its transport open. The Contract selects Kubernetes Workload v1.0.1 on Enterprise Compute. Check the inherited image and credential requirements.
 
-## Walkthrough
+Run `go -C api test ./explorer -run '^TestDecisionFraudDetection$' -count=1` to exercise the next changes in memory. The test withdraws cross-application access, moves publication to Reporting and removes stream subscription support. It also tries a separate Fraud Alert publication to Operations with a test-only Information definition. The live catalog stays unchanged.
 
-1. Open [Orders and Place Order](http://localhost:18081/#ecommerce/p3/orders/api/application/workflows/place-order/validate). Follow the validation branches and inspect [Order Record](http://localhost:18081/#ecommerce/p3/orders/api/application/information/info:record). Persist order produces it. Reporting and Export Orders consume it. Its logical home is Order Ledger.
-2. [Compare Orders S2 and S3](http://localhost:18081/#records/Contract/orders/1.0.0/Compare/Definition/S3/S2). The ledger moves from Oracle to Aurora. The API keeps the writer and Reporting moves to the reader. Select S1 for the on-premises baseline. In [the proposal](http://localhost:18081/#records/Contract/orders/1.1.0/Realizations/Definition/S5), expand orders-api and follow Private API 1.1.0 to Compute. S3 still selects Private API 1.0.0.
-3. [Review the target by responsibility](http://localhost:18081/#records/Contract/orders-data-modernization/1.0.0/Changes/Definition). Expand Reporting, compare the writer and reader, then follow M04 to the acceptance criteria. [Inspect the partial agreement](http://localhost:18081/#records/Contract/orders-data-modernization/1.0.0/Realizations/Definition/target). Compare its boundary with the complete contract. [Preview production](http://localhost:18081/#records/Contract/orders-data-modernization/0.9.0/Production/Definition/target) on the accepted revision. Promoting it changes only ledger and reporting responsibilities.
-4. [Open Ecommerce](http://localhost:18081/#records/Contract/ecommerce/1.0.0/Realizations/Definition/p3). Inspect the two API configurations, the shared broker and the Place Order workflow that crosses into Billing.
-5. [Compare Commercial Banking](http://localhost:18081/#records/Contract/banking/1.0.0/Compare/Definition/p4/p3). Only the settlement consumer group changes. Use [the platform map](http://localhost:18081/#banking/p3/transaction/publisher/platform/architecture/info:transaction-completed) to follow Transaction Completed through MSK.
+## Model and storage
 
-## Model and operations
+[The metamodel](design/ATLAS_METAMODEL.md) documents eight record kinds, seven relationships and the binding format. [The implementation and verification notes](design/POLICY_IMPLEMENTATION_PLAN.md) cover the four phases and remaining gaps.
 
-Read [records and API](RECORDS.md), [contract boundaries and production](ARCHITECTURE_CONTRACTS.md), [governance](GOVERNANCE.md) and [test evidence](design/reviews/eight/README.md). The [delivery plan](EIGHT_ENTITY_PLAN.md) describes the eight kinds. Earlier design proposals are historical.
+The PostgreSQL JSONB journal `atlas_decisions` holds the authoritative catalog. The API initializes it once from the bundled definitions and [synthetic seed](api/explorer/decision_seed.yaml). The baseline is `Contract/initial-architecture/0`. Assess captures a baseline when saved, Build freezes the agreement, Validate checks the proposed state against current selections and Released updates desired production. Further changes use a new Contract revision. Atlas describes required approvals and evidence. Teams execute and record them externally.
 
-Run `just test` for Go vet and TypeScript, `just e2e` for isolated API and Playwright journeys and `just test-blueprints` for isolated persistence and projection checks. Use `just check` for health. `just down` preserves volumes.
+Memgraph projects the current architecture. Contract previews resolve independently. This POC starts on fresh `policy_data` and `policy_graph` volumes. Previous development volumes remain intact. No old records are imported.
 
-The Contract prototype uses contractdata and contractgraph. The previous eightdata and eightgraph volumes are retained. To restore the previous local build use `just down`, then `docker compose -p aws-graph --project-directory . -f archive/catalog/compose.before-contracts.yaml up -d --wait` with the local before-contracts tags. Return with `just up`. Keep both sets of volumes. This is a fresh synthetic catalog and does not migrate development edits.
+## Checks
+
+- `just check` checks the running API and catalog.
+- `just test` runs Go vet and TypeScript.
+- `just e2e` runs Go integration tests and browser journeys on a disposable Compose project.
+- `just test-blueprints` runs isolated record edits, restarts the API and checks persistence and graph parity.
+- `docker compose run --rm -T browser npm run test:screens` checks all seeded directories and perspectives without writes. Run it against a running stack with browser dependencies installed.

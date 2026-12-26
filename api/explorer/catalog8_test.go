@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"slices"
 	"strings"
@@ -27,77 +28,51 @@ func TestPersistedGraph(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer driver.Close(ctx)
-	c, err := loadCatalog(ctx)
+	history, err := decisionHistory(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
+	head := history[len(history)-1]
 	key := "Blueprint/private-api/1.1.0"
-	found := false
-	for _, r := range list(c[key].Governance["reviews"]) {
-		if obj(r)["reference"] == "EXAMPLE-234" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("review missing after restart")
-	}
-	p, err := c.projection()
-	if err != nil {
-		t.Fatal(err)
-	}
 	session := driver.NewSession(ctx, neo4j.SessionConfig{})
 	defer session.Close(ctx)
-	sorted := func(edges []Edge) []string {
-		var out []string
-		for _, e := range edges {
-			if len(e.Properties) == 0 {
-				e.Properties = nil
-			}
-			out = append(out, string(raw(e)))
+	expected := []string{}
+	found := false
+	for _, edge := range decisionEdges(head.Current) {
+		if edge["from"] == key && edge["type"] == "REQUIRES" && edge["to"] == "Policy/workload-security/2" && obj(edge["properties"])["field"] == "inputs.requirements" {
+			found = true
 		}
-		slices.Sort(out)
-		return out
+		expected = append(expected, string(raw(edge)))
 	}
-	want := sorted(p.edges)
-	verify := func() string {
-		rows, err := session.Run(ctx, "MATCH (n:Explorer) RETURN n.id,properties(n)", nil)
+	if !found {
+		t.Fatal("draft Blueprint lost its pinned security requirement after restart")
+	}
+	slices.Sort(expected)
+	verify := func() {
+		rows, err := session.Run(ctx, "MATCH (s:AtlasDecision)-[r]->(t:AtlasDecision) RETURN s.id,type(r),t.id,r.details", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		seen := map[string]bool{}
+		var got []string
 		for rows.Next(ctx) {
 			v := rows.Record().Values
-			id := str(v[0])
-			if seen[id] || string(raw(p.nodes[id])) != string(raw(v[1])) {
-				t.Fatalf("unexpected node %s %s vs %s", id, raw(v[1]), raw(p.nodes[id]))
+			var e doc
+			if err := json.Unmarshal([]byte(str(v[3])), &e); err != nil || e["from"] != v[0] || e["to"] != v[2] || e["type"] != v[1] {
+				t.Fatalf("edge endpoint mismatch %v", v)
 			}
-			seen[id] = true
+			got = append(got, str(v[3]))
 		}
-		if rows.Err() != nil || len(seen) != len(p.nodes) {
-			t.Fatalf("nodes %d/%d %v", len(seen), len(p.nodes), rows.Err())
+		slices.Sort(got)
+		if rows.Err() != nil || !slices.Equal(got, expected) {
+			t.Fatalf("projection mismatch: %d/%d %v", len(got), len(expected), rows.Err())
 		}
-		edges, err := graphEdges(ctx, c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := sorted(edges)
-		if len(got) != len(want) {
-			t.Fatalf("edges %d/%d", len(got), len(want))
-		}
-		for i, s := range got {
-			if s != want[i] {
-				t.Fatalf("edge %s vs %s", s, want[i])
-			}
-		}
-		return string(raw([]any{impact(c, edges, key), eligibility(c, edges, key), c.relationships(key, edges, "")}))
 	}
-	dirty = false
-	before := verify()
+	verify()
 	tx, err := session.BeginTransaction(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := tx.Run(ctx, "MATCH (n:Explorer) DETACH DELETE n", nil)
+	result, err := tx.Run(ctx, "MATCH (n:AtlasDecision) DETACH DELETE n", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,16 +82,19 @@ func TestPersistedGraph(t *testing.T) {
 	if err = tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if verify() != before {
-		t.Fatal("interrupted projection changed results")
-	}
-	if err = (&workspace{Catalog: c}).project(ctx); err != nil {
+	verify()
+	reset, err := session.Run(ctx, "MATCH (n:AtlasDecision) DETACH DELETE n", nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if verify() != before {
-		t.Fatal("projection rebuild changed results")
+	if _, err = reset.Consume(ctx); err != nil {
+		t.Fatal(err)
 	}
-	t.Logf("%d records, %d nodes and %d edges verified", len(c), len(p.nodes), len(want))
+	if err = projectDecision(ctx, head); err != nil {
+		t.Fatal(err)
+	}
+	verify()
+	t.Logf("sequence %d: %d records, %d edges verified", head.Sequence, len(head.Current.Records), len(expected))
 }
 
 func TestIndependentSharedAgreements(t *testing.T) {

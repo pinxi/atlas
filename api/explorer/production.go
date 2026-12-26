@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -9,6 +10,25 @@ import (
 )
 
 type productionPins map[string]doc
+
+// Preserve stored history while upgrading the read shape of pre-rename pins.
+func (pins *productionPins) UnmarshalJSON(data []byte) error {
+	var values map[string]doc
+	if err := json.Unmarshal(data, &values); err != nil {
+		return err
+	}
+	for _, p := range values {
+		if old, ok := p["realization"]; ok {
+			if p["implementation"] != nil && p["implementation"] != old {
+				return fmt.Errorf("conflicting implementation pins")
+			}
+			p["implementation"] = old
+			delete(p, "realization")
+		}
+	}
+	*pins = values
+	return nil
+}
 
 func (pins productionPins) ordered() []doc {
 	out := []doc{}
@@ -20,7 +40,7 @@ func (pins productionPins) ordered() []doc {
 
 func applicationPins(c Catalog, s doc) ([]string, error) {
 	apps, err := c.stateSubjects(s)
-	return slices.Sorted(maps.Values(apps)), err
+	return slices.DeleteFunc(slices.Sorted(maps.Values(apps)), func(k string) bool { return strings.HasPrefix(k, "Platform/") }), err
 }
 
 func statePins(c Catalog, e *Entity, s doc, stamp time.Time) (productionPins, error) {
@@ -29,7 +49,7 @@ func statePins(c Catalog, e *Entity, s doc, stamp time.Time) (productionPins, er
 	if err != nil {
 		return nil, err
 	}
-	for _, v := range list(s["realizations"]) {
+	for _, v := range list(s["implementations"]) {
 		r := obj(v)
 		k := responsibility(r)
 		if k == "" || out[k] != nil {
@@ -41,7 +61,7 @@ func statePins(c Catalog, e *Entity, s doc, stamp time.Time) (productionPins, er
 			return nil, fmt.Errorf("unpublished Blueprint for %s", k)
 		}
 		out[k] = doc{
-			"responsibility": k, "contract": e.Key(), "state": s["id"], "realization": id,
+			"responsibility": k, "contract": e.Key(), "state": s["id"], "implementation": id,
 			"pin":       e.Key() + "#" + str(s["id"]) + "/" + id,
 			"blueprint": r["blueprint"], "effectiveAt": stamp.UTC().Format(time.RFC3339Nano),
 			"applications": appPins, "digest": specDigest(e),
@@ -56,7 +76,7 @@ func statePins(c Catalog, e *Entity, s doc, stamp time.Time) (productionPins, er
 // Resolve each binding through the currently selected responsibility. A
 // partial state may explicitly replace an incoming edge from an external
 // implementation, e.g. an unchanged API's database connection changes protocol.
-func productionLinks(c Catalog, pins productionPins) []doc {
+func declaredProductionLinks(c Catalog, pins productionPins) []doc {
 	links := map[string]doc{}
 	for _, key := range slices.Sorted(maps.Keys(pins)) {
 		p := pins[key]
@@ -65,6 +85,9 @@ func productionLinks(c Catalog, pins productionPins) []doc {
 		for _, group := range []string{"bindings", "connectivity"} {
 			for _, v := range list(s[group]) {
 				d := obj(v)
+				if informationBinding(d) {
+					continue
+				}
 				from, to := str(d["from"]), str(d["to"])
 				fk, tk := ids[from], ids[to]
 				external := fk == ""
@@ -84,6 +107,13 @@ func productionLinks(c Catalog, pins productionPins) []doc {
 				}
 				edge := maps.Clone(d)
 				edge["from"], edge["to"] = pins[fk]["pin"], pins[tk]["pin"]
+				if strings.HasPrefix(tk, "Platform/") && pins[tk] != nil && group == "bindings" {
+					provider := pins[tk]
+					export, err := c.compareExport(s, d, str(provider["contract"])+"#"+str(provider["state"]))
+					if err == nil {
+						edge["output"] = export["output"]
+					}
+				}
 				edge["type"], edge["origin"], edge["effectiveAt"] = group, p["pin"], p["effectiveAt"]
 				links[idx] = edge
 			}
@@ -96,11 +126,84 @@ func productionLinks(c Catalog, pins productionPins) []doc {
 	return out
 }
 
+// Resolve endpoint defaults against the final selection, including retained
+// consumers outside a partial Contract. Keep the authored links for freezing.
+func productionLinks(c Catalog, pins productionPins) ([]doc, error) {
+	state := doc{}
+	byPin := map[string]doc{}
+	for _, pin := range pins.ordered() {
+		id := str(pin["pin"])
+		byPin[id] = pin
+		s := contractState(c[str(pin["contract"])], str(pin["state"]), "")
+		for _, row := range list(s["implementations"]) {
+			if obj(row)["id"] != pin["implementation"] {
+				continue
+			}
+			r := maps.Clone(obj(row))
+			r["id"] = id
+			state["implementations"] = append(list(state["implementations"]), r)
+		}
+	}
+	type pair struct{ from, to string }
+	origins := map[pair]doc{}
+	for _, edge := range declaredProductionLinks(c, pins) {
+		kind := str(edge["type"])
+		if kind == "connectivity" {
+			origins[pair{str(edge["from"]), str(edge["to"])}] = maps.Clone(edge)
+			delete(edge, "origin")
+			delete(edge, "effectiveAt")
+			delete(edge, "type")
+		}
+		state[kind] = append(list(state[kind]), edge)
+	}
+	// Use the same configured Blueprint interfaces as the effective state API.
+	var links []doc
+	if err := c.resolveStateInterfaces(state); err != nil {
+		return nil, err
+	}
+	for _, v := range list(state["bindings"]) {
+		links = append(links, obj(v))
+	}
+	for _, v := range list(state["connectivity"]) {
+		edge := obj(v)
+		src := byPin[str(edge["from"])]
+		edge["type"], edge["connectivityOrigin"] = "connectivity", edge["origin"]
+		edge["origin"], edge["effectiveAt"] = src["pin"], src["effectiveAt"]
+		if old := origins[pair{str(edge["from"]), str(edge["to"])}]; old != nil {
+			edge["origin"], edge["effectiveAt"] = old["origin"], old["effectiveAt"]
+		}
+		links = append(links, edge)
+	}
+	return links, nil
+}
+
+func (c Catalog) resolveStateInterfaces(state doc) error {
+	for _, row := range list(state["implementations"]) {
+		r := obj(row)
+		key := str(r["blueprint"])
+		bp, err := c.resolvePattern(key, map[string]bool{})
+		if err != nil {
+			return err
+		}
+		cfg, err := configured(key, bp.Specification, obj(r["configuration"]), nil, "", "")
+		if err != nil {
+			return err
+		}
+		r["interfaces"], err = c.resolveInterfaces(bp.Specification, cfg)
+		if err != nil {
+			return err
+		}
+	}
+	if err := c.resolveProviders(state); err != nil {
+		return err
+	}
+	return deriveConnections(state)
+}
+
 func validateUnion(c Catalog, merged productionPins, selected productionPins) ([]string, error) {
 	apps := map[string]string{}
 	affected := map[string]bool{}
-	implicit := map[string]bool{}
-	covered := map[string]bool{}
+	covered := map[[2]string]bool{}
 	for _, key := range slices.Sorted(maps.Keys(merged)) {
 		p := merged[key]
 		e := c[str(p["contract"])]
@@ -122,26 +225,29 @@ func validateUnion(c Catalog, merged productionPins, selected productionPins) ([
 			}
 			apps[app.ID] = pin
 		}
-		for _, v := range list(s["realizations"]) {
+		for _, v := range list(s["implementations"]) {
 			r := obj(v)
-			if r["id"] != p["realization"] {
+			if r["id"] != p["implementation"] {
 				continue
 			}
 			for _, subject := range refs(r["subjects"]) {
-				if implicit[subject] || (covered[subject] && str(r["responsibility"]) == "") {
+				alignment := [2]string{subject, alignmentRole(r, subject)}
+				if covered[alignment] {
 					return nil, fmt.Errorf("overlapping unqualified responsibility %s", subject)
 				}
-				covered[subject] = true
-				implicit[subject] = str(r["responsibility"]) == ""
+				covered[alignment] = true
 			}
 		}
 		ids := responsibilityMap(s)
-		if ids[str(p["realization"])] != key {
+		if ids[str(p["implementation"])] != key {
 			return nil, fmt.Errorf("missing responsibility %s", key)
 		}
 		for _, kind := range []string{"bindings", "connectivity"} {
 			for _, row := range list(s[kind]) {
 				d := obj(row)
+				if informationBinding(d) {
+					continue
+				}
 				from, to := str(d["from"]), str(d["to"])
 				fk, tk := ids[from], ids[to]
 				if fk == "" {
@@ -161,22 +267,27 @@ func validateUnion(c Catalog, merged productionPins, selected productionPins) ([
 					affected[fk] = true
 				}
 				if kind == "bindings" && (src["contract"] != dst["contract"] || src["state"] != dst["state"]) {
-					if err := checkProductionPorts(c, src, dst, d); err != nil {
+					if strings.HasPrefix(tk, "Platform/") {
+						if _, err := c.compareExport(s, d, str(dst["contract"])+"#"+str(dst["state"])); err != nil {
+							return nil, err
+						}
+					} else if err := checkProductionPorts(c, src, dst, d); err != nil {
 						return nil, err
 					}
 				}
 			}
 		}
 	}
-	return slices.Sorted(maps.Keys(affected)), nil
+	_, err := productionLinks(c, merged)
+	return slices.Sorted(maps.Keys(affected)), err
 }
 
 func checkProductionPorts(c Catalog, src, dst, d doc) error {
-	source, err := c.resolve(str(src["blueprint"]))
+	source, err := c.effective(str(src["blueprint"]))
 	if err != nil {
 		return err
 	}
-	target, err := c.resolve(str(dst["blueprint"]))
+	target, err := c.effective(str(dst["blueprint"]))
 	if err != nil {
 		return err
 	}
@@ -199,7 +310,10 @@ func previewProduction(c Catalog, e *Entity, s doc, active productionPins, stamp
 		return merged, previous, nil, fmt.Errorf("accept the implementation before promotion")
 	}
 	if !initial {
-		if issues := acceptanceIssues(e); len(issues) > 0 {
+		if err := transitionReadiness(c, e); err != nil {
+			return merged, previous, nil, err
+		}
+		if issues := stateAcceptanceIssues(e, str(s["id"])); len(issues) > 0 {
 			return merged, previous, nil, fmt.Errorf("acceptance incomplete: %s", strings.Join(issues, ", "))
 		}
 	}
@@ -235,7 +349,7 @@ func previewProduction(c Catalog, e *Entity, s doc, active productionPins, stamp
 			}
 		}
 		baseline := contractState(e, "", "baseline")
-		for _, v := range list(baseline["realizations"]) {
+		for _, v := range list(baseline["implementations"]) {
 			k := responsibility(obj(v))
 			if next[k] == nil && active[k] != nil {
 				subjects := refs(obj(v)["subjects"])
@@ -248,11 +362,33 @@ func previewProduction(c Catalog, e *Entity, s doc, active productionPins, stamp
 		}
 	}
 	affected, err := validateUnion(c, merged, next)
+	if err == nil && e.Lifecycle["supersededBy"] != nil {
+		err = fmt.Errorf("superseded Contract is read-only, see %s", e.Lifecycle["supersededBy"])
+	}
 	return merged, previous, affected, err
 }
 
 func acceptanceIssues(e *Entity) []string {
-	issues := []string{}
+	return stateAcceptanceIssues(e, str(contractState(e, "", "target")["id"]))
+}
+
+func stateAcceptanceIssues(e *Entity, state string) []string {
+	scope := acceptanceScope(e, state)
+	digest := specDigest(e)
+	issues := orphanIssues(e)
+	for _, v := range list(e.Specification["requirements"]) {
+		r := obj(v)
+		subject := str(r["recoveryFor"])
+		if subject == "" || !scope[str(r["id"])] {
+			continue
+		}
+		if !slices.ContainsFunc(list(contractState(e, state, "")["implementations"]), func(x any) bool {
+			impl := obj(x)
+			return slices.Contains(refs(impl["subjects"]), subject) && (alignmentRole(impl, subject) == "recovery" || obj(impl["configuration"])["disasterRecovery"] == true)
+		}) {
+			issues = append(issues, "unresolved recovery for "+subject)
+		}
+	}
 	for _, item := range []struct{ ledger, field, result, pass string }{
 		{"evidence", "evidenceRequirements", "result", "Passed"},
 		{"approvals", "approvalRequirements", "decision", "Approved"},
@@ -260,12 +396,23 @@ func acceptanceIssues(e *Entity) []string {
 		decisions := map[string]string{}
 		for _, v := range list(e.Governance[item.ledger]) {
 			d := obj(v)
-			if d["specificationDigest"] == specDigest(e) {
+			if d["specificationDigest"] == digest && d["state"] == state {
 				decisions[str(d["requirement"])] = str(d[item.result])
 			}
 		}
 		for _, v := range list(e.Specification[item.field]) {
 			id := str(obj(v)["id"])
+			if !scope[id] {
+				continue
+			}
+			if obj(v)["purpose"] == "Agreement" {
+				for _, row := range list(e.Governance["approvals"]) {
+					d := obj(row)
+					if d["requirement"] == id && d["state"] == nil && d["specificationDigest"] == digest {
+						decisions[id] = str(d["decision"])
+					}
+				}
+			}
 			if !strings.EqualFold(decisions[id], item.pass) {
 				issues = append(issues, "missing "+item.pass+" for "+id)
 			}

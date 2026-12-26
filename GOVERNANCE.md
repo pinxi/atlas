@@ -10,11 +10,17 @@ Send a JSON body to `POST /api/entities/Contract/orders-data-modernization/1.0.0
 {
   "expected": 1,
   "collection": "evidence",
-  "entry": {"requirement": "ER-03", "reference": "EXTERNAL-123", "result": "Passed"}
+  "entry": {"state":"target", "requirement": "ER-03", "reference": "EXTERNAL-123", "result": "Passed"}
 }
 ```
 
 All entries require a reference. Use `approvals` with an approval requirement ID and decision, `evidence` with an evidence requirement ID and result, or `exceptions` and `certifications` with status. The server stamps recorded time and the specification digest. Agreement approvals count only for the matching digest and obligation. Outcome acceptance is separate. No receipt executes a test, waives a finding automatically or promotes a state.
+
+### Candidate acceptance
+
+Omit `requirements[].options` for an outcome shared across candidates. Set it to a nonempty list of target or alternative IDs for candidate-specific outcomes. For example, a replay preserving settlement-v1 can specify `options: [p3]`. The settlement-v2 choice needs its own applicable replay criterion. Tests, evidence obligations and acceptance authorities follow the applicable criteria.
+
+An Agreement decision covers a revision. An Acceptance decision or evidence receipt covers one state and obligation on that revision. Supply `entry.state` explicitly when more than one target or alternative exists. With a single choice Atlas records its ID automatically. Earlier receipts without a state remain in history. Only receipts matching the current digest, state and obligation count. The latest matching receipt determines the result. Use the Acceptance state picker under Agreement to inspect each option.
 
 ## Other catalog records
 

@@ -160,8 +160,7 @@
 }
 .oc-identity,
 .oc-card,
-.oc-map > a,
-.oc-zone {
+.oc-map > a {
   display: flex;
   text-align: left;
   justify-content: flex-start;
@@ -174,25 +173,20 @@
   font-weight: 600;
 }
 .oc-card,
-.oc-map > a,
-.oc-zone {
+.oc-map > a {
   width: 100%;
   min-height: 72px;
   border-radius: 9px;
   border: 1px solid #c9d8e6;
   padding: 13px;
 }
-.orders
-  :is(.oc-card, .oc-map > a, .oc-zone, .oc-identity)
-  :is(img, svg):first-child {
+.orders :is(.oc-card, .oc-map > a, .oc-identity) :is(img, svg):first-child {
   width: 29px;
   height: 29px;
   flex: none;
   color: #3474b8;
 }
-.orders
-  :is(.oc-card, .oc-map > a, .oc-zone, .oc-identity, .oc-list, .oc-gridline)
-  small {
+.orders :is(.oc-card, .oc-map > a, .oc-identity, .oc-list, .oc-gridline) small {
   display: block;
   color: var(--muted);
   font-size: 12px;
@@ -215,6 +209,20 @@
 }
 .oc-inspector .oc-tabs {
   padding: 0;
+  gap: 4px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.oc-inspector .oc-tabs button {
+  padding-inline: 1px;
+  font-size: 12px;
+}
+.oc-role {
+  margin-top: 18px;
+  text-align: left;
+}
+.oc-role .oc-caption {
+  margin-bottom: 10px;
 }
 .orders pre {
   background: #f3f7fb;
@@ -424,24 +432,6 @@
   display: block;
   font-size: 21px;
 }
-.oc-infra > .lucide {
-  margin-top: 12px;
-}
-.oc-fleet {
-  margin: 12px 0 18px;
-  padding: 16px;
-  background: #fff9f3;
-  border: 1px dashed #e8a25a;
-  border-radius: 12px;
-}
-.oc-fleet > .oc-card {
-  max-width: 330px;
-  margin: 12px auto;
-}
-.oc-zone {
-  background: #eff7ff;
-  border-color: #c8dfee;
-}
 @container (max-width:830px) {
   .oc-branches {
     grid-template-columns: repeat(2, 1fr);
@@ -563,15 +553,9 @@
 .orders .oc-tree > .oc-card :is(svg, small) {
   color: #d3e6ff;
 }
-.orders nav .oc-guide {
-  margin-left: auto;
-  color: white;
-  background: #264863;
-}
 .orders nav small {
   margin-left: 8px;
 }
-.oc-tour,
 .oc-binding {
   border-bottom: 1px solid #b9d5ee;
   background: #edf6ff;
@@ -580,12 +564,6 @@
   gap: 12px;
   align-items: center;
   padding: 9px 22px;
-}
-.oc-tour span {
-  flex: 1;
-}
-.oc-tour button {
-  padding: 5px 11px;
 }
 .oc-binding {
   display: grid;
@@ -604,21 +582,8 @@
 }
 @media (max-width: 750px) {
   .orders nav small,
-  .orders nav strong,
-  .orders nav .oc-guide svg {
+  .orders nav strong {
     display: none;
-  }
-  .orders nav .oc-guide {
-    font-size: 12px;
-  }
-  .oc-tour {
-    flex-wrap: wrap;
-    gap: 6px;
-    font-size: 12px;
-    padding: 8px;
-  }
-  .oc-tour span {
-    min-width: 65%;
   }
 }
 
@@ -644,22 +609,9 @@
   border-radius: 4px;
 }
 
-.oc-tools .oc-guide {
-  width: auto;
-  padding: 6px 10px;
-  background: #e9f2fc;
-  color: #184478;
-  border: none;
-  border-radius: 6px;
-  font-size: 12px;
-  cursor: pointer;
-}
 @media (max-width: 600px) {
   .oc-tools {
     flex-wrap: wrap;
-  }
-  .oc-tools .oc-guide {
-    padding: 4px;
   }
 }
 
@@ -707,4 +659,3 @@
     display: none;
   }
 }
-

@@ -30,7 +30,23 @@ func TestDataSearch(t *testing.T) {
 	if len(run(len(c)).EdgeScopes) > 0 {
 		t.Fatal("unscoped searches should not return snapshot memberships")
 	}
-	for _, kind := range []string{"Identity", "Component", "Subsystem", "ArchitectureState", "Realization", "WorkflowStep"} {
+	q.Entities = entityFilter{Kinds: []string{"Contract"}, Versions: "active"}
+	active := run(23)
+	ids := map[string]bool{}
+	for _, k := range active.Matches {
+		ids[c[k].ID] = true
+		if active.Nodes[k]["owner"] == "" || active.Nodes[k]["supersededBy"] != nil {
+			t.Fatal(k)
+		}
+	}
+	if len(ids) != 22 {
+		t.Fatal(ids)
+	}
+	q.Entities.Versions = "latest"
+	if run(23).Nodes["Contract/banking/2.0.0"] == nil {
+		t.Fatal("missing replacement")
+	}
+	for _, kind := range []string{"Identity", "Component", "Subsystem", "ArchitectureState", "Implementation", "WorkflowStep"} {
 		var expected []string
 		for key, node := range p.nodes {
 			if node["kind"] == kind {
@@ -52,7 +68,7 @@ func TestDataSearch(t *testing.T) {
 	q.HasRelationship = []relationshipFilter{{Direction: "out", Relationship: "INCLUDES", Kind: "Product"}}
 	run(0)
 	q.HasRelationship = nil
-	q.Trace.Steps = []relationshipFilter{{Direction: "in", Relationship: "IMPLEMENTS", Kind: "Blueprint"}, {Direction: "in", Relationship: "REQUIRES", Kind: "Realization"}}
+	q.Trace.Steps = []relationshipFilter{{Direction: "in", Relationship: "IMPLEMENTS", Kind: "Blueprint"}, {Direction: "in", Relationship: "REQUIRES", Kind: "Implementation"}}
 	reject := false
 	q.Trace.AllowNonMatchingIntermediates = &reject
 	if len(run(3).Paths) != 0 {
@@ -77,7 +93,11 @@ func TestDataSearch(t *testing.T) {
 		}
 		var subset []Edge
 		for i, roots := range r.EdgeScopes {
-			if slices.Contains(roots, "Contract/"+platform+"/1.0.0#"+pin) {
+			version := "1.0.0"
+			if platform == "banking" {
+				version = "2.0.0"
+			}
+			if slices.Contains(roots, "Contract/"+platform+"/"+version+"#"+pin) {
 				subset = append(subset, r.Edges[i])
 			}
 		}
@@ -104,7 +124,7 @@ func TestDataSearch(t *testing.T) {
 	run(1)
 	q.Scope.States = nil
 	run(2)
-	q = dataSearch{Scope: searchScope{Type: "platform", Pins: map[string]string{"banking": "p3"}}, Entities: entityFilter{Kinds: []string{"Realization"}}}
+	q = dataSearch{Scope: searchScope{Type: "platform", Pins: map[string]string{"banking": "p3"}}, Entities: entityFilter{Kinds: []string{"Implementation"}}}
 	group := relationshipFilter{Direction: "in", Relationship: "BINDS_TO", Properties: map[string]string{"consumerGroup": "settlement-v2"}}
 	q.HasRelationship = []relationshipFilter{group}
 	run(0)

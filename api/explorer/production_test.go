@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -31,6 +33,10 @@ func TestProductionSelections(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := contractState(partial, "target", "")
+	if preview, _, _, err := previewProduction(c, partial, target, active, stamp); err == nil || !strings.Contains(err.Error(), "superseded") || len(preview) == 0 {
+		t.Fatal("missing historical preview restriction", err)
+	}
+	delete(partial.Lifecycle, "supersededBy")
 	preview, previous, affected, err := previewProduction(c, partial, target, active, stamp.Add(time.Second))
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +44,10 @@ func TestProductionSelections(t *testing.T) {
 	if len(previous) != 2 || len(preview) != len(active) || !slices.Contains(affected, "Application/orders#api") {
 		t.Fatal(previous, affected)
 	}
-	links := productionLinks(c, preview)
+	links, err := productionLinks(c, preview)
+	if err != nil {
+		t.Fatal(err)
+	}
 	has := func(from, to, field, want string) bool {
 		return slices.ContainsFunc(links, func(edge doc) bool {
 			return edge["from"] == preview["Application/orders#"+from]["pin"] && edge["to"] == preview["Application/orders#"+to]["pin"] && edge[field] == want
@@ -72,6 +81,22 @@ func TestProductionSelections(t *testing.T) {
 	}
 }
 
+func TestBankingPartitionPlan(t *testing.T) {
+	c := sample(t)
+	e := c["Contract/banking-msk/1.0.0"]
+	base := contractState(e, "p3", "")
+	p3 := copyState(contractState(c["Contract/banking/1.0.0"], "p3", ""))
+	p3["role"] = "baseline"
+	if !bytes.Equal(raw(comparableState(base)), raw(comparableState(p3))) {
+		t.Fatal("partition plan must start at unchanged Banking P3")
+	}
+	changes := stateComparison(e, base, contractState(e, "target", ""))["changes"].([]doc)
+	if len(changes) != 1 || str(changes[0]["field"]) != "representations[transaction-completed].configuration.partitions" ||
+		number(changes[0]["before"]) != 12 || number(changes[0]["after"]) != 24 {
+		t.Fatalf("unexpected MSK diff %v", changes)
+	}
+}
+
 func TestProductionDiff(t *testing.T) {
 	c := sample(t)
 	e := c["Contract/banking/1.0.0"]
@@ -92,6 +117,7 @@ func TestProductionPromotionsHTTP(t *testing.T) {
 	if base == "" || os.Getenv("ISOLATED_RECORD_TEST") != "1" {
 		t.Skip("disposable database only")
 	}
+	base = historicalFixture(t)
 	endpoint := base + "/api/entities/" + productionPartial
 	client := &http.Client{Timeout: 10 * time.Second}
 	request := func(path string, body doc) (int, doc) {
@@ -119,7 +145,22 @@ func TestProductionPromotionsHTTP(t *testing.T) {
 		t.Fatal(record)
 	}
 	status, preview := request("/production?state=target", nil)
-	if status != 200 || len(list(preview["issues"])) != 0 || len(list(preview["history"])) == 0 {
+	if status != 200 || len(list(preview["issues"])) == 0 {
+		t.Fatal("missing superseded warning", preview)
+	}
+	if code, _ := request("/production", doc{"expected": obj(record["audit"])["sequence"], "state": "target", "sequence": preview["sequence"], "previous": preview["previous"]}); code != 409 {
+		t.Fatal("accepted historical revision", code)
+	}
+	// Only the disposable end-to-end store receives this independent fixture.
+	ctx := context.Background()
+	_, err := db.Exec(ctx, `INSERT INTO atlas_records(body) SELECT jsonb_set(body #- '{lifecycle,supersededBy}', '{id}', '"active-partial"') FROM atlas_records WHERE kind='Contract' AND id='orders-data-modernization' AND version='0.9.0'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint = base + "/api/entities/Contract/active-partial/0.9.0"
+	priorSequence := preview["sequence"]
+	status, preview = request("/production?state=target", nil)
+	if status != 200 || preview["sequence"] != priorSequence || len(list(preview["issues"])) != 0 || len(list(preview["history"])) == 0 {
 		t.Fatal(status, preview)
 	}
 	oldStamp := str(obj(list(preview["history"])[0])["effectiveAt"])
@@ -140,5 +181,51 @@ func TestProductionPromotionsHTTP(t *testing.T) {
 	status, latest := request("/production", nil)
 	if status != 200 || number(latest["sequence"]) != number(preview["sequence"])+1 {
 		t.Fatal(latest)
+	}
+}
+
+func TestBankingPreviewLinks(t *testing.T) {
+	c := sample(t)
+	for _, tc := range []struct {
+		id, state string
+		count     int
+	}{{"banking", "p2", 8}, {"banking", "p3", 9}, {"operations", "S1", 0}} {
+		e := c["Contract/"+tc.id+"/1.0.0"]
+		pins, err := statePins(c, e, contractState(e, tc.state, ""), time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		eff, err := c.effective(e.Key())
+		if err != nil {
+			t.Fatal(err)
+		}
+		state := contractState(&Entity{Specification: eff.Specification}, tc.state, "")
+		count := 0
+		links, err := productionLinks(c, pins)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range links {
+			if l["type"] != "connectivity" {
+				continue
+			}
+			count++
+			prefix := e.Key() + "#" + tc.state + "/"
+			want := connection(t, state, strings.TrimPrefix(str(l["from"]), prefix), strings.TrimPrefix(str(l["to"]), prefix))
+			if want == nil || want["origin"] != l["connectivityOrigin"] {
+				t.Fatal("unexpected path", l)
+			}
+			for _, field := range []string{"protocol", "port", "transport", "authentication", "encryption", "evidence"} {
+				if !reflect.DeepEqual(l[field], want[field]) {
+					t.Errorf("%s differs: %v vs %v", field, l, want)
+				}
+			}
+			if strings.HasSuffix(str(l["to"]), "/msk") && (number(l["port"]) != 9098 || l["authentication"] != "IAM") {
+				t.Errorf("missing MSK properties: %v", l)
+			}
+		}
+		if count != tc.count {
+			t.Errorf("%s connections %d want %d", tc.state, count, tc.count)
+		}
 	}
 }

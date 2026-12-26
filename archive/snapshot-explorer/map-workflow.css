@@ -1,0 +1,60 @@
+.mw-focus {
+  background: white;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mw-focus .mw-heading,
+.mw-focus .mw-path {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.mw-focus .mw-heading {
+  padding: 12px 16px;
+  background: #f2f7ff;
+  justify-content: space-between;
+}
+.mw-focus .mw-step {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  padding: 11px 16px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+.mw-step > div {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+}
+.mw-focus .mw-path em {
+  color: var(--dim);
+  background: #eff3f9;
+  border-radius: 4px;
+  font-style: normal;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.desk .mw-focus .mw-step button {
+  color: var(--accent);
+  padding: 3px 5px;
+  margin-left: -5px;
+  border: none;
+  white-space: normal;
+  text-align: left;
+  font-size: 12px;
+}
+.desk .mw-focus .mw-step button:is(:hover, [aria-pressed="true"]) {
+  background: #eaf2ff;
+}
+@container (max-width: 470px) {
+  .mw-focus .mw-step {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+}

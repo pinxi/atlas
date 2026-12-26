@@ -13,9 +13,13 @@ type agreementMapping struct {
 	From, To                                     []string
 }
 type agreementSpec struct {
-	Baseline, Target doc
-	States           []doc
-	Scope            struct {
+	Specifies                     []string
+	Options                       doc
+	Baseline, Target              doc
+	States, Declarations          []doc
+	Origins, Selections, Findings doc
+	Comparisons                   []struct{ From, To, Name, Description string }
+	Scope                         struct {
 		Objective    string
 		Capabilities []struct{ Capability, Intent string }
 		Exclusions   []struct{ ID, Subject, Description string }
@@ -32,9 +36,9 @@ type agreementSpec struct {
 		Affects                             []string
 	}
 	Requirements []struct {
-		ID, Category, Intent, Description string
-		Mappings, Constraints             []string
-		AcceptanceCriteria                []struct {
+		ID, Category, Intent, Description, RecoveryFor string
+		Mappings, Constraints, Options                 []string
+		AcceptanceCriteria                             []struct {
 			ID, Description string
 			Measurement     *struct {
 				Metric, Operator, Unit string
@@ -86,7 +90,7 @@ func (c Catalog) relationCount(state *Entity, r agreementRelation) int {
 		if id == ref {
 			return true
 		}
-		for _, x := range list(state.Specification["realizations"]) {
+		for _, x := range list(state.Specification["implementations"]) {
 			if obj(x)["id"] == id {
 				return slices.Contains(refs(obj(x)["subjects"]), ref)
 			}
@@ -125,7 +129,7 @@ func (c Catalog) inBoundary(state *Entity, key string) bool {
 	if obj(s["boundary"])["coverage"] == "partial" {
 		return slices.Contains(refs(obj(s["boundary"])["subjects"]), key)
 	}
-	for _, row := range list(s["realizations"]) {
+	for _, row := range list(s["implementations"]) {
 		if slices.Contains(refs(obj(row)["subjects"]), key) || obj(row)["id"] == key {
 			return true
 		}
@@ -231,16 +235,38 @@ func (c Catalog) projectContract(e *Entity, p *projection) error {
 		seen[cap.Capability] = true
 		p.add(e.Key(), "INCLUDES", cap.Capability, doc{"intent": cap.Intent})
 	}
+	if err := c.projectSubjects(e, p, spec); err != nil {
+		return err
+	}
 	if err := c.projectStates(e, p); err != nil {
 		return err
 	}
 	if !isAgreement(e) {
-		if len(e.Specification) != 1 || (!target && len(spec.States) != 1) {
+		for field := range e.Specification {
+			if !slices.Contains([]string{"states", "declarations", "origins", "selections", "findings", "comparisons", "specifies", "baseline", "target", "options"}, field) {
+				return fmt.Errorf("unexpected contract field %s", field)
+			}
+		}
+		if !target && len(spec.States) != 1 {
 			return fmt.Errorf("invalid historical contract")
 		}
 		return nil
 	}
 	return validateAgreement(c, e)
+}
+
+// Evaluate submission readiness without changing a draft or invalidating
+// historical records that predate structured agreements.
+func transitionReadiness(c Catalog, e *Entity) error {
+	if e.Kind != "Contract" || len(list(e.Specification["states"])) <= 1 {
+		return nil
+	}
+	if len(list(obj(e.Specification["scope"])["capabilities"])) == 0 {
+		return fmt.Errorf("transition needs scope with a business capability and intent")
+	}
+	candidate := *e
+	candidate.Lifecycle = doc{"status": "Proposed"}
+	return validateAgreement(c, &candidate)
 }
 
 func validateAgreement(c Catalog, e *Entity) error {
@@ -395,6 +421,9 @@ func validateAgreement(c Catalog, e *Entity) error {
 // Require every criterion to have an evidence obligation (directly or
 // through a test) and a named acceptance authority before submission.
 func (a agreementSpec) validateAcceptance(ids clauseIDs, complete bool) error {
+	if err := validateRequirementOptions(a); err != nil {
+		return err
+	}
 	parent := map[string]string{}
 	for _, r := range a.Requirements {
 		if err := ids.add(r.ID, "requirement"); err != nil {

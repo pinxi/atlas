@@ -57,28 +57,32 @@ func TestPartialScope(t *testing.T) {
 
 func TestSelectionAndPortErrors(t *testing.T) {
 	for name, change := range map[string]func(doc){
-		"missing subject":  func(s doc) { obj(list(s["realizations"])[0])["subjects"] = []any{"Application/orders#absent"} },
-		"missing coverage": func(s doc) { s["realizations"] = list(s["realizations"])[1:] },
+		"missing subject":  func(s doc) { obj(list(s["implementations"])[0])["subjects"] = []any{"Application/orders#absent"} },
+		"missing coverage": func(s doc) { s["implementations"] = list(s["implementations"])[1:] },
 		"detail overlap": func(s doc) {
-			obj(list(s["realizations"])[0])["subjects"] = []any{"Application/orders#subsystem/application"}
+			obj(list(s["implementations"])[0])["subjects"] = []any{"Application/orders#subsystem/application"}
 		},
-		"duplicate id":       func(s doc) { r := list(s["realizations"]); s["realizations"] = append(r, r[0]) },
-		"abstract Blueprint": func(s doc) { obj(list(s["realizations"])[0])["blueprint"] = "Blueprint/compute/1.0.0" },
+		"duplicate id":       func(s doc) { r := list(s["implementations"]); s["implementations"] = append(r, r[0]) },
+		"abstract Blueprint": func(s doc) { obj(list(s["implementations"])[0])["blueprint"] = "Blueprint/compute/1.0.0" },
 		"conflicting pin":    func(s doc) { s["applications"] = []any{"Application/orders/1.0.0", "Application/orders/1.1.0"} },
 		"wrong ledger": func(s doc) {
-			for _, v := range list(s["representations"]) {
-				if obj(v)["role"] == "authoritative" {
-					obj(v)["implementation"] = "orders-api"
+			s["bindings"] = append(list(s["bindings"]), doc{"from": "InformationObject/record/3.1.0", "to": "orders-api", "properties": doc{"role": "authoritative"}})
+		},
+		"duplicate information exception": func(s doc) {
+			for _, v := range list(s["bindings"]) {
+				if informationBinding(obj(v)) {
+					s["bindings"] = append(list(s["bindings"]), v)
+					return
 				}
 			}
+			t.Fatal("no information exception")
 		},
-		"duplicate representation": func(s doc) { r := list(s["representations"]); s["representations"] = append(r, r[0]) },
-		"duplicate binding":        func(s doc) { b := list(s["bindings"]); s["bindings"] = append(b, b[0]) },
-		"wrong kind":               func(s doc) { b := obj(list(s["bindings"])[1]); b["to"] = "orders-bucket"; b["output"] = "bucketArn" },
-		"bad port":                 func(s doc) { obj(list(s["connectivity"])[0])["port"] = 65536 },
-		"cross state":              func(s doc) { obj(list(s["bindings"])[0])["to"] = "S4/orders-api" },
+		"duplicate binding": func(s doc) { b := list(s["bindings"]); s["bindings"] = append(b, b[0]) },
+		"wrong kind":        func(s doc) { b := obj(list(s["bindings"])[1]); b["to"] = "orders-bucket"; b["output"] = "bucketArn" },
+		"bad port":          func(s doc) { obj(list(s["connectivity"])[0])["port"] = 65536 },
+		"cross state":       func(s doc) { obj(list(s["bindings"])[0])["to"] = "S4/orders-api" },
 		"orphan": func(s doc) {
-			s["realizations"] = append(list(s["realizations"]), doc{"id": "orphan", "blueprint": "Blueprint/private-api/1.0.0"})
+			s["implementations"] = append(list(s["implementations"]), doc{"id": "orphan", "blueprint": "Blueprint/private-api/1.0.0"})
 		},
 		"wrong capability": func(s doc) { b := obj(list(s["bindings"])[1]); b["to"] = "orders-web"; b["output"] = "endpoint" },
 	} {
@@ -104,7 +108,7 @@ func TestScopedEvidence(t *testing.T) {
 	edges := c.relationships(object, p.edges, scope)
 	for _, key := range []string{"Platform/ecommerce/1.1.0", "Application/orders/1.1.0", "Application/orders/1.1.0#subsystem/application", "Application/orders/1.1.0#api"} {
 		if !slices.ContainsFunc(edges, func(e Edge) bool {
-			return e.From == key && e.Relationship == "PRODUCES" && e.To == object && e.Properties["evidence"] == "Workflow/place-order/2.0.0#persist" && e.Properties["scope"] == scope
+			return e.From == key && e.Relationship == "PRODUCES" && e.To == object && e.Properties["evidence"] == "Workflow/place-order/2.1.0#persist" && e.Properties["scope"] == scope
 		}) {
 			t.Errorf("missing evidence for %s", key)
 		}

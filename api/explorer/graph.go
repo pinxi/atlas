@@ -72,7 +72,7 @@ func (c Catalog) relationships(key string, edges []Edge, scope string) []Edge {
 		if scope != "" && s != "" && s != scope {
 			return
 		}
-		if match(e.From) || match(e.To) || s == key {
+		if match(e.From) || match(e.To) || match(s) {
 			out = append(out, e)
 		}
 	}

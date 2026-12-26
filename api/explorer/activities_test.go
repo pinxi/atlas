@@ -88,24 +88,20 @@ func TestGraphEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
-	var data struct {
-		Activities      map[string]activity
-		ExchangeRollups map[string][]rollup
-	}
+	var data struct{ Edges []doc }
 	if err = json.NewDecoder(response.Body).Decode(&data); err != nil {
 		t.Fatal(err)
 	}
-	target := data.Activities["orders/S3"]
-	if !slices.ContainsFunc(target.Exchanges, func(x exchange) bool {
-		return x.declaration == (declaration{"api", "PRODUCES", "record"}) && !x.Direct && slices.Equal(x.Evidence, []evidence{{"place-order", "persist"}})
-	}) {
-		t.Fatal("missing step provenance")
-	}
-	for scope, n := range map[string]int{"ecommerce/p1": 1, "ecommerce/p2": 2, "ecommerce/p3/orders": 2, "ecommerce/p3/orders/Batch": 1} {
-		rows := data.ExchangeRollups[scope]
-		i := slices.IndexFunc(rows, func(r rollup) bool { return r.Relationship == "CONSUMES" && r.Object == "record" })
-		if i < 0 || len(rows[i].Origins) != n {
-			t.Fatalf("wrong record consumers for %s", scope)
+	for _, owner := range []string{"Application/orders", "Platform/ecommerce"} {
+		if !slices.ContainsFunc(data.Edges, func(e doc) bool {
+			if e["from"] != owner || e["type"] != "REQUIRES" || e["to"] != "Information/order-record" {
+				return false
+			}
+			props := obj(e["properties"])
+			evidence := list(props["evidence"])
+			return props["field"] == "components.consumes" && props["derived"] == true && len(evidence) == 2 && obj(evidence[0])["component"] == "Application/orders#api" && obj(evidence[1])["component"] == "Application/orders#reporting"
+		}) {
+			t.Fatalf("missing Order Record provenance for %s", owner)
 		}
 	}
 }

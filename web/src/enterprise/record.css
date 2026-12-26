@@ -18,22 +18,9 @@
   font-size: 17px;
   margin: 0;
 }
-.bp-record p,
-.bp-record dt,
-.bp-record header span {
+.bp-record p {
   font-size: 13px;
   color: var(--dim);
-}
-.bp-record dl {
-  display: grid;
-  grid-template-columns: 145px 1fr;
-  gap: 9px;
-  margin: 14px 0 0;
-}
-.bp-record dd {
-  text-align: left;
-  margin: 0;
-  white-space: pre-wrap;
 }
 .bp-record header,
 .bp-overview,
@@ -60,13 +47,10 @@
 .bp-record [role="status"] {
   color: var(--accent);
 }
-.bp-record article,
 .bp-record form {
   padding-top: 16px;
   border-top: 1px solid var(--line);
   margin-top: 16px;
-}
-.bp-record form {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
@@ -86,6 +70,12 @@
   width: 100%;
   min-width: 0;
 }
+.bp-record textarea[name="yaml"] {
+  font:
+    12.5px/1.6 ui-monospace,
+    monospace;
+  resize: vertical;
+}
 .bp-record .wide {
   grid-column: 1/-1;
 }
@@ -101,14 +91,7 @@
   .bp-overview {
     padding: 14px;
   }
-  .bp-record dl,
   .bp-record form {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .bp-record dl {
-    gap: 2px;
-  }
-  .bp-record dd {
-    margin-bottom: 8px;
   }
 }

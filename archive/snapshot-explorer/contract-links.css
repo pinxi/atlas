@@ -1,0 +1,29 @@
+.contract-links details {
+  margin-top: 10px;
+}
+.entity .contract-links summary {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: #f5f8fc;
+  padding: 9px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+.contract-pin {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.contract-pin small {
+  display: block;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.provider-consumers { margin-top: 12px; }
+.provider-consumers summary { color: var(--blue); cursor: pointer; }
+.provider-consumers > div { display: grid; gap: 4px; margin-top: 10px; overflow-wrap: anywhere; }

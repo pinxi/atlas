@@ -103,3 +103,32 @@ func TestAgreementMappingCardinality(t *testing.T) {
 		}
 	}
 }
+
+func TestTransitionCoverage(t *testing.T) {
+	c := sample(t)
+	count := 0
+	for _, e := range c {
+		if e.Kind != "Contract" || e.Lifecycle["supersededBy"] != nil || e.Lifecycle["status"] == "Archived" {
+			continue
+		}
+		if err := transitionReadiness(c, e); err != nil {
+			t.Errorf("%s: %v", e.Key(), err)
+		}
+		if len(list(e.Specification["states"])) < 2 {
+			continue
+		}
+		count++
+		data := authored(e.Specification)
+		parsed, err := parseDefinition(render(data))
+		if err != nil || string(raw(data)) != string(raw(parsed)) {
+			t.Errorf("round trip %s: %v", e.Key(), err)
+		}
+		delete(e.Specification, "scope")
+		if transitionReadiness(c, e) == nil {
+			t.Errorf("accepted missing scope %s", e.Key())
+		}
+	}
+	if count != 18 {
+		t.Fatal(count)
+	}
+}

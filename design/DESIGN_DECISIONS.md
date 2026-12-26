@@ -1,6 +1,22 @@
 # Atlas design review
 
+[Metamodel decisions and Contract input/output proposal](ATLAS_METAMODEL.md) records the design discussion beyond the running prototype.
+
 [Principles](DESIGN_PRINCIPLES.md) · [Design system](DESIGN_SYSTEM.md) · [Walkthroughs](USER_JOURNEYS.md) · [References](references/README.md) · [Backlog](DESIGN_BACKLOG.md)
+
+## One Explorer
+
+Use the entity rail and the existing perspective strip for all catalog records. Application and Platform diagrams show desired production. Their Roadmap tabs place proposed and adopted changes in context. Contract Architecture and Impact compare a named proposal to its baseline. Blueprint diagrams show the selected products, their capabilities and inherited configuration. Data Explorer uses the same catalog for Records, Graph and Schema.
+
+[Current journeys and captures](reviews/production-changes/README.md). The following sections record prior design iterations.
+
+## Shared providers and Contract changes
+
+[Earlier Banking event map](reviews/contracts/banking-map-ledger-event-1440.png) · [Revised desktop](reviews/contracts/banking-provider-1440.png) · [Tablet](reviews/contracts/banking-provider-1024.png) · [Mobile](reviews/contracts/banking-provider-390.png)
+
+Keep the logical exchange visible while inspecting the selected topic, broker and provider agreement. Show the client operation and consumer group on their binding. Keep supporting services out of the downstream count. The inherited Transaction ledger change appears once. The recovery writer is conditional on promotion. Provider preview compares the agreed selection, production pin and candidate without moving any pin.
+
+Enterprise Compute exposes hosting and placement directly. Its consumers can inspect the provider and trace the cluster or either pool back to affected applications. Capacity describes a configured limit. The ERP placement class requires independent isolation evidence.
 
 ## Contract Architecture
 

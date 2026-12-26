@@ -1,0 +1,859 @@
+# Synthetic production architecture. Assessments and approvals stay outside Atlas.
+gaps:
+  - subject: Application/orders#api
+    description: The deployed credential lifetime is unknown.
+inputs:
+  requirements:
+    - id: simulation-parity
+      appliesTo: [Application/risk#simulation]
+      description: Match the bare metal simulation benchmark for the same market snapshot.
+      criteria:
+        - description: Complete within 20 minutes with results within 0.1 percent of the baseline.
+          evidence: [Monte Carlo benchmark comparison]
+    - id: workforce-isolation
+      appliesTo: [Application/workforce#api]
+      via: hosting
+      description: Keep employee information isolated from other tenants of Enterprise Compute.
+      criteria:
+        - description: No cross-tenant reads of employee records are permitted.
+          evidence: [Tenant isolation assessment]
+    - id: settlement-delivery
+      appliesTo: [Application/settlement#processor]
+      description: Settlement must receive every completed transaction.
+      criteria:
+        - description: All completed transactions reconcile within 60 seconds at peak load.
+          evidence: [Settlement reconciliation report]
+extensions:
+  Blueprint/protected-storage/1.0.0:
+    provides: [Capability/encryption-at-rest]
+  Product/amazon-rds:
+    provides: [Capability/relational-storage, Capability/schema-isolation, Capability/encryption-at-rest, Capability/read-scaling]
+  Product/msk:
+    provides: [Capability/event-streaming]
+  Product/amazon-vpc:
+    provides: [Capability/private-access]
+  Blueprint/regional-ha-recovery/2.0.0:
+    requires:
+      primary: {access: read}
+  Blueprint/managed-msk/2.0.0:
+    provides: [Capability/event-streaming]
+    constraints: {overrides: [partitions]}
+    interfaces:
+      access: [publish, subscribe]
+    configuration:
+      partitions: {default: 12, minimum: 1}
+  Product/amazon-aurora:
+    provides: [Capability/relational-storage, Capability/schema-isolation, Capability/encryption-at-rest, Capability/read-scaling]
+  Product/amazon-eks:
+    provides: [Capability/kubernetes-hosting, Capability/tenant-isolation, Capability/encryption-at-rest]
+  Product/amazon-s3:
+    provides: [Capability/immutable-retention, Capability/encryption-at-rest]
+  Product/amazon-ec2:
+    provides: [Capability/gpu-compute, Capability/high-memory-compute]
+  Blueprint/batch-gpu-job/1.0.0:
+    provides: [Capability/gpu-compute]
+  Blueprint/regulated-storage/1.3.1:
+    provides: [Capability/immutable-retention, Capability/encryption-at-rest]
+    constraints: {overrides: [retentionYears]}
+    configuration:
+      retentionYears: {default: 7, minimum: 7}
+    interfaces:
+      access: [read, write]
+    inputs:
+      requirements:
+        - id: retention-policy
+          description: Demonstrate that records cannot be overwritten or deleted before their retention period expires.
+          evidence: [Retention policy assessment]
+  Capability/order-management:
+    operations:
+      place: {name: Place Order}
+      update: {name: Update Order}
+      cancel: {name: Cancel Order}
+      summary: {name: Generate Order Summary}
+      export: {name: Export Orders}
+  Capability/market-risk-assessment:
+    operations:
+      snapshot: {name: Capture Market Snapshot}
+      profile: {name: Calculate Risk Profile}
+  Capability/employee-administration:
+    operations:
+      register: {name: Register Employee}
+      access: {name: Manage Workforce Access}
+records:
+  Policy/dynamic-secrets/1:
+    name: Dynamic Secrets
+    inputs:
+      requirements:
+        - id: secret-lifetime
+          description: Rotate workload secrets within 24 hours.
+          maximumHours: 24
+  Policy/dynamic-secrets/2:
+    name: Dynamic Secrets
+    inputs:
+      requirements:
+        - id: secret-lifetime
+          description: Rotate workload secrets within one hour.
+          maximumHours: 1
+          criteria: [{description: Confirm the maximum credential lifetime., evidence: [Secrets configuration assessment]}]
+          approvals: [Security]
+  Policy/dynamic-secrets/3:
+    name: Dynamic Secrets
+    metadata: {lifecycle: {status: Draft}}
+    inputs:
+      requirements:
+        - id: secret-lifetime
+          description: Rotate workload secrets within 30 minutes.
+          maximumHours: 0.5
+  Policy/workload-security/1:
+    name: Workload Security
+    includes: [Policy/dynamic-secrets/1]
+  Policy/workload-security/2:
+    name: Workload Security
+    includes: [Policy/dynamic-secrets/2]
+  Policy/restricted-pii/1:
+    name: Restricted PII
+    scopes: [Information/employee-record]
+    propagate: true
+    permits: [aggregate]
+    inputs:
+      capabilities: [Capability/encryption-at-rest]
+      requirements:
+        - id: protect-pii
+          description: Keep employee information private and encrypted at rest.
+  Platform/banking:
+    name: Commercial Banking
+    includes: [Application/transaction, Application/settlement, Application/operations, Application/regulatory]
+    components:
+      cache: {name: Shared Cache, provides: [Capability/cache]}
+  Platform/enterprise-integration:
+    name: Enterprise Integration
+    components:
+      gateway: {name: Shared Apigee, provides: [Capability/apigee]}
+  Platform/enterprise-messaging:
+    name: Enterprise Messaging
+    components:
+      stream: {name: Transaction Stream, provides: [Capability/event-streaming]}
+  Application/transaction:
+    name: Transaction Processing
+    components:
+      api:
+        name: Transaction API
+        performs: [{capability: Capability/transaction-processing}]
+        produces: [{information: Information/transaction-record, via: Application/transaction#ledger}]
+        requires: [{target: Platform/enterprise-integration#gateway, access: ingress, capabilities: [Capability/apigee]}]
+      ledger:
+        name: Transaction Ledger
+        manages: [Information/transaction-record]
+      publisher:
+        name: Event Publisher
+        consumes: [{information: Information/transaction-record, via: Application/transaction#ledger}]
+        produces: [{information: Information/transaction-completed, visibility: enterprise, via: Platform/enterprise-messaging#stream}]
+  Application/settlement:
+    name: Settlement Processing
+    components:
+      processor:
+        name: Settlement Worker
+        performs: [{capability: Capability/settlement-processing}]
+        consumes: [{information: Information/transaction-completed, via: Platform/enterprise-messaging#stream}]
+        produces: [Information/position]
+  Application/operations:
+    name: Operations Portal
+    components:
+      web:
+        name: Staff Console
+        produces: [Information/inquiry]
+        requires: [{target: Application/operations#api, access: invoke}]
+      api:
+        name: Customer Lookup
+        performs: [{capability: Capability/customer-lookup}]
+        consumes: [Information/inquiry]
+        requires: [{target: Platform/banking#cache, access: read}]
+  Application/regulatory:
+    name: Regulatory Reporting
+    components:
+      reports:
+        name: Report Generator
+        performs: [{capability: Capability/regulatory-reporting}]
+        requires: [{target: Platform/banking#cache, access: read}]
+        produces: [Information/daily-report]
+  Platform/risk:
+    name: Market Risk
+    includes: [Application/risk]
+  Platform/markets:
+    name: Markets
+    includes: [Application/trading, Application/sales]
+  Information/trades: {name: Trade Data, metadata: {classification: Dataset}}
+  Information/sales: {name: Sales Data, metadata: {classification: Dataset}}
+  Application/trading:
+    name: Trading
+    components:
+      api:
+        name: Trading API
+        consumes: [Information/risk-profile]
+        produces: [{information: Information/trades, visibility: enterprise}]
+        requires: [{target: Application/risk#api, access: invoke, capabilities: [Capability/private-access]}]
+  Application/sales:
+    name: Sales
+    components:
+      api:
+        name: Sales API
+        consumes: [Information/risk-profile]
+        produces: [{information: Information/sales, visibility: enterprise}]
+        requires: [{target: Application/risk#api, access: invoke, capabilities: [Capability/private-access]}]
+  Application/risk:
+    name: Risk Engine
+    components:
+      intake:
+        name: Market File Transfer
+        produces: [Information/market-file, Information/portfolio-positions]
+      snapshot:
+        name: Market Snapshot
+        performs: [{capability: Capability/market-risk-assessment, operations: [snapshot]}]
+        consumes: [Information/market-file, Information/portfolio-positions, Information/trades, Information/sales]
+        produces: [Information/market-snapshot]
+        requires:
+          - {target: Application/trading#api, access: invoke}
+          - {target: Application/sales#api, access: invoke}
+      simulation:
+        name: Monte Carlo Simulation
+        performs: [{capability: Capability/market-risk-assessment, operations: [profile]}]
+        consumes: [Information/market-snapshot, Information/portfolio-positions]
+        produces: [{information: Information/risk-profile, visibility: enterprise, via: Application/risk#profiles}]
+      profiles:
+        name: Risk Profiles
+        manages: [Information/risk-profile]
+      api:
+        name: Risk API
+        consumes: [{information: Information/risk-profile, via: Application/risk#profiles}]
+        provides: [Capability/private-access]
+  Platform/erp:
+    name: Corporate ERP
+    includes: [Application/workforce]
+  Application/workforce:
+    name: Workforce Administration
+    components:
+      intake: {name: HR File Transfer, produces: [Information/hr-file]}
+      validate:
+        name: HR Import
+        consumes: [Information/hr-file]
+        produces: [Information/employee-change]
+      directory:
+        name: Employee Directory
+        manages: [Information/employee-record]
+      api:
+        name: Workforce API
+        inputs: {capabilities: [Capability/tenant-isolation]}
+        performs: [{capability: Capability/employee-administration, operations: [register, access]}]
+        consumes: [Information/employee-change, {information: Information/employee-record, via: Application/workforce#directory}]
+        produces: [{information: Information/employee-record, via: Application/workforce#directory}, Information/access-decision]
+        requires: [{target: Application/workforce#identity, access: provision, capabilities: [Capability/workforce-access]}]
+      identity:
+        name: Workforce Identity
+        consumes: [Information/access-decision]
+        provides: [Capability/workforce-access]
+  Platform/ecommerce:
+    name: Ecommerce
+    includes: [Application/orders, Application/billing]
+  Platform/enterprise-compute:
+    name: Enterprise Compute
+    components:
+      kubernetes:
+        name: Kubernetes Hosting
+        provides: [Capability/kubernetes-hosting, Capability/tenant-isolation]
+  Platform/enterprise-database:
+    name: Enterprise Database
+    components:
+      relational:
+        name: Managed Relational Database
+        provides: [Capability/relational-storage, Capability/schema-isolation, Capability/read-scaling]
+  Application/orders:
+    name: Orders
+    components:
+      web:
+        name: Storefront
+        produces: [Information/request]
+        consumes: [Information/confirmation, Information/rejection]
+        requires: [{target: Application/orders#api, access: invoke}]
+      api:
+        name: Orders API
+        performs: [{capability: Capability/order-management, operations: [place, update, cancel]}]
+        produces:
+          - Information/order-record
+          - {information: Information/order-created, visibility: enterprise}
+          - Information/confirmation
+          - Information/rejection
+          - {information: Information/payment-request, visibility: enterprise}
+        consumes: [Information/order-record, Information/request, Information/payment-decision]
+        requires:
+          - {requirement: database, target: Application/orders#ledger, access: read-write}
+          - {target: Application/billing#api, access: invoke, capabilities: [Capability/payment-processing]}
+      reporting:
+        name: Reporting
+        performs: [{capability: Capability/order-management, operations: [summary, export]}]
+        consumes: [Information/order-record]
+        produces: [Information/summary, Information/order-export]
+        requires: [{requirement: database, target: Application/orders#ledger, access: read}]
+      ledger:
+        name: Order Ledger
+        manages: [Information/order-record]
+  Application/billing:
+    name: Billing
+    components:
+      api:
+        name: Billing API
+        outputs:
+          requirements:
+            - id: payment-client
+              capability: Capability/payment-processing
+              description: Supply an idempotency key for payment attempts.
+        performs: [{capability: Capability/payment-processing, visibility: enterprise}]
+        consumes: [Information/order-created, Information/payment-request]
+        produces: [Information/invoice, {information: Information/payment-decision, visibility: enterprise}]
+        requires: [{requirement: database, target: Application/billing#ledger, access: read-write}]
+      ledger:
+        name: Billing Ledger
+        manages: [Information/invoice]
+  Application/returns:
+    name: Returns
+    components:
+      api:
+        name: Returns API
+        performs: [{capability: Capability/returns-management}]
+        consumes: [Information/order-created]
+  Capability/returns-management:
+    name: Returns Management
+    metadata: {domain: business, description: "Handle returns for previously placed orders."}
+  Product/aws-glue:
+    name: AWS Glue
+    provides: [Capability/data-extraction]
+  Capability/data-extraction:
+    name: Data Extraction
+    bucket: Data Engineering
+    metadata: {description: "Read selected data from a source for transfer to another system."}
+  Capability/immutable-retention:
+    name: Immutable Retention
+    bucket: Storage
+    metadata: {description: "Prevent changes or deletion during the required retention period."}
+  Capability/gpu-compute:
+    name: GPU Compute
+    bucket: Compute
+    metadata: {description: "Run accelerated workloads on graphics processors."}
+  Capability/high-memory-compute:
+    name: High Memory Compute
+    bucket: Compute
+    metadata: {description: "Run memory-intensive jobs with enough RAM to hold the working dataset."}
+  Capability/private-access:
+    name: Private Access
+    bucket: Networking
+    metadata: {description: "Expose a service to consumers over private network paths."}
+  Capability/event-streaming:
+    name: Event Streaming
+    bucket: Messaging & Streaming
+    metadata: {description: "Distribute a stream of events to independent subscribers."}
+  Product/bare-metal: {name: Enterprise Bare Metal, provides: [Capability/high-memory-compute]}
+  Blueprint/bare-metal-simulation/1.0.0:
+    name: Bare Metal Simulation
+    metadata: {purpose: "Run memory-intensive simulations on dedicated physical servers."}
+    includes: [Product/bare-metal]
+    provides: [Capability/high-memory-compute]
+  Blueprint/dedicated-kubernetes/1.0.0:
+    name: Dedicated Kubernetes Hosting
+    metadata: {purpose: "Host isolated workloads on a dedicated cluster with optional GPU or high-memory capacity."}
+    includes: [Product/amazon-eks, Product/amazon-ec2]
+    provides: [Capability/kubernetes-hosting, Capability/encryption-at-rest]
+    configuration:
+      gpu: {default: false, enables: [Capability/gpu-compute]}
+      highMemory: {default: false, enables: [Capability/high-memory-compute]}
+    outputs:
+      requirements:
+        - id: container-image
+          description: Supply a signed container image for the dedicated cluster.
+          evidence: [Image assessment]
+        - id: gpu-runtime
+          capability: Capability/gpu-compute
+          description: Confirm that the simulation image supports the accelerator runtime.
+          evidence: [GPU compatibility assessment]
+  Blueprint/private-kubernetes-service/1.0.0:
+    name: Private Kubernetes Service
+    metadata: {purpose: "Expose a containerized service to clients over a private network."}
+    specializes: Blueprint/kubernetes-workload/1.0.0
+    includes: [Product/amazon-vpc]
+    provides: [Capability/private-access]
+  Blueprint/kubernetes-workload/1.1.0:
+    name: Kubernetes Workload
+    configuration: {secretLifetimeHours: {minimum: 0.1}}
+    inputs: {requirements: [{policy: Policy/workload-security/1}]}
+    metadata: {purpose: "Deploy a containerized workload with a compute launch template on a selected Kubernetes environment."}
+    includes: [Product/kubernetes, Product/amazon-ec2]
+    provides: [Capability/container-deployment, Capability/launch-template]
+    requires:
+      hosting: {capabilities: [Capability/kubernetes-hosting]}
+  Blueprint/managed-rds/2.0.0:
+    outputs:
+      requirements:
+        - id: tolerate-replication-lag
+          capability: Capability/read-scaling
+          description: Confirm the consumer tolerates the agreed replication delay.
+          evidence: [Concurrent workload assessment]
+    name: Managed RDS
+    metadata: {purpose: "Host encrypted relational data on RDS with separate schemas and optional read scaling."}
+    includes: [Product/amazon-rds]
+    provides: [Capability/relational-storage, Capability/schema-isolation, Capability/encryption-at-rest]
+    configuration:
+      engine: {options: [postgresql, mysql]}
+      readScaling: {default: false, enables: [Capability/read-scaling]}
+    interfaces:
+      allocations: [schema]
+      access: [read, write, read-write]
+  Blueprint/managed-msk/2.1.0:
+    name: Managed MSK
+    metadata: {purpose: "Publish and subscribe to events through a managed Kafka stream with configurable partitions."}
+    includes: [Product/msk]
+    provides: [Capability/msk, Capability/event-streaming]
+    configuration:
+      partitions: {default: 12, minimum: 1}
+    interfaces:
+      access: [publish, subscribe]
+  Blueprint/ingestion-only/1.0.0:
+    name: Ingestion Only
+    metadata: {purpose: "Accept event publications without supporting subscriptions."}
+    includes: [Product/msk]
+    provides: [Capability/event-streaming]
+    interfaces:
+      access: [publish]
+  Capability/kubernetes-hosting:
+    name: Kubernetes Hosting
+    bucket: Compute
+    metadata: {description: "Provide a Kubernetes cluster for containerized workloads."}
+  Capability/tenant-isolation:
+    name: Tenant Isolation
+    bucket: Security
+    metadata: {description: "Separate access and resources for workloads sharing a provider."}
+  Capability/relational-storage:
+    name: Relational Storage
+    bucket: Databases
+    metadata: {description: "Persist and query related records in a relational database."}
+  Capability/schema-isolation:
+    name: Schema Isolation
+    bucket: Databases
+    metadata: {description: "Separate application data into independently controlled database schemas."}
+  Capability/read-scaling:
+    name: Read Scaling
+    bucket: Databases
+    metadata: {description: "Serve additional reads without adding load to the writer."}
+  Capability/encryption-at-rest:
+    name: Encryption at Rest
+    bucket: Security
+    metadata: {description: "Protect stored data with encryption."}
+  Blueprint/managed-data-transfer/1.0.0:
+    name: Managed Data Transfer
+    metadata: {purpose: "Extract data from a selected source and write it to a destination."}
+    includes: [Product/aws-glue]
+    provides: [Capability/data-extraction]
+    requires:
+      source: {access: read}
+      destination: {access: write}
+  Blueprint/managed-aurora/2.0.0:
+    name: Managed Aurora
+    metadata: {purpose: "Host encrypted relational data on Aurora with separate schemas and optional read scaling."}
+    includes: [Product/amazon-aurora]
+    provides: [Capability/relational-storage, Capability/schema-isolation, Capability/encryption-at-rest]
+    configuration:
+      engine: {options: [postgresql, mysql]}
+      readScaling: {default: false, enables: [Capability/read-scaling]}
+    interfaces:
+      allocations: [schema]
+      access: [read, write, read-write]
+    outputs:
+      requirements:
+        - id: tolerate-replication-lag
+          capability: Capability/read-scaling
+          description: Confirm the consumer tolerates the agreed replication delay.
+          evidence: [Concurrent workload assessment]
+  Blueprint/shared-kubernetes-hosting/1.0.0:
+    name: Shared Kubernetes Hosting
+    metadata: {purpose: "Host multiple workloads in isolated namespaces on a shared cluster."}
+    includes: [Product/amazon-eks]
+    provides: [Capability/kubernetes-hosting, Capability/tenant-isolation, Capability/encryption-at-rest]
+    interfaces:
+      allocations: [namespace]
+    outputs:
+      requirements:
+        - id: container-image
+          description: Supply a container image approved for the shared cluster.
+          evidence: [Container image assessment]
+  Blueprint/kubernetes-workload/1.0.0:
+    name: Kubernetes Workload
+    configuration: {secretLifetimeHours: {minimum: 0.1}}
+    inputs: {requirements: [{policy: Policy/workload-security/1}]}
+    metadata: {purpose: "Deploy a containerized workload to a selected Kubernetes environment."}
+    includes: [Product/kubernetes]
+    provides: [Capability/container-deployment]
+    requires:
+      hosting: {capabilities: [Capability/kubernetes-hosting]}
+  Blueprint/kubernetes-workload/1.0.1:
+    name: Kubernetes Workload
+    configuration: {secretLifetimeHours: {minimum: 0.1}}
+    inputs: {requirements: [{policy: Policy/workload-security/2}]}
+    metadata: {purpose: "Deploy a containerized workload to a selected Kubernetes environment."}
+    includes: [Product/kubernetes]
+    provides: [Capability/container-deployment]
+    requires:
+      hosting: {capabilities: [Capability/kubernetes-hosting]}
+  Blueprint/kubernetes-worker/1.0.0:
+    name: Kubernetes Worker
+    metadata: {purpose: "Run batch jobs on a selected Kubernetes cluster."}
+    specializes: Blueprint/kubernetes-workload/1.0.0
+    provides: [Capability/batch-job]
+bindings:
+  - from: Platform/enterprise-messaging#stream
+    to: Blueprint/managed-msk/2.0.0
+    configuration:
+      partitions: 12
+  - from: Platform/enterprise-integration#gateway
+    to: Blueprint/managed-apigee/2.0.0
+  - from: Platform/banking#cache
+    to: Blueprint/managed-cache/2.0.0
+  - from: Application/transaction#api
+    to: Blueprint/private-api/1.0.0
+  - from: Application/transaction#ledger
+    to: Application/transaction#ledger-primary
+  - from: Application/transaction#ledger
+    id: ledger-primary
+    to: Blueprint/regional-ha/1.1.2
+  - from: Application/transaction#publisher
+    to: Blueprint/private-worker/2.0.0
+  - from: Application/settlement#processor
+    to: Blueprint/private-worker/2.0.0
+  - from: Application/operations#api
+    to: Blueprint/private-api/1.0.0
+  - from: Application/operations#web
+    to: Blueprint/staff-console/1.0.0
+  - from: Application/regulatory#reports
+    to: Blueprint/private-worker/2.0.0
+  - from: Application/trading
+    id: hosting
+    to: Platform/enterprise-compute#kubernetes
+    allocation: namespace
+  - from: Application/sales
+    id: hosting
+    to: Platform/enterprise-compute#kubernetes
+    allocation: namespace
+  - from: Application/workforce
+    id: hosting
+    to: Platform/enterprise-compute#kubernetes
+    allocation: namespace
+  - from: Application/trading#api
+    to: Blueprint/kubernetes-workload/1.0.0
+  - from: Application/sales#api
+    to: Blueprint/kubernetes-workload/1.0.0
+  - from: Application/risk
+    id: cluster
+    to: Blueprint/dedicated-kubernetes/1.0.0
+  - from: Application/risk#api
+    to: Blueprint/private-kubernetes-service/1.0.0
+  - from: Application/risk#profiles
+    to: Blueprint/protected-storage/1.0.0
+  - from: Application/risk#intake
+    to: Blueprint/sftp-ingress/1.0.0
+  - from: Application/risk#snapshot
+    to: Blueprint/event-function/1.0.0
+  - from: Application/risk#simulation
+    to: Blueprint/bare-metal-simulation/1.0.0
+  - from: Application/workforce#validate
+    to: Blueprint/event-function/1.0.0
+  - from: Application/workforce#intake
+    to: Blueprint/sftp-ingress/1.0.0
+  - from: Application/workforce#identity
+    to: Blueprint/workforce-identity/1.0.0
+  - from: Application/workforce#directory
+    to: Blueprint/protected-storage/1.0.0
+  - from: Application/workforce#api
+    to: Blueprint/private-kubernetes-service/1.0.0
+  - from: Platform/enterprise-compute#kubernetes
+    to: Blueprint/shared-kubernetes-hosting/1.0.0
+  - from: Platform/enterprise-database#relational
+    to: Blueprint/managed-aurora/2.0.0
+    configuration:
+      engine: postgresql
+      readScaling: true
+  - from: Application/orders
+    id: hosting
+    to: Platform/enterprise-compute#kubernetes
+    allocation: namespace
+  - from: Application/billing
+    id: hosting
+    to: Platform/enterprise-compute#kubernetes
+    allocation: namespace
+  - from: Application/orders#web
+    to: Blueprint/public-web/1.0.0
+  - from: Application/orders#api
+    to: Blueprint/kubernetes-workload/1.0.0
+  - from: Application/orders#reporting
+    to: Blueprint/kubernetes-worker/1.0.0
+  - from: Application/orders#ledger
+    to: Platform/enterprise-database#relational
+    allocation: schema
+  - from: Application/billing#api
+    to: Blueprint/kubernetes-workload/1.0.0
+  - from: Application/billing#ledger
+    to: Platform/enterprise-database#relational
+    allocation: schema
+  - from: Application/returns#api
+    to: Blueprint/private-api/1.0.0
+  - from: Application/orders#api
+    to: Application/orders#hosting
+  - from: Application/orders#reporting
+    to: Application/orders#hosting
+  - from: Application/billing#api
+    to: Application/billing#hosting
+  - from: Application/trading#api
+    to: Application/trading#hosting
+  - from: Application/sales#api
+    to: Application/sales#hosting
+  - from: Application/risk#api
+    to: Application/risk#cluster
+  - from: Application/workforce#api
+    to: Application/workforce#hosting
+examples:
+  - id: orders-reporting-isolation
+    name: Orders Reporting Isolation
+    scopes:
+      - Application/orders#reporting
+    scope:
+      objective: Isolate reporting reads from transaction processing.
+    inputs:
+      requirements:
+        - id: reporting-lag
+          appliesTo:
+            - Application/orders#reporting
+          via: database
+          description: Preserve order visibility during peak reporting.
+          criteria:
+            - description: All committed orders appear exactly once in Reporting within 60 seconds.
+              evidence:
+                - Concurrent workload assessment
+    target:
+      logical:
+        Application/orders#reporting:
+          requires:
+            - requirement: database
+              target: Application/orders#ledger
+              access: read
+              capabilities:
+                - Capability/read-scaling
+  - id: enterprise-database-change
+    name: Retire Shared Read Scaling
+    scopes:
+      - Platform/enterprise-database#relational
+    scope:
+      objective: Review the effect of withdrawing read capacity before release.
+    target:
+      bindings:
+        - from: Platform/enterprise-database#relational
+          to: Blueprint/managed-aurora/2.0.0
+          configuration:
+            engine: postgresql
+            readScaling: false
+  - id: orders-historical-archive
+    name: Orders Historical Archive
+    scopes:
+      - Application/orders#archive
+      - Application/orders#reporting
+    scope:
+      objective: Retain historical orders for seven years and make them available to Reporting.
+    inputs:
+      requirements:
+        - id: historical-retrieval
+          appliesTo:
+            - Application/orders#archive
+            - Application/orders#reporting
+          description: Preserve access to historical records without changing the authoritative ledger.
+          criteria:
+            - description: Reporting retrieves all archived test orders within five minutes without duplicates.
+              evidence:
+                - Historical retrieval assessment
+    target:
+      logical:
+        Application/orders#archive:
+          name: Order Archive
+          manages:
+            - information: Information/order-record
+              role: archive
+          provides:
+            - Capability/immutable-retention
+        Application/orders#reporting:
+          requires:
+            - target: Application/orders#archive
+              access: read
+      bindings:
+        - from: Application/orders#archive
+          to: Blueprint/regulated-storage/1.3.1
+          configuration:
+            retentionYears: 7
+        - from: Application/orders#archive
+          id: archive-transfer
+          to: Blueprint/managed-data-transfer/1.0.0
+        - from: Application/orders#archive-transfer
+          to: Application/orders#ledger
+          requirement: source
+        - from: Application/orders#archive-transfer
+          to: Application/orders#archive
+          requirement: destination
+  - id: ecommerce-returns-onboarding
+    name: Ecommerce Returns Onboarding
+    scopes:
+      - Platform/ecommerce
+    scope:
+      objective: Add the existing Returns application to Ecommerce without changing its implementation.
+    target:
+      logical:
+        Platform/ecommerce:
+          includes:
+            - Application/returns
+  - id: enterprise-database-rds
+    name: Enterprise Database RDS Adoption
+    scopes:
+      - Platform/enterprise-database#relational
+    scope:
+      objective: Move both schemas to managed PostgreSQL on RDS while preserving read scaling.
+    target:
+      bindings:
+        - from: Platform/enterprise-database#relational
+          to: Blueprint/managed-rds/2.0.0
+          configuration:
+            engine: postgresql
+            readScaling: true
+  - id: orders-template-change
+    name: Orders Workload Template Update
+    scopes:
+      - Application/orders#api
+    scope:
+      objective: Update the workload pattern without changing the capabilities required by Orders.
+    target:
+      bindings:
+        - from: Application/orders#api
+          to: Blueprint/kubernetes-workload/1.1.0
+  - id: banking-recovery
+    name: Transaction Ledger Recovery
+    scopes:
+      - Application/transaction#ledger
+    scope:
+      objective: Add regional recovery without changing the primary ledger or the publisher.
+    target:
+      bindings:
+        - from: Application/transaction#ledger
+          id: ledger-recovery
+          to: Blueprint/regional-ha-recovery/2.0.0
+        - from: Application/transaction#ledger-recovery
+          to: Application/transaction#ledger-primary
+  - id: messaging-partitions
+    name: Shared MSK Partition Increase
+    scopes:
+      - Platform/enterprise-messaging#stream
+    scope:
+      objective: Increase the partition count from 12 to 24 while retaining publisher and subscriber access.
+    target:
+      bindings:
+        - from: Platform/enterprise-messaging#stream
+          to: Blueprint/managed-msk/2.0.0
+          configuration:
+            partitions: 24
+  - id: messaging-compatible-provider
+    name: Shared MSK Pattern Upgrade
+    scopes:
+      - Platform/enterprise-messaging#stream
+    scope:
+      objective: Upgrade the messaging pattern while preserving publishing and subscription access.
+    target:
+      bindings:
+        - from: Platform/enterprise-messaging#stream
+          to: Blueprint/managed-msk/2.1.0
+          configuration:
+            partitions: 12
+  - id: messaging-subscription-loss
+    name: Transaction Stream Ingestion Only
+    scopes:
+      - Platform/enterprise-messaging#stream
+    scope:
+      objective: Identify subscribers blocked by a publish-only stream.
+    target:
+      bindings:
+        - from: Platform/enterprise-messaging#stream
+          to: Blueprint/ingestion-only/1.0.0
+  - id: market-risk-gpu
+    name: Market Risk GPU Simulation
+    scopes:
+      - Application/risk
+    scope:
+      objective: Run the simulation on accelerated nodes in the dedicated cluster.
+    alternativeGroup: market-risk-compute
+    inputs:
+      requirements:
+        - id: simulation-parity
+          appliesTo:
+            - Application/risk#simulation
+          description: Match the production bare metal benchmark for a fixed market snapshot.
+          criteria:
+            - description: The same simulation completes within 20 minutes with risk results within 0.1 percent of the baseline.
+              evidence:
+                - Monte Carlo benchmark comparison
+    target:
+      bindings:
+        - from: Application/risk
+          id: cluster
+          to: Blueprint/dedicated-kubernetes/1.0.0
+          configuration:
+            gpu: true
+        - from: Application/risk#simulation
+          to: Blueprint/kubernetes-worker/1.0.0
+        - from: Application/risk#simulation
+          to: Application/risk#cluster
+      logical:
+        Application/risk#simulation:
+          inputs:
+            capabilities:
+              - Capability/gpu-compute
+  - id: market-risk-memory
+    name: Market Risk High Memory Simulation
+    scopes:
+      - Application/risk
+    scope:
+      objective: Run the simulation on high memory nodes in the dedicated cluster.
+    alternativeGroup: market-risk-compute
+    inputs:
+      requirements:
+        - id: simulation-parity
+          appliesTo:
+            - Application/risk#simulation
+          description: Match the production bare metal benchmark for a fixed market snapshot.
+          criteria:
+            - description: The same simulation completes within 20 minutes with risk results within 0.1 percent of the baseline.
+              evidence:
+                - Monte Carlo benchmark comparison
+    target:
+      bindings:
+        - from: Application/risk
+          id: cluster
+          to: Blueprint/dedicated-kubernetes/1.0.0
+          configuration:
+            highMemory: true
+        - from: Application/risk#simulation
+          to: Blueprint/kubernetes-worker/1.0.0
+        - from: Application/risk#simulation
+          to: Application/risk#cluster
+      logical:
+        Application/risk#simulation:
+          inputs:
+            capabilities:
+              - Capability/high-memory-compute
+  - id: orders-secrets
+    name: Orders Secrets Rotation
+    scopes:
+      - Application/orders#api
+    scope:
+      objective: Adopt the one-hour workload secrets policy without changing hosting.
+    target:
+      bindings:
+        - from: Application/orders#api
+          to: Blueprint/kubernetes-workload/1.0.1

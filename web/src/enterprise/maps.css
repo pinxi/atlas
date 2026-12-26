@@ -326,6 +326,7 @@
 }
 
 .mx-connections {
+  overflow-wrap: anywhere;
   display: grid;
   gap: 12px;
   margin: 12px 16px 20px;
@@ -386,4 +387,21 @@
 .mx .mx-rel[data-related="true"] {
   color: var(--accent);
   font-weight: 600;
+}
+
+.mx-map[data-sparse="true"] {
+  margin-top: min(4vh, 40px);
+}
+.mx-invoice {
+  display: grid;
+  padding: 14px;
+  gap: 10px;
+}
+.mx-invoice .mx-group {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+.mx-invoice .mx-link svg {
+  transform: rotate(90deg);
 }

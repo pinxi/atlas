@@ -458,8 +458,7 @@
   .dx-tabs a {
     gap: 4px;
   }
-  .dx-tabs a svg,
-  .dx-shortcut {
+  .dx-tabs a svg {
     display: none;
   }
   .dx-tools,
@@ -533,4 +532,41 @@
 }
 .dx-tools :is(button, select) {
   max-width: 100%;
+}
+
+.dx-summary {
+  display: none;
+}
+.dx-fixed {
+  position: sticky;
+  top: -20px;
+  background: white;
+  z-index: 2;
+  padding: 10px 0 1px;
+}
+.dx-inspector summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+@media (max-width: 980px) {
+  .dx-body[data-compact="true"] .dx-inspector {
+    display: none;
+  }
+  .desk .dx-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    padding: 10px 14px;
+    background: white;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .dx-summary strong {
+    flex: 1;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+  }
 }

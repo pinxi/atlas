@@ -21,8 +21,11 @@ e2e:
     export COMPOSE_PROJECT_NAME=explorer-test-$$-$(date +%s) PORT=0
     trap 'docker compose down -v' EXIT
     just up
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer
+    # The concurrency test promotes a partial Contract. Run it after the browser
+    # journeys that verify the seeded production baseline.
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -skip '^TestProductionPromotionsHTTP$'
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 browser sh -ec 'npm ci --no-audit && npm test'
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -run '^TestProductionPromotionsHTTP$'
 
 test-blueprints:
     #!/bin/sh
@@ -30,7 +33,7 @@ test-blueprints:
     export COMPOSE_PROJECT_NAME=blueprint-test-$$-$(date +%s) PORT=0
     trap 'docker compose down -v' EXIT
     just up
-    docker compose run --rm -T -e ISOLATED_BLUEPRINT_TEST=1 browser sh -ec 'npm ci --no-audit && node blueprint-check.cjs'
+    docker compose run --rm -T -e ISOLATED_BLUEPRINT_TEST=1 browser sh -ec 'npm ci --no-audit && node unified-blueprint-check.cjs'
     docker compose restart api
     docker compose up --wait
     just check

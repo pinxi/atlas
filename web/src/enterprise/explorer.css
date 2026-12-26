@@ -454,16 +454,6 @@
   border-bottom: none;
   padding-block: 12px;
 }
-.ex-next {
-  margin-left: auto;
-  color: white;
-  background: #185fc3;
-  border-color: transparent;
-}
-.ex-next:hover {
-  background: #104992;
-  color: white;
-}
 .ex-expanded {
   min-height: 0;
   flex: 1;
@@ -578,33 +568,8 @@
     min-height: 36px;
   }
 }
-.ex-guide,
-.ex-tour {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.ex-guide {
-  margin-left: auto;
-  border-color: #4a6783;
-  background: #25445f;
-  color: white;
-}
 .ex-bar > small {
   margin-left: 0;
-}
-.ex-tour {
-  padding: 12px 25px;
-  color: #204c7d;
-  background: #edf6ff;
-  border-bottom: 1px solid #d0e4fb;
-}
-.ex-tour b {
-  white-space: nowrap;
-  color: #15589d;
-}
-.ex-bottom button.ex-next {
-  margin-left: auto;
 }
 .ex-trail a span {
   font-size: 14px;
@@ -616,23 +581,14 @@
   padding: 5px 0 5px 17px;
 }
 @media (max-width: 720px) {
-  .ex-brand,
-  .ex-guide svg {
+  .ex-brand {
     display: none;
   }
   .ex-platforms {
     margin-left: 0;
   }
-  .ex-guide {
-    font-size: 12px;
-    padding: 6px;
-  }
   .ex-trail a span {
     font-size: 12px;
-  }
-  .ex-tour {
-    font-size: 12px;
-    padding: 8px 12px;
   }
   .ex-bottom button {
     font-size: 12px;

@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Box,
   Layers,
   Database,
   FileText,
-  ChevronDown,
-  ChevronRight,
   ArrowRight,
   Server,
   Globe,
@@ -19,19 +17,47 @@ import {
   Monitor,
   Files,
   Check,
+  ChevronRight,
 } from "lucide-react";
-import type { read } from "./explorer-model";
-import { workspace } from "./start";
-import { settlementGroup } from "./workspace";
+import { stringify } from "yaml";
+import { items, type Link } from "./start";
+import { children, entityPath, nameOf } from "./entity-path";
+import {
+  selectionOf,
+  isAccess,
+  isReceived,
+  definitionOf,
+  related,
+  scopeOf,
+  links,
+  edgeKey,
+  edgeByKey,
+} from "./architecture";
+import { RecordEditor } from "./BlueprintRecord";
+import { Icon as AwsIcon } from "./Orders";
+import { DisplayToggle } from "./ContractGraph";
+import { RelationGraph } from "./RelationGraph";
 import "./maps.css";
-
 type Props = {
-  context: ReturnType<typeof read>;
+  subject: string;
+  view: string;
   selected: string;
-  onSelect: (id: string) => void;
-  view: "architecture" | "information" | "connectivity";
+  onSelect: (key: string) => void;
 };
 const symbols: Record<string, typeof Box> = {
+  stream: Radio,
+  gateway: Globe,
+  ledger: Database,
+  reporting: FileBarChart,
+  simulation: Server,
+  intake: Files,
+  snapshot: FileBarChart,
+  engine: Server,
+  store: HardDrive,
+  profiles: Database,
+  staging: HardDrive,
+  validate: Check,
+  identity: Building2,
   orders: Store,
   billing: ReceiptText,
   transaction: Building2,
@@ -50,462 +76,320 @@ const symbols: Record<string, typeof Box> = {
   apigee: Globe,
   cache: Database,
 };
-const resources: Record<string, string> = {
-  "Shared MSK": "msk",
-  "Shared cache": "cache",
-  "Shared Apigee": "apigee",
-};
-type Relation = {
-  from: string;
-  to: string;
-  verb: string;
-  caption: string;
-  note?: string;
-};
-const edgeId = ({ from, to, verb }: Relation) =>
-  "edge:" + verb + "|" + from + "|" + to;
-const isDashed = (verb: string) =>
-  verb === "BINDS_TO" || verb === "CONNECTS_TO";
-const app = (key: string) => "app:" + key;
-const comp = (key: string) => "component:" + key;
-const info = (key: string) => "info:" + key;
-const res = (key: string) => "resource:" + key;
-const target = (key: string) =>
-  resources[key] ? res(resources[key]) : comp(key);
 
-export function Maps({ context, selected, onSelect, view }: Props) {
-  const { apps, platformData, pin, appId, index } = context;
-  const platform = index === 0,
-    banking = context.id === "banking",
-    architecture = view === "architecture";
-  const [hidden, setHidden] = useState<string[]>([
-    "Technology",
-    "Connectivity",
+const labels: Record<string, string> = {
+  INCLUDES: "Includes",
+  DEFINES: "Defines",
+  REQUIRES: "Requires",
+  BINDS_TO: "Binds to",
+  PROVIDES: "Provides",
+  SPECIALIZES: "Specializes",
+  SCOPES: "Scopes",
+};
+export function Maps({ subject, view, selected, onSelect }: Props) {
+  const {
+    platform,
+    apps,
+    parts,
+    technical,
+    exchanges,
+    participants,
+    flows,
+    endpoints,
+  } = scopeOf(subject);
+  const architecture = view === "architecture";
+  const [layers, set] = useState<string[]>([
+    "Information flows",
+    "Shared resources",
   ]);
-  const [folded, fold] = useState<string[]>([]);
-  const visible = (k: string) => !hidden.includes(k);
-  const toggle = (keys: string[], key: string) =>
-    keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key];
-  const names = platform ? platformData.apps : [appId];
-  const active = names.map(
-    (k) => workspace.activities[k + "/" + apps[k].snapshot],
-  );
-  const information = active.flatMap((a) => a.information);
-  const parts = context.app.parts;
-  const groups = [...new Set(parts.map((c) => c.group))];
-  const collapsed = (group: string) =>
-    architecture && visible("Subsystems") && folded.includes(group);
-  const hasShared = banking;
-  const bindings = visible("Bindings");
-  const flows = !architecture || visible("Information flows");
-  const shared = !architecture || visible("Shared resources");
-  const technical = architecture && visible("Technology");
-  const connectivity = architecture && visible("Connectivity");
-  const networkPanel = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (connectivity)
-      networkPanel.current?.scrollIntoView({
-        block: "start",
-        behavior: "smooth",
-      });
-  }, [connectivity]);
-  const nodes: string[] = [];
-  const relations: Relation[] = [];
-  function add(
-    from: string,
-    verb: string,
-    to: string,
-    caption: string,
-    note?: string,
-  ) {
-    relations.push({ from, to, verb, caption, note });
-  }
-  const event = info("transaction-completed"),
-    msk = res("msk"),
-    cache = res("cache"),
-    proxy = res("apigee");
-  if (platform) {
-    nodes.push(...names.map(app));
-    if (flows) {
-      if (banking) {
-        nodes.push(event);
-        for (const [idx, a] of active.entries()) {
-          for (const verb of ["PRODUCES", "CONSUMES"] as const) {
-            if (
-              a.exchanges.some(
-                (e) =>
-                  e.object === "transaction-completed" &&
-                  e.relationship === verb,
-              )
-            )
-              add(
-                app(names[idx]),
-                verb,
-                event,
-                verb === "PRODUCES" ? "Produces" : "Consumes",
-              );
-          }
-        }
-      } else {
-        nodes.push(info("payment-request"));
-        add(app("orders"), "PRODUCES", info("payment-request"), "Produces");
-        add(app("billing"), "CONSUMES", info("payment-request"), "Consumes");
-      }
-    }
-    if (banking && shared && view !== "information") {
-      nodes.push(msk, cache, proxy);
-      if (
-        flows &&
-        information.some(
-          (i) => i.id === "transaction-completed" && i.binding === "Shared MSK",
+  const visible = (k: string) => layers.includes(k);
+  const technology = architecture
+    ? visible("Technology")
+    : view !== "information";
+  const [graph, setGraph] = useState(true);
+  const information = view === "information";
+  const binding = view === "bindings";
+  const resolved = information
+    ? participants
+    : binding
+      ? technical
+      : technical.filter(isAccess);
+  const unspecified =
+    view === "connectivity"
+      ? technical.filter(
+          (e) =>
+            e.type === "BINDS_TO" &&
+            !e.properties?.access &&
+            items[e.to]?.kind === "Component" &&
+            links.some(
+              (n) =>
+                n.type === "REQUIRES" && n.from === e.from && n.to === e.to,
+            ),
         )
-      )
-        add(event, "BINDS_TO", msk, "Binds to", "transactions");
-      add(
-        proxy,
-        "CONNECTS_TO",
-        app("transaction"),
-        "Connects to",
-        "Transaction API",
-      );
-      for (const k of names)
-        for (const [from, , to, output] of apps[k].links) {
-          if (resources[to])
-            add(
-              app(k),
-              "CONNECTS_TO",
-              target(to),
-              "Connects to",
-              apps[k].parts.find((p) => p.key === from)?.name + " · " + output,
-            );
-        }
-    }
-  } else {
-    nodes.push(...parts.map((p) => comp(p.key)));
-    if (flows && view !== "connectivity") {
-      for (const i of information) {
-        nodes.push(info(i.id));
-        if (bindings && i.binding && (!resources[i.binding] || shared)) {
-          add(info(i.id), "BINDS_TO", target(i.binding), "Binds to");
-        }
-      }
-      for (const x of active[0].exchanges) {
-        add(
-          comp(x.component),
-          x.relationship,
-          info(x.object),
-          x.relationship === "PRODUCES" ? "Produces" : "Consumes",
-        );
-      }
-    }
-    for (const [src, input, dest, out, protocol] of context.app.links) {
-      if (resources[dest] && !shared) continue;
-      if (
-        view === "connectivity" ||
-        (resources[dest] && view !== "information")
-      ) {
-        add(
-          comp(src),
-          "CONNECTS_TO",
-          target(dest),
-          "Connects to",
-          protocol || input + " · " + out,
-        );
-      }
-    }
-    if (appId === "transaction" && shared && view !== "information")
-      add(proxy, "CONNECTS_TO", comp("api"), "Connects to", "mTLS · 443");
-  }
-  for (const r of relations)
-    for (const id of [r.from, r.to]) if (!nodes.includes(id)) nodes.push(id);
-
-  const touches = (r: Relation) =>
-    selected === edgeId(r) || selected === r.from || selected === r.to;
-  function linked(id: string) {
-    return relations.some(
-      (r) =>
-        touches(r) &&
-        (r.from === id || r.to === id) &&
-        !closed(r.from) &&
-        !closed(r.to),
-    );
-  }
-  function card(id: string, expanded = false) {
-    const [kind, key] = id.split(":");
-    const p =
-      kind === "component" ? parts.find((c) => c.key === key) : undefined;
-    const a = kind === "app" ? apps[key] : undefined;
-    const resource = kind === "resource" ? workspace.items[key] : undefined;
-    const i =
-      kind === "info" ? information.find((o) => o.id === key) : undefined;
-    const blueprint = p && workspace.catalog[p.bp];
-    const Icon = symbols[key] || (kind === "info" ? FileText : Box);
-    const name =
-      a?.name ||
-      p?.name ||
-      resource?.name ||
-      i?.name ||
-      (key === "payment-request" ? "Payment request" : key);
-    const sub =
-      a?.owner ||
-      resource?.detail ||
-      i?.classification ||
-      (p ? (technical ? blueprint?.name : p.role) : "Proposed integration");
-    const icon = technical ? resource?.icon || blueprint?.icon : undefined;
-    const active = selected === id;
+      : [];
+  const edges = [...resolved, ...unspecified];
+  const shared = visible("Shared resources");
+  const banking = subject === "Platform/banking";
+  const focus = edgeByKey(selected);
+  const touched = (key: string) =>
+    focus?.from === key ||
+    focus?.to === key ||
+    related(selected).some((e) => e.from === key || e.to === key);
+  function card(id: string, expanded = false, adjacent?: boolean) {
+    const item = items[id];
+    if (!item) return null;
+    const key = item.id.split("#").at(-1)!;
+    const kind =
+      item.kind === "Information"
+        ? "info"
+        : item.kind === "Application"
+          ? "app"
+          : item.parent?.startsWith("Platform/") || item.kind === "Binding"
+            ? "resource"
+            : "component";
+    const implementation = selectionOf(id);
+    const bp =
+      item.kind === "Blueprint" ? item : items[implementation?.blueprint];
+    const icon =
+      bp?.metadata?.icon || items[bp?.effective?.includes?.[0]]?.metadata?.icon;
+    const Icon =
+      symbols[key] ||
+      (kind === "info" ? FileText : kind === "resource" ? Layers : Box);
+    const title =
+      item.kind === "Binding" && item.name === item.id
+        ? item.name
+            .replaceAll("-", " ")
+            .replace(/(^| )\w/g, (c) => c.toUpperCase())
+        : item.name;
+    const owner = item.parent;
+    const outside =
+      !architecture &&
+      owner &&
+      owner !== subject &&
+      !apps.includes(owner) &&
+      items[subject].kind !== "Information";
+    const subtitle =
+      item.kind === "Blueprint"
+        ? "Blueprint · v" + item.version
+        : kind === "app"
+          ? children(id).length +
+            (children(id).length === 1 ? " component" : " components")
+          : kind === "info"
+            ? item.metadata?.classification
+            : outside
+              ? nameOf(owner) + " · External"
+              : technology && bp && bp.name !== title
+                ? bp.name + (architecture ? " · v" + bp.version : "")
+                : kind === "resource"
+                  ? bp?.name ||
+                    implementation?.allocation ||
+                    (item.parent ? nameOf(item.parent) : item.kind)
+                  : owner
+                    ? nameOf(owner)
+                    : item.kind;
     return (
       <button
-        type="button"
         className={"mx-card mx-" + kind}
-        aria-pressed={active}
-        data-related={!active && linked(id)}
+        aria-pressed={selected === id}
+        data-related={adjacent ?? touched(id)}
         onClick={() => onSelect(id)}
-        title={name + " · " + sub}
+        title={[title, subtitle].filter(Boolean).join(" · ")}
       >
         <span className="mx-symbol">
-          {icon && !["server", "database"].includes(icon) ? (
-            <img alt="" src={"/icons/" + icon + ".svg"} />
-          ) : (
-            <Icon />
-          )}
+          {technology && icon ? <AwsIcon name={icon} /> : <Icon />}
         </span>
         <span className="mx-text">
-          <strong>{name}</strong>
-          <small>{sub}</small>
+          <strong>{title}</strong>
+          <small>{subtitle}</small>
         </span>
-        {a && <span className="mx-snapshot">{a.snapshot}</span>}
-        {a && expanded && (
+        {expanded && (
           <span className="mx-app-details">
-            <b>{a.cap}</b>
-            {a.parts.map((c) => (
-              <span key={c.key}>
+            {children(id).map((k) => (
+              <span key={k}>
                 <Box />
-                {c.name}
+                {nameOf(k)}
               </span>
             ))}
-          </span>
-        )}
-        {resource && key === "msk" && (
-          <span className="mx-msk" title={settlementGroup(pin)}>
-            {appId === "transaction" && !platform
-              ? "Topic · transactions"
-              : "Group · " + settlementGroup(pin)}
           </span>
         )}
       </button>
     );
   }
-  function groupHead(group: string) {
-    return (
-      <div className="mx-group-head">
-        <button
-          aria-pressed={selected === "group:" + group}
-          onClick={() => onSelect("group:" + group)}
-        >
-          <Layers />
-          {group}
-        </button>
-        <button
-          aria-label={
-            (collapsed(group) ? "Expand " : "Collapse ") + group + " subsystem"
-          }
-          aria-expanded={!collapsed(group)}
-          onClick={() => foldGroup(group)}
-        >
-          {collapsed(group) ? <ChevronRight /> : <ChevronDown />}
-        </button>
-      </div>
-    );
-  }
-
-  const describe = (k: string) => {
-    const [kind, key] = k.split(":");
-    return (
-      (
-        {
-          component: parts.find((p) => p.key === key)?.name,
-          info:
-            information.find((i) => i.id === key)?.name || "Payment request",
-          app: apps[key]?.name,
-          resource: workspace.items[key]?.name,
-        } as Record<string, string | undefined>
-      )[kind] || key
-    );
-  };
-  function relationButton(r: Relation, text = r.caption) {
-    const id = r.to === info("payment-request") ? r.to : edgeId(r);
+  function relationButton(e: Link, text = labels[e.type] || e.type) {
     return (
       <button
-        data-related={touches(r)}
-        className={"mx-rel" + (isDashed(r.verb) ? " mx-dashed" : "")}
+        className={"mx-rel" + (e.type === "BINDS_TO" ? " mx-dashed" : "")}
         aria-label={
-          describe(r.from) +
+          nameOf(e.from) +
           " " +
-          r.caption.toLowerCase() +
+          (labels[e.type] || e.type).toLowerCase() +
           " " +
-          describe(r.to)
+          nameOf(e.to)
         }
-        aria-pressed={selected === id}
-        onClick={() => onSelect(id)}
-        title={r.note || text}
+        aria-pressed={selected === edgeKey(e)}
+        onClick={() => onSelect(edgeKey(e))}
       >
         {text}
       </button>
     );
   }
-  function rows() {
-    const inOrder = relations.slice().sort((a, b) => {
-      const rank = (r: Relation) => {
-        const i = information.findIndex(
-          (o) => info(o.id) === r.to || info(o.id) === r.from,
-        );
-        return (
-          (i < 0 ? information.length : i) * 4 +
-          ["PRODUCES", "CONSUMES", "BINDS_TO", "CONNECTS_TO"].indexOf(r.verb)
-        );
-      };
-      return rank(a) - rank(b);
-    });
+  function caption(e: Link) {
+    const p = e.properties;
+    if (!binding && isAccess(e) && p?.access === "ingress") return "Routes to";
+    if (unspecified.includes(e)) return "Access unspecified";
+    const verb = isReceived(e) ? "Required by" : labels[e.type];
+    if (p?.field === "manages" && p.role) return verb + " · " + p.role;
+    if (p?.via) return verb + " via " + nameOf(p.via);
+    if (p?.requirement === "hosting" && p.capabilities?.length)
+      return p.capabilities.map(nameOf).join(" · ");
+    const action =
+      p?.allocation ||
+      p?.access ||
+      (p?.requirement && !p.requirement.includes("/") ? p.requirement : "");
+    return [
+      action ? action[0].toUpperCase() + action.slice(1) : verb,
+      ...(p?.capabilities || []).map(nameOf),
+    ].join(" · ");
+  }
+  // Flow views orient the diagram; selection retains the authored edge.
+  const reverse = (e: Link) =>
+    isReceived(e) ||
+    (!binding && isAccess(e) && e.properties?.access === "ingress");
+  function network(data: Link[], label: string) {
     return (
-      <div className="mx-rows">
-        {inOrder
-          .filter((r) => !closed(r.from) && !closed(r.to))
-          .map((r) => (
-            <div className="mx-row" key={edgeId(r)}>
-              {card(r.from)}
-              <div className="mx-link">
-                {relationButton(r)}
-                <ArrowRight />
-                {r.note && <small>{r.note}</small>}
-              </div>
-              {card(r.to)}
-            </div>
-          ))}
-        {nodes
-          .filter(
-            (id) =>
-              !closed(id) &&
-              (!visible("Subsystems") ||
-                !architecture ||
-                !id.startsWith("component:")) &&
-              !relations.some((r) => r.from === id || r.to === id),
-          )
-          .map((id) => (
-            <div key={id}>{card(id)}</div>
-          ))}
+      <RelationGraph
+        label={label}
+        selected={selected}
+        onEdge={onSelect}
+        edges={data.map((e) => ({
+          key: edgeKey(e),
+          from: reverse(e) ? e.to : e.from,
+          to: reverse(e) ? e.from : e.to,
+          type: e.type,
+          caption: caption(e),
+        }))}
+        renderNode={(id, adjacent) => card(id, false, adjacent)}
+      />
+    );
+  }
+  function row(e: Link) {
+    const details = [
+      unspecified.includes(e) ? "Access unspecified" : e.properties?.access,
+      e.properties?.allocation,
+      e.properties?.via && "Via " + nameOf(e.properties.via),
+      e.properties?.role,
+      e.properties?.requirement &&
+        !e.properties.requirement.includes("/") &&
+        e.properties.requirement,
+      ...(e.properties?.capabilities || []).map(nameOf),
+    ].filter(Boolean);
+    return (
+      <div className="mx-row" key={edgeKey(e)}>
+        {card(e.from)}
+        <div className="mx-link">
+          {relationButton(e)}
+          <ArrowRight />
+          {details.length > 0 && <small>{details.join(" · ")}</small>}
+        </div>
+        {card(e.to)}
       </div>
     );
   }
-  function compact() {
-    return (
-      <>
-        {architecture && !platform && visible("Subsystems") && (
-          <div className="mx-groups">
-            {groups.map((g) => (
-              <section key={g} className="mx-group">
-                {groupHead(g)}
-                {!collapsed(g) &&
-                  parts
-                    .filter((c) => c.group === g)
-                    .map((c) => <div key={c.key}>{card(comp(c.key))}</div>)}
-              </section>
-            ))}
-          </div>
-        )}
-        {rows()}
-      </>
-    );
-  }
-  function setLayer(k: string) {
-    setHidden(toggle(hidden, k));
-    if (!selected) return;
-    if (
-      k === "Subsystems" &&
-      (selected.startsWith("group:") || folded.length > 0)
-    )
-      onSelect("");
-    else if (k === "Connectivity" && selected.startsWith("edge:")) onSelect("");
-    else if (
-      k === "Information flows" &&
-      (selected.includes("info:") || selected.startsWith("edge:"))
-    )
-      onSelect("");
-    else if (k === "Bindings" && selected.startsWith("edge:BINDS_TO"))
-      onSelect("");
-    else if (k === "Shared resources" && selected.includes("resource:"))
-      onSelect("");
-  }
-  function foldGroup(g: string) {
-    const hides = parts.some(
-      (p) => p.group === g && selected.includes(comp(p.key)),
-    );
-    if (!collapsed(g) && (hides || selected.includes("info:"))) onSelect("");
-    fold(toggle(folded, g));
-  }
-  const layers = platform
-    ? [
-        "Information flows",
-        ...(banking ? ["Shared resources", "Technology"] : []),
-      ]
-    : [
-        "Subsystems",
-        "Information flows",
-        "Bindings",
-        ...(hasShared ? ["Shared resources"] : []),
-        "Technology",
-        "Connectivity",
-      ];
-  const options = architecture
-    ? layers
-    : view === "information" && !platform
-      ? ["Bindings"]
-      : [];
-  const controls = (
-    <div className="mx-tools">
-      {options.map((k) => {
-        const pressed = k === "Connectivity" ? connectivity : visible(k);
-        return (
-          <button
-            key={k}
-            aria-pressed={pressed}
-            disabled={
-              (!flows && k === "Bindings") ||
-              (platform && !shared && k === "Technology")
-            }
-            onClick={() => setLayer(k)}
-          >
-            <span>{pressed && <Check />}</span>
-            {k}
-          </button>
-        );
-      })}
+  const selection = selected && (
+    <div className="mx-tools mx-selection">
+      <strong>
+        {items[selected]?.name ||
+          (focus &&
+            nameOf(focus.from) +
+              " · " +
+              labels[focus.type] +
+              " · " +
+              nameOf(focus.to))}
+      </strong>
+      <button onClick={() => onSelect("")}>Clear selection</button>
     </div>
   );
-
-  // Coordinates refer to an 860-unit wide canvas. Text stays at native size.
+  if (!architecture) {
+    const heading = information
+      ? "Information flow"
+      : binding
+        ? "Bindings"
+        : "Connectivity";
+    const hint = information
+      ? "Information providers and consumers"
+      : binding
+        ? "Implementation and provider selections"
+        : "Access between implementations";
+    return (
+      <div className="mx">
+        <div className="mx-tools">
+          <span className="mx-hint">
+            {view === "connectivity"
+              ? resolved.length +
+                " access " +
+                (resolved.length === 1 ? "path" : "paths") +
+                (unspecified.length
+                  ? " · " + unspecified.length + " unspecified"
+                  : "")
+              : hint +
+                " · " +
+                resolved.length +
+                (resolved.length === 1 ? " relationship" : " relationships")}
+          </span>
+          {!!edges.length && (
+            <DisplayToggle graph={graph} setGraph={setGraph} />
+          )}
+        </div>
+        {selection}
+        <div className="mx-stage">
+          {graph && !!unspecified.length && (
+            <div className="mx-unresolved">
+              <span>
+                Dashed lines show bindings with no declared access mode.{" "}
+                <a href={entityPath(subject, "bindings")}>View bindings</a>
+              </span>
+            </div>
+          )}
+          {!edges.length ? (
+            <div className="mx-empty">
+              {information
+                ? "No information exchanges declared."
+                : binding
+                  ? "No implementation bindings in this scope."
+                  : "No access mode is specified for this scope. Hosting and other provider selections appear in Bindings."}
+              {!information && !binding && technical.length > 0 && (
+                <a href={entityPath(subject, "bindings")}>View bindings</a>
+              )}
+            </div>
+          ) : graph ? (
+            network(edges, heading)
+          ) : (
+            <div className="mx-rows">{edges.map(row)}</div>
+          )}
+        </div>
+      </div>
+    );
+  }
+  const controls = [
+    "Information flows",
+    ...(platform ? ["Shared resources"] : ["Bindings", "Connectivity"]),
+    "Technology",
+  ];
+  const scene: ReactNode[] = [],
+    lines: ReactNode[] = [];
+  const positioned = new Set<string>(),
+    used = new Set<Link>();
   const x = (v: number) => v / 8.6 + "%";
-  const scene: ReactNode[] = [];
-  const lines: ReactNode[] = [];
-  const closed = (id: string) =>
-    id.startsWith("component:") &&
-    collapsed(parts.find((c) => comp(c.key) === id)?.group || "");
   function at(
     id: string,
     left: number,
     top: number,
     width = 222,
-    height = 74,
+    height = 78,
     expanded = false,
   ) {
-    if (
-      !nodes.includes(id) ||
-      closed(id) ||
-      (id.startsWith("info:") &&
-        relations
-          .filter((r) => r.to === id || r.from === id)
-          .every((r) => closed(r.from) || closed(r.to)))
-    )
-      return;
+    if (!items[id]) return;
+    positioned.add(id);
     scene.push(
       <div
         key={id}
@@ -521,322 +405,231 @@ export function Maps({ context, selected, onSelect, view }: Props) {
       </div>,
     );
   }
-  function block(
-    g: string,
+  function path(
+    e: Link | undefined,
+    d: string,
     left: number,
     top: number,
-    width: number,
-    height: number,
+    label?: string,
   ) {
-    if (!visible("Subsystems") || !groups.includes(g)) return;
-    scene.push(
-      <section
-        key={g}
-        className="mx-group"
-        data-folded={collapsed(g)}
-        style={{ left: x(left), top, width: x(width), height }}
-      >
-        {groupHead(g)}
-        {collapsed(g) && (
-          <button className="mx-count" onClick={() => fold(toggle(folded, g))}>
-            {parts.filter((c) => c.group === g).length}{" "}
-            {parts.filter((c) => c.group === g).length === 1
-              ? "component"
-              : "components"}{" "}
-            · Expand
-          </button>
-        )}
-      </section>,
-    );
-  }
-  // Arrows run in the direction of information transfer. Inverse labels preserve graph semantics.
-  function path(
-    from: string,
-    to: string,
-    d: string,
-    labelX: number,
-    labelY: number,
-    inv = false,
-    verb?: string,
-  ) {
-    const r = relations.find(
-      (r) =>
-        r.from === (inv ? to : from) &&
-        r.to === (inv ? from : to) &&
-        (!verb || r.verb === verb),
-    );
-    if (!r || closed(from) || closed(to)) return;
-    const hot = touches(r);
-    const dashed = isDashed(r.verb) || r.to === info("payment-request");
+    if (!e) return;
+    used.add(e);
+    const hot = focus === e || e.from === selected || e.to === selected;
+    const dashed = e.type === "BINDS_TO";
     lines.push(
       <path
-        key={edgeId(r)}
+        key={edgeKey(e)}
         d={d}
-        strokeWidth={hot ? 2.5 : undefined}
+        strokeWidth={hot ? 2.5 : 1.4}
         strokeDasharray={dashed ? "5 4" : undefined}
         stroke={hot ? "#2063ce" : dashed ? "#8e80be" : "#7b92a7"}
         markerEnd={hot ? "url(#mx-hot)" : "url(#mx-end)"}
       />,
     );
     scene.push(
-      <div
-        key={edgeId(r)}
-        className="mx-label"
-        style={{ left: x(labelX), top: labelY }}
-      >
-        {relationButton(r, inv ? "Consumed by" : r.caption)}
+      <div className="mx-label" key={edgeKey(e)} style={{ left: x(left), top }}>
+        {relationButton(e, label)}
       </div>,
     );
   }
-  const L = 140,
-    M = 430,
-    R = 720;
-  let height = 520;
-  if (platform && banking) {
-    const transaction = app("transaction"),
-      settlement = app("settlement");
-    const operations = app("operations"),
-      regulatory = app("regulatory");
-    const y = 83,
-      bottom = shared ? 425 : 245;
+  const exchange = visible("Information flows") ? flows : [];
+  // Group a shared exchange once, including when another application joins.
+  const crossApp = platform && apps.length > 1 && exchange.length > 0;
+  const broadcast =
+    crossApp &&
+    exchange.every((e) => e.to === exchange[0].to) &&
+    exchange.filter((e) => e.type === "PROVIDES").length === 1;
+  let height = 0;
+  if (banking) {
+    const [transaction, settlement, operations, regulatory] = [
+      "transaction",
+      "settlement",
+      "operations",
+      "regulatory",
+    ].map((k) => "Application/" + k);
+    const event = "Information/transaction-completed",
+      proxy = "Platform/enterprise-integration#gateway",
+      msk = "Platform/enterprise-messaging#stream",
+      cache = subject + "#cache";
+    const linked = (app: string, target: string) => {
+      const edges = technical.filter(
+        (e) => e.from.startsWith(app + "#") && e.to === target,
+      );
+      return edges.find(isAccess) || edges[0];
+    };
+    const bottom = shared ? 425 : 245;
     height = bottom + 90;
-    at(transaction, L, y, 246, 102);
-    at(settlement, R, y, 246, 102);
-    at(event, M, y, 194, 80);
-    path(transaction, event, "M263 83 H333", 298, 66);
-    path(event, settlement, "M527 83 H597", 562, 66, true);
-    at(proxy, L, 256, 224, 80);
-    at(msk, M, 256, 226, 98);
-    path(proxy, transaction, "M140 216 V134", 140, 175);
-    path(event, msk, "M430 123 V207", 430, 165);
-    path(
+    for (const [index, id] of [
       transaction,
-      msk,
-      "M228 134 V165 Q228 173 236 173 H281 Q289 173 289 181 V248 Q289 256 297 256 H317",
-      289,
-      201,
-    );
-    path(settlement, msk, "M660 134 V248 Q660 256 652 256 H543", 660, 194);
-    at(operations, L, bottom, 246, 102);
-    at(regulatory, R, bottom, 246, 102);
-    at(cache, M, bottom, 188, 80);
-    path(operations, cache, "M263 425 H336", 299, 406);
-    path(regulatory, cache, "M597 425 H524", 561, 406);
-  } else if (platform) {
-    height = 374;
-    at(app("orders"), L, 187, 248, 316, true);
-    at(app("billing"), R, 187, 248, 316, true);
-    at(info("payment-request"), M, 187, 188, 86);
-    path(app("orders"), info("payment-request"), "M264 187 H336", 300, 166);
-    path(
-      info("payment-request"),
-      app("billing"),
-      "M524 187 H596",
-      560,
-      166,
-      true,
-    );
-  } else if (appId === "orders") {
-    const web = comp("web"),
-      api = comp("api"),
-      batch = comp("batch"),
-      db = comp("db"),
-      bucket = comp("bucket");
-    const request = info("request"),
-      confirm = info("confirmation"),
-      reject = info("rejection"),
-      record = info("record");
-    const summary = info("summary"),
-      exp = info("export");
-    const storage = parts.some((p) => p.key === "bucket");
-    height = flows ? (storage ? 639 : 528) : 310;
-    block("Application", 14, 8, 832, flows ? 237 : 128);
-    at(web, L, flows ? 144 : 90, 212, 82);
-    at(api, R, flows ? 144 : 90, 212, 82);
-    at(request, M, 72, 200, 58);
-    at(confirm, M, 144, 200, 58);
-    at(reject, M, 216, 200, 54);
-    path(
-      web,
-      request,
-      "M246 119 H256 Q264 119 264 111 V80 Q264 72 272 72 H330",
-      291,
-      56,
-    );
-    path(
-      request,
-      api,
-      "M530 72 H580 Q588 72 588 80 V111 Q588 119 596 119 H614",
-      569,
-      56,
-      true,
-    );
-    path(api, confirm, "M614 144 H530", 572, 128);
-    path(confirm, web, "M330 144 H246", 288, 128, true);
-    path(
-      api,
-      reject,
-      "M614 169 H596 Q588 169 588 177 V208 Q588 216 580 216 H530",
-      572,
-      199,
-    );
-    path(
-      reject,
-      web,
-      "M330 216 H272 Q264 216 264 208 V177 Q264 169 256 169 H246",
-      287,
-      199,
-      true,
-    );
-    block("Batch", 14, flows ? 275 : 155, 252, 125);
-    block("Data", 304, flows ? 386 : 155, 252, 119);
-    block("Storage", flows ? 304 : 594, flows ? 513 : 155, 252, 119);
-    at(batch, L, flows ? 352 : 232, 212, 76);
-    at(record, M, 343, 200, 76);
-    at(db, M, flows ? 463 : 232, 212, 74);
-    at(bucket, flows ? M : R, flows ? 583 : 232, 212, 74);
-    path(
-      api,
-      record,
-      "M700 185 V316 Q700 325 691 325 H530",
-      573,
-      309,
-      false,
-      "PRODUCES",
-    );
-    path(
-      record,
-      api,
-      "M530 361 H727 Q736 361 736 352 V185",
-      575,
-      346,
-      true,
-      "CONSUMES",
-    );
-    path(record, batch, "M330 343 H246", 288, 325, true);
-    path(record, db, "M430 381 V426", 430, 403);
-    at(summary, L, 486, 210, 70);
-    at(exp, R, 486, 210, 70);
-    path(
-      api,
-      exp,
-      "M794 185 V409 Q794 417 786 417 H728 Q720 417 720 425 V451",
-      720,
-      416,
-    );
-    path(batch, summary, "M140 390 V451", 140, 422);
-    path(summary, bucket, "M140 521 V575 Q140 583 148 583 H324", 227, 567);
-    path(exp, bucket, "M720 521 V575 Q720 583 712 583 H536", 630, 567);
-  } else {
-    const tx = appId === "transaction",
-      settle = appId === "settlement",
-      ops = appId === "operations";
-    const two = tx || ops;
-    const start = comp(parts[0].key),
-      end = comp(parts[1].key);
-    const mid = info(
-      tx
-        ? "transaction-record"
-        : settle
-          ? "position"
-          : ops
-            ? "inquiry"
-            : appId === "billing"
-              ? "invoice"
-              : "daily-report",
-    );
-    const top = settle && flows ? 276 : 105;
-    height = top + 130;
-    block("Application", 14, top - 78, two ? 832 : 252, 128);
-    if (!two) block(parts[1].group, 594, top - 78, 252, 128);
-    at(start, L, top, 212, 76);
-    at(end, R, top, 212, 76);
-    at(mid, M, top, 196, 78);
-    path(start, mid, "M246 " + top + " H332", 289, top - 18);
-    path(mid, end, "M528 " + top + " H614", 571, top - 18, two);
-    if (tx) {
-      height = 445;
-      block("Data", 304, 245, 252, 135);
-      at(comp("db"), M, 327, 212, 78);
-      at(event, R, 326, 206, 84);
-      at(msk, R, 494, 222, 94);
-      at(proxy, L, 325, 218, 80);
-      if (shared) height = 562;
-      path(proxy, start, "M140 285 V143", 140, 215);
-      path(mid, comp("db"), "M430 144 V288", 430, 212);
-      path(end, event, "M720 143 V284", 720, 215);
-      path(event, msk, "M720 368 V447", 720, 407);
+      settlement,
+      operations,
+      regulatory,
+    ].entries())
+      if (apps.includes(id))
+        at(id, index % 2 ? 720 : 140, index < 2 ? 83 : bottom, 246, 102);
+    const sent = exchange.find((e) => e.from === transaction && e.to === event);
+    if (sent) {
+      at(event, 430, 83, 194, 80);
+      path(sent, "M263 83 H333", 298, 66);
       path(
-        end,
-        msk,
-        "M826 105 H836 Q844 105 844 113 V420 Q844 428 836 428 H796 V447",
-        797,
-        245,
+        exchange.find((e) => e.from === settlement && e.to === event),
+        "M527 83 H597",
+        562,
+        66,
+        "Required by",
       );
-    } else if (settle) {
-      at(event, L, 82, 220, 78);
-      at(msk, M, 82, 218, 92);
-      path(event, start, "M140 121 V238", 140, 163, true);
-      path(event, msk, "M250 82 H321", 285, 64);
+    }
+    if (shared) {
+      const gateway = linked(transaction, proxy),
+        ingress = gateway?.properties?.access === "ingress",
+        publish = linked(transaction, msk),
+        subscribe = linked(settlement, msk);
+      if (gateway) at(proxy, 140, 256, 224, 80);
+      if (publish || subscribe) at(msk, 430, 256, 226, 98);
+      if (parts.includes(cache)) at(cache, 430, bottom, 188, 80);
       path(
-        start,
-        msk,
-        "M198 238 V177 Q198 169 206 169 H422 Q430 169 430 161 V128",
-        290,
-        152,
+        gateway,
+        ingress ? "M140 216 V134" : "M140 134 V216",
+        140,
+        175,
+        ingress ? "Routes to" : undefined,
       );
-    } else if (shared && banking) {
-      height = 425;
-      const cx = ops ? R : L;
-      at(cache, cx, 320, 212, 76);
-      path(ops ? end : start, cache, "M" + cx + " 143 V282", cx, 213);
+      path(publish, "M228 134 V173 H289 V256 H317", 289, 204, "Publishes");
+      path(subscribe, "M660 134 V256 H543", 660, 194, "Subscribes");
+      path(linked(operations, cache), "M263 425 H336", 299, 406);
+      path(linked(regulatory, cache), "M597 425 H524", 561, 406);
+      const via = links.find(
+        (e) =>
+          e.type === "PROVIDES" &&
+          e.to === event &&
+          e.properties?.via === msk &&
+          e.from.startsWith(transaction + "#"),
+      );
+      if (sent && publish) path(via, "M430 123 V207", 430, 165, "Via");
+    }
+  } else if (broadcast && apps.length > 2) {
+    const producer = exchange.find((e) => e.type === "PROVIDES")!;
+    const consumers = exchange.filter((e) => isReceived(e));
+    height = Math.max(260, 120 * consumers.length);
+    at(producer.from, 140, height / 2, 246, 102);
+    at(producer.to, 430, height / 2, 194, 80);
+    path(producer, "M263 " + height / 2 + " H333", 298, height / 2 - 17);
+    consumers.forEach((e, i) => {
+      const y = height / 2 + (i - (consumers.length - 1) / 2) * 120;
+      at(e.from, 720, y, 246, 102);
+      path(
+        e,
+        "M527 " + height / 2 + " H560 V" + y + " H597",
+        560,
+        y - 17,
+        "Required by",
+      );
+    });
+  } else if (platform && apps.length === 2) {
+    const data = [...new Set(exchange.map((e) => e.to))];
+    height = Math.max(320, data.length * 122 + 60);
+    apps.forEach((app, i) =>
+      at(app, i ? 720 : 140, height / 2, 248, height - 60, true),
+    );
+    data.forEach((id, i) => {
+      const y = height / 2 + (i - (data.length - 1) / 2) * 122;
+      at(id, 430, y, 190, 82);
+      for (const e of exchange.filter((e) => e.to === id)) {
+        const left = e.from === apps[0],
+          send = e.type === "PROVIDES";
+        const a = left ? 264 : 596,
+          b = left ? 335 : 525;
+        path(
+          e,
+          "M" + (send ? a : b) + " " + y + " H" + (send ? b : a),
+          left ? 300 : 560,
+          y - 19,
+          send ? "Provides" : "Required by",
+        );
+      }
+    });
+  } else if (!platform) {
+    const deps = links.filter(
+      (e) =>
+        e.type === "REQUIRES" && parts.includes(e.from) && parts.includes(e.to),
+    );
+    const hub = deps[0]?.to;
+    const sources = deps.filter((e) => e.to === hub && e.from !== hub);
+    if (
+      hub &&
+      sources.length &&
+      new Set(sources.map((e) => e.from)).size === sources.length
+    ) {
+      height = Math.max(220, 130 * sources.length);
+      at(hub, 645, height / 2, 270, 94);
+      sources.forEach((e, i) => {
+        const y = height / 2 + (i - (sources.length - 1) / 2) * 130;
+        at(e.from, 195, y, 270, 94);
+        path(e, "M330 " + y + " H430 V" + height / 2 + " H510", 385, y - 16);
+      });
     }
   }
-  const simple = !architecture || !flows;
-  const connections = context.app.links.filter(
-    ([a, , b]) => !resources[b] && !closed(comp(a)) && !closed(comp(b)),
+  const structural = endpoints.filter((id) => !positioned.has(id));
+  const details = exchange.filter((e) => !used.has(e));
+  const subjects =
+    platform && apps.length === 1 && visible("Information flows")
+      ? participants
+      : details;
+  const dependencies = links.filter(
+    (e) =>
+      e.type === "REQUIRES" &&
+      parts.includes(e.from) &&
+      items[e.to]?.kind === "Component" &&
+      !used.has(e) &&
+      (!platform || !apps.length),
   );
-  const focusEdge = selected.startsWith("edge:")
-    ? selected.slice(5).split("|")
-    : null;
+  const tech = technical.filter(
+    (e) =>
+      !used.has(e) &&
+      (platform
+        ? shared &&
+          !banking &&
+          (!apps.length || [e.from, e.to].some((k) => k.includes("Platform/")))
+        : visible(isAccess(e) ? "Connectivity" : "Bindings")),
+  );
+  const connections = tech.filter(isAccess);
+  const bindings = tech.filter((e) => !isAccess(e));
+  function group(label: string, edges: Link[]) {
+    return (
+      edges.length > 0 && (
+        <section className="mx-connections">
+          <h3>{label}</h3>
+          {network(edges, label)}
+        </section>
+      )
+    );
+  }
   return (
     <div className="mx">
-      {options.length > 0 && controls}
-      {selected && (
-        <div className="mx-context" role="status">
-          <strong>
-            {focusEdge?.length === 3
-              ? describe(focusEdge[1]) +
-                " " +
-                focusEdge[0].toLowerCase().replaceAll("_", " ") +
-                " " +
-                describe(focusEdge[2])
-              : describe(selected)}
-          </strong>
-          {selected === info("payment-request") && (
-            <span>Proposed integration</span>
-          )}
-          <button onClick={() => onSelect("")}>Clear selection</button>
+      {!!controls.length && (
+        <div className="mx-tools">
+          {controls.map((k) => (
+            <button
+              key={k}
+              aria-pressed={visible(k)}
+              onClick={() =>
+                set(visible(k) ? layers.filter((x) => x !== k) : [...layers, k])
+              }
+            >
+              <span>{visible(k) && <Check />}</span>
+              {k}
+            </button>
+          ))}
         </div>
       )}
-      <div
-        className="mx-stage"
-        onClick={(e) => {
-          if (!(e.target as HTMLElement).closest("button")) onSelect("");
-        }}
-      >
-        {simple ? (
-          compact()
-        ) : (
+      {selection}
+      <div className="mx-stage">
+        {height > 0 && (
           <>
             <div className="mx-map" style={{ height }}>
-              <svg
-                aria-hidden="true"
-                viewBox={"0 0 860 " + height}
-                preserveAspectRatio="none"
-              >
+              <svg viewBox={"0 0 860 " + height} preserveAspectRatio="none">
                 <defs>
-                  {["end", "hot"].map((id) => (
+                  {["hot", "end"].map((id) => (
                     <marker
                       key={id}
                       id={"mx-" + id}
@@ -853,44 +646,198 @@ export function Maps({ context, selected, onSelect, view }: Props) {
                     </marker>
                   ))}
                 </defs>
-                <g fill="none" strokeWidth="1.4">
-                  {lines}
-                </g>
+                <g fill="none">{lines}</g>
               </svg>
               {scene}
             </div>
-            <div className="mx-small">{compact()}</div>
+            <div className="mx-small">
+              <div className="mx-rows">
+                {[...used].map(row)}
+                {[...positioned]
+                  .filter(
+                    (k) => ![...used].some((e) => e.from === k || e.to === k),
+                  )
+                  .map((k) => (
+                    <div key={k}>{card(k)}</div>
+                  ))}
+              </div>
+            </div>
           </>
         )}
-        {connectivity && !platform && (
-          <section className="mx-connections" ref={networkPanel}>
-            <h3>Intended connections</h3>
-            {connections.length ? (
-              connections.map(([src, input, dst, out, protocol]) => {
-                const r = {
-                  from: comp(src),
-                  to: comp(dst),
-                  verb: "CONNECTS_TO",
-                  caption: "Connects to",
-                };
-                return (
-                  <div key={edgeId(r)} className="mx-row">
-                    {card(r.from)}
-                    <div className="mx-link">
-                      {relationButton(r)}
-                      <ArrowRight />
-                      <small>{protocol || input + " · " + out}</small>
-                    </div>
-                    {card(r.to)}
-                  </div>
-                );
-              })
-            ) : (
-              <p>Expand the subsystems to see internal connections.</p>
-            )}
-          </section>
+        {structural.length > 0 && (
+          <div className="mx-groups">
+            {structural.map((k) => (
+              <div key={k}>{card(k, true)}</div>
+            ))}
+          </div>
         )}
+        {group("Information flow", subjects)}
+        {group("Logical requirements", dependencies)}
+        {group("Connectivity", connections)}
+        {group("Bindings", bindings)}
       </div>
     </div>
+  );
+}
+export function Inventory({ subject, view, onSelect, selected }: Props) {
+  const item = items[subject];
+  const { apps, parts, technical, active } = scopeOf(subject);
+  const rows = related(subject);
+  const shared = technical
+    .flatMap((e) => [e.from, e.to])
+    .filter((k) => k.startsWith("Platform/"));
+  const byType = (type: string) =>
+    rows.filter((e) => e.type === type && e.from === subject).map((e) => e.to);
+  function group(title: string, keys: string[]) {
+    const ids = [...new Set(keys)].filter((k) => items[k]);
+    return (
+      !!ids.length && (
+        <section className="ex-panel">
+          <div className="ex-label">{title}</div>
+          <div className="ex-rows">
+            {ids.map((k) => (
+              <button
+                key={k}
+                aria-pressed={selected === k}
+                onClick={() => onSelect(k)}
+              >
+                <AwsIcon name={items[k].metadata?.icon || "box"} />
+                <span>
+                  <b>{nameOf(k)}</b>
+                  <small>
+                    {items[k].kind}
+                    {items[k].version ? " · v" + items[k].version : ""}
+                  </small>
+                </span>
+                <ChevronRight />
+              </button>
+            ))}
+          </div>
+        </section>
+      )
+    );
+  }
+  if (view === "specification" && item.kind === "Policy")
+    return <RecordEditor record={item} view="specification" />;
+  if (view === "specification")
+    return (
+      <section className="ex-panel">
+        {!Object.keys(item.specification).length && (
+          <div className="ex-label">Record definition</div>
+        )}
+        <pre>{stringify(definitionOf(item))}</pre>
+      </section>
+    );
+  if (view === "inventory" || view === "shared")
+    return (
+      <>
+        {view === "inventory" &&
+          group(
+            "Applications",
+            apps.filter((k) => k !== subject),
+          )}
+        {view === "inventory" && group("Components", parts)}
+        {group("Shared resources", [
+          ...children(subject).filter((k) => k.startsWith("Platform/")),
+          ...shared,
+        ])}
+        {view === "shared" && !shared.length && !children(subject).length && (
+          <p>No shared resources declared.</p>
+        )}
+        {view === "inventory" &&
+          group(
+            "Named bindings",
+            [...active].filter((k) => items[k]?.kind === "Binding"),
+          )}
+        {view === "inventory" &&
+          group(
+            "Blueprints",
+            [...active].map((k) => selectionOf(k)?.blueprint),
+          )}
+      </>
+    );
+  if (view === "capabilities") {
+    const offered = byType("PROVIDES");
+    const needed = byType("REQUIRES");
+    const isCap = (k: string) => items[k]?.kind === "Capability";
+    const isInfo = (k: string) => items[k]?.kind === "Information";
+    const componentCapabilities = (type: string, direct: string[]) =>
+      links
+        .filter(
+          (e) =>
+            e.type === type &&
+            parts.includes(e.from) &&
+            isCap(e.to) &&
+            !direct.includes(e.to),
+        )
+        .map((e) => e.to);
+    const providedByComponents = componentCapabilities("PROVIDES", offered);
+    const requiredByComponents = componentCapabilities("REQUIRES", needed);
+    return (
+      <>
+        {group("Provided capabilities", offered.filter(isCap))}
+        {group("Required capabilities", needed.filter(isCap))}
+        {group("Provided by components", providedByComponents)}
+        {group("Required by components", requiredByComponents)}
+        {![
+          ...providedByComponents,
+          ...requiredByComponents,
+          ...offered,
+          ...needed,
+        ].some(isCap) && <p>No capabilities declared.</p>}
+        {group("Provided information", offered.filter(isInfo))}
+        {group("Required information", needed.filter(isInfo))}
+      </>
+    );
+  }
+  return (
+    <>
+      {view === "overview" && (
+        <section className="ex-panel">
+          <div className="ex-label">{item.kind}</div>
+          <p>
+            {item.metadata?.description ||
+              (item.kind === "Policy" ? item.lifecycle?.status : item.name)}
+          </p>
+          {item.kind === "Policy" && (
+            <>
+              {item.specification.inputs?.requirements?.map(
+                (condition: Record<string, any>) => (
+                  <p key={condition.id}>{condition.description}</p>
+                ),
+              )}
+              {item.specification.propagate && (
+                <p>
+                  Propagates along relevant paths
+                  {item.specification.permits?.length
+                    ? " · Permitted transformations · " +
+                      item.specification.permits.join(", ")
+                    : ""}
+                </p>
+              )}
+            </>
+          )}
+          {[
+            item.metadata?.owner,
+            item.metadata?.sensitivity,
+            item.metadata?.provider,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </section>
+      )}
+      {[...new Set(rows.map((e) => e.type))].map((type) => (
+        <div key={type}>
+          {group(labels[type] || type, byType(type))}
+          {group(
+            (labels[type] || type) + " · Incoming",
+            rows
+              .filter((e) => e.type === type && e.to === subject)
+              .map((e) => e.from),
+          )}
+        </div>
+      ))}
+      {!rows.length && <p>No relationships declared.</p>}
+    </>
   );
 }

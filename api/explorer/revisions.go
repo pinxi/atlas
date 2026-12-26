@@ -59,7 +59,7 @@ func selectCurrent(ctx context.Context, c Catalog, e *Entity, previous string) e
 		row.Audit["sequence"] = seq + 1
 		row.Audit["updatedAt"] = stamp
 		row.Audit["selections"] = append(list(row.Audit["selections"]), change)
-		tag, err := tx.Exec(ctx, "UPDATE atlas_records SET body=$1 WHERE kind=$2 AND id=$3 AND version=$4 AND (body#>>'{audit,sequence}')::bigint=$5", raw(row), row.Kind, row.ID, row.Version, int64(seq))
+		tag, err := tx.Exec(ctx, "UPDATE atlas_records SET body=$1 WHERE kind=$2 AND id=$3 AND version=$4 AND (body#>>'{audit,sequence}')::bigint=$5", storedBody(row), row.Kind, row.ID, row.Version, int64(seq))
 		if err != nil {
 			return err
 		}

@@ -18,6 +18,7 @@ services:
       interval: 4s
       retries: 30
   browser:
+    init: true
     profiles: [tools]
     image: mcr.microsoft.com/playwright:v1.55.0-noble
     working_dir: /src
@@ -27,7 +28,7 @@ services:
     volumes: [./web:/src, packages:/src/node_modules]
   graph:
     image: memgraph/memgraph:3.5.0
-    volumes: [contractgraph:/var/lib/memgraph]
+    volumes: [policy_graph:/var/lib/memgraph]
     healthcheck:
       test: ["CMD-SHELL","echo 'RETURN 1;' | mgconsole"]
       interval: 5s
@@ -37,7 +38,7 @@ services:
     image: postgres:16.6-bookworm
     environment:
       POSTGRES_PASSWORD: localdemo
-    volumes: [contractdata:/var/lib/postgresql/data]
+    volumes: [policy_data:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD","pg_isready","-U","postgres"]
       interval: 3s
@@ -49,7 +50,7 @@ services:
     volumes: [./api:/src,modules:/go/pkg/mod,build:/root/.cache/go-build]
 volumes:
   packages:
-  contractdata:
-  contractgraph:
+  policy_data:
+  policy_graph:
   modules:
   build:

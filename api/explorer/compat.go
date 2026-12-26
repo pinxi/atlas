@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -19,10 +20,23 @@ var presentation []byte
 func (c Catalog) blueprintMetadata(e *Entity) doc {
 	owner := str(e.Metadata["owner"])
 	status := str(e.Lifecycle["status"])
-	if status == "Draft" {
-		status = "Proposed"
+	meta := doc{"owner": owner, "purpose": e.Metadata["purpose"], "guidance": e.Metadata["guidance"], "digest": specDigest(e), "reviews": e.Governance["reviews"], "lifecycle": status, "provider": e.Metadata["provider"], "hosting": e.Metadata["hosting"], "current": e.Lifecycle["current"]}
+	// Variants are discoverable under the capability of their root pattern.
+	for e.Specification["specializes"] != nil {
+		parent := c[str(e.Specification["specializes"])]
+		if parent == nil {
+			break
+		}
+		e = parent
 	}
-	return doc{"owner": owner, "purpose": e.Metadata["purpose"], "guidance": e.Metadata["guidance"], "digest": specDigest(e), "reviews": e.Governance["reviews"], "lifecycle": status}
+	key := str(e.Metadata["primaryCapability"])
+	if implementations := list(e.Specification["implements"]); key == "" && len(implementations) == 1 {
+		key = str(obj(implementations[0])["capability"])
+	}
+	if cap := c[key]; cap != nil {
+		meta["capability"], meta["bucket"], meta["stream"] = cap.Name, cap.Metadata["bucket"], cap.Metadata["stream"]
+	}
+	return meta
 }
 
 func localPart(reference any) string {
@@ -55,6 +69,10 @@ func (c Catalog) workspace() (*workspace, error) {
 		return str(e.Metadata["owner"])
 	}
 	selected := map[string]doc{}
+	connections := doc{}
+	stateItems := doc{}
+	w.Data["stateItems"] = stateItems
+	w.Data["connections"] = connections
 	selectedKeys := map[string]string{}
 	aliases := func(v any) []string {
 		out := []string{}
@@ -89,7 +107,7 @@ func (c Catalog) workspace() (*workspace, error) {
 		k, s := e.alias(), e.Specification
 		switch e.Kind {
 		case "Blueprint":
-			resolved, err := c.resolve(e.Key())
+			resolved, err := c.effective(e.Key())
 			if err != nil {
 				return nil, err
 			}
@@ -102,7 +120,12 @@ func (c Catalog) workspace() (*workspace, error) {
 					continue
 				}
 				prod := get(sel["product"])
-				for _, res := range list(sel["resources"]) {
+				nodes := list(sel["resources"])
+				if len(nodes) == 0 {
+					icon := cmp.Or(str(prod.Metadata["icon"]), str(e.Metadata["icon"]), "vpc")
+					nodes = []any{doc{"id": "product-" + prod.ID, "name": prod.Name, "icon": icon, "type": "product"}}
+				}
+				for _, res := range nodes {
 					node := obj(res)
 					alias := str(node["id"])
 					resources = append(resources, alias)
@@ -114,9 +137,6 @@ func (c Catalog) workspace() (*workspace, error) {
 					services[alias] = raw(row)
 				}
 			}
-			if len(resources) == 0 && strings.HasPrefix(e.ID, "managed-") {
-				continue
-			}
 			inputs := doc{}
 			for f, v := range obj(iface["inputs"]) {
 				if d := obj(v); d != nil {
@@ -124,39 +144,33 @@ func (c Catalog) workspace() (*workspace, error) {
 				}
 				inputs[f] = v
 			}
-			bp := doc{"id": e.ID, "name": e.Name, "version": e.Version, "metadata": c.blueprintMetadata(e), "icon": e.Metadata["icon"], "family": arch["family"], "inputs": inputs, "outputs": obj(s["interfaces"])["outputs"], "services": resources, "definition": s, "effective": eff}
+			if iface == nil {
+				iface = doc{"inputs": doc{}, "outputs": []any{}}
+				eff["interfaces"] = iface
+			}
+			effectiveYaml := render(eff)
+			legacyOutputs := outputNames(obj(s["interfaces"])["outputs"])
+			if obj(iface["outputs"]) != nil {
+				legacyOutputs = outputNames(iface["outputs"])
+				if slices.Contains(legacyOutputs, "writer") {
+					legacyOutputs = append([]string{"writer"}, slices.DeleteFunc(legacyOutputs, func(name string) bool { return name == "writer" })...)
+				}
+				iface["outputs"] = legacyOutputs
+			}
+			bp := doc{"id": e.ID, "name": e.Name, "version": e.Version, "metadata": c.blueprintMetadata(e), "icon": e.Metadata["icon"], "family": arch["family"], "inputs": inputs, "outputs": legacyOutputs, "services": resources, "definition": s, "effective": eff}
 			if arch["ingress"] != nil {
 				bp["ingress"] = arch["ingress"]
 			}
-			// The original inspector uses display names and typed input descriptions.
-			display := doc{"name": e.Name, "version": e.Version, "consumable": s["abstract"] == false, "architecture": s["architecture"]}
-			if parent := c[str(s["specializes"])]; parent != nil {
-				display["specializes"] = parent.Name + "@" + parent.Version
-			}
-			if s["configuration"] != nil {
-				display["configuration"] = s["configuration"]
-			}
-			typed := doc{}
-			for field, val := range inputs {
-				switch val.(type) {
-				case string:
-					typed[field] = doc{"type": val}
-				case bool:
-					typed[field] = doc{"type": "boolean", "fixed": true, "default": val}
-				case float64:
-					typed[field] = doc{"type": "number", "fixed": true, "default": val}
-				}
-			}
-			display["interfaces"] = doc{"inputs": typed, "outputs": obj(s["interfaces"])["outputs"]}
 			bp["record"] = e.Key()
-			bp["display"] = display
+			bp["definitionYaml"] = render(s)
+			bp["effectiveYaml"] = effectiveYaml
 			bp["origins"] = resolved.Origins
 			catalog[k] = raw(bp)
 			if k == "compute" {
 				w.Data["defaults"] = eff["configuration"]
 			}
 		case "Platform":
-			if e.Lifecycle["current"] != true {
+			if e.Lifecycle["current"] != true || len(list(s["includes"])) == 0 {
 				continue
 			}
 			platforms[k] = raw(doc{"record": e.Key(), "title": e.Name, "owner": owner(e), "apps": aliases(s["includes"]), "states": e.Metadata["states"]})
@@ -188,10 +202,20 @@ func (c Catalog) workspace() (*workspace, error) {
 			}
 			objects[k] = raw(information{ID: k, Name: e.Name, Classification: str(obj(s["architecture"])["classification"]), Version: e.Version})
 		case "Contract":
+			if e.Lifecycle["supersededBy"] != nil {
+				continue
+			}
+			effective, err := c.effective(e.Key())
+			if err != nil {
+				return nil, err
+			}
 			names := []string{}
 			stages := doc{}
 			for _, row := range list(s["states"]) {
 				state := obj(row)
+				if ps := refs(state["platforms"]); len(ps) > 0 && len(list(get(ps[0]).Specification["includes"])) == 0 {
+					continue
+				}
 				label := str(state["id"])
 				meta := obj(state["metadata"])
 				for _, ref := range slices.Concat(refs(state["applications"]), refs(state["platforms"])) {
@@ -207,22 +231,65 @@ func (c Catalog) workspace() (*workspace, error) {
 						}
 					}
 				}
-				// The original fixed diagrams use the proposal for S5 and the draft for p4.
-				if e.Lifecycle["current"] != true && !(e.ID == "orders" && label == "S5" && e.Version == "1.1.0") && !(e.ID == "banking" && label == "p4" && e.Version == "1.1.0") {
-					continue
-				}
-				if e.ID == "banking" && label == "p4" && e.Version == "1.0.0" {
+				// S5 is pinned to the proposed Orders revision by Ecommerce P5.
+				if e.Lifecycle["current"] != true && !(e.ID == "orders" && label == "S5" && e.Version == "1.1.0") {
 					continue
 				}
 				if obj(state["boundary"])["coverage"] == "partial" {
 					continue
 				}
 				id := e.ID + "/" + label
+				if len(list(state["platforms"])) > 0 {
+					id = first(state["platforms"]).alias() + "/" + label
+				} else if len(list(state["applications"])) == 1 {
+					id = first(state["applications"]).ID + "/" + label
+				}
+				resolvedState := contractState(&Entity{Specification: effective.Specification}, label, "")
+
+				state = maps.Clone(state)
+				state["representations"] = resolvedState["representations"]
+				state["bindings"] = resolvedState["bindings"]
 				selected[id] = state
 				selectedKeys[e.Key()+"#"+label] = id
 				items := map[string]doc{}
-				for _, x := range list(state["realizations"]) {
-					items[str(obj(x)["id"])] = obj(x)
+				slots := canvasEndpoints(state)
+				endpoint := func(key string) string { return cmp.Or(slots[key], key) }
+				resources := doc{}
+				for _, x := range list(state["implementations"]) {
+					item := obj(x)
+					key := str(item["id"])
+					items[key] = item
+					slot := slots[key]
+					if slot == "" {
+						continue
+					}
+					entry := maps.Clone(obj(obj(w.Data["items"])[slot]))
+					if entry == nil {
+						continue
+					}
+					entry["name"], entry["implementation"], entry["blueprint"] = item["name"], key, item["blueprint"]
+					entry["yaml"] = render(item)
+					effective := maps.Clone(item)
+					for _, r := range list(resolvedState["implementations"]) {
+						if obj(r)["id"] == key {
+							effective = maps.Clone(obj(r))
+							break
+						}
+					}
+					for _, v := range list(resolvedState["bindings"]) {
+						b := obj(v)
+						if b["from"] != key {
+							continue
+						}
+						if export := obj(obj(resolvedState["providerEvidence"])[str(b["to"])+"."+str(b["output"])]); export != nil {
+							effective["provider"] = export
+						}
+					}
+					entry["effectiveYaml"] = render(effective)
+					resources[slot] = entry
+				}
+				if len(resources) > 0 {
+					stateItems[id] = resources
 				}
 				subject := func(id any) string {
 					refs := refs(items[str(id)]["subjects"])
@@ -231,111 +298,133 @@ func (c Catalog) workspace() (*workspace, error) {
 					}
 					return ""
 				}
+				paths := []doc{}
+				for _, edge := range list(resolvedState["connectivity"]) {
+					link := maps.Clone(obj(edge))
+					link["from"] = endpoint(str(link["from"]))
+					link["to"] = endpoint(str(link["to"]))
+					link["source"] = subject(link["from"])
+					link["target"] = subject(link["to"])
+					paths = append(paths, link)
+				}
+				connections[id] = paths
 				if len(list(state["platforms"])) > 0 {
 					a := first(state["platforms"])
 					platformRecords[id] = a.Key()
 					p := scope{Platform: a.alias(), Pin: label, Members: map[string]string{}, Bindings: [][]string{}}
+					for _, selection := range obj(obj(s["selections"])[label]) {
+						contract, st, _ := strings.Cut(str(selection), "#")
+						for _, app := range refs(contractState(c[contract], st, "")["applications"]) {
+							appID := c[app].ID
+							p.Members[appID] = appID + "/" + st
+						}
+					}
 					for appID, pin := range obj(meta["members"]) {
 						p.Members[appID] = appID + "/" + str(pin)
+					}
+					topics := map[string]string{}
+					for _, rep := range list(state["representations"]) {
+						if key := str(obj(rep)["id"]); key != "" {
+							topics[key] = str(obj(obj(rep)["configuration"])["topic"])
+						}
 					}
 					for _, x := range list(state["bindings"]) {
 						b := obj(x)
 						f := subject(b["from"])
 						t := items[str(b["to"])]
-						if f == "" || t["externalRef"] == nil || a.ID != "banking" {
+						if f == "" || t == nil || slots[str(b["to"])] == "" || a.ID != "banking" {
 							continue
 						}
 						appID, _, _ := strings.Cut(strings.TrimPrefix(f, "Application/"), "#")
-						p.Bindings = append(p.Bindings, []string{appID, localPart(f), str(b["input"]), str(t["name"]), cmp.Or(str(obj(b["properties"])["consumerGroup"]), str(obj(b["properties"])["value"]))})
+						p.Bindings = append(p.Bindings, []string{appID, localPart(f), str(b["input"]), str(t["name"]), cmp.Or(str(obj(b["properties"])["consumerGroup"]), topics[str(b["representation"])], str(obj(b["properties"])["value"]))})
 					}
 					w.Scopes = append(w.Scopes, p)
 					continue
 				}
-				if len(list(state["applications"])) != 1 {
-					continue
-				}
-				a := first(state["applications"])
-				groups := refs(w.Data["groups"])
-				pins := make([]int, len(groups))
-				definitions := doc{}
-				parts := []doc{}
-				links := [][]string{}
-				direct := []declaration{}
-				for _, x := range list(state["realizations"]) {
-					r := obj(x)
-					comp := localPart(subject(r["id"]))
-					if comp == "" {
-						continue
-					}
-					group := str(obj(r["metadata"])["group"])
-					rev := int(number(obj(r["metadata"])["revision"]))
-					if index := slices.Index(groups, group); index >= 0 {
-						pins[index] = rev
-					}
-					if definitions[group] == nil {
-						definitions[group] = doc{"specifies": a.Key(), "components": []any{}}
-					}
-					sub := obj(definitions[group])
-					sub["components"] = append(list(sub["components"]), doc{"id": comp, "name": r["name"], "specifies": a.Key() + "#" + comp, "requires": []string{str(r["blueprint"])}, "configuration": r["configuration"]})
-					parts = append(parts, doc{"key": comp, "name": r["name"], "group": group, "rev": rev, "role": roles[a.Key()+"#"+comp], "bp": get(r["blueprint"]).alias()})
-				}
-				if a.ID == "orders" {
-					specs[label] = definitions
-					for _, v := range obj(w.Data["states"]) {
-						if obj(v)["id"] == label {
-							obj(v)["pins"] = pins
-							obj(v)["snapshotVersion"] = meta["version"]
-							obj(v)["version"] = a.Version
-						}
-					}
-				}
-				for _, x := range list(state["bindings"]) {
-					b := obj(x)
-					from, to := localPart(subject(b["from"])), localPart(subject(b["to"]))
-					if from == "" || to == "" {
-						continue
-					}
-					link := []string{from, str(b["input"]), to, str(b["output"])}
-					for _, y := range list(state["connectivity"]) {
-						d := obj(y)
-						if d["from"] != b["from"] || d["to"] != b["to"] {
-							continue
-						}
-						text := strings.ToUpper(str(d["protocol"]))
-						if text == "ORACLE" {
-							text = "Oracle TCPS"
-						}
-						if port := number(d["port"]); port > 0 {
-							if text == "HTTPS" {
-								text += fmt.Sprintf(" · %.0f", port)
-							} else {
-								text += fmt.Sprintf(" %.0f · TLS", port)
+				for _, member := range refs(state["applications"]) {
+					a := get(member)
+					id := a.ID + "/" + label
+					owns := func(ref string) bool { return strings.HasPrefix(ref, "Application/"+a.ID+"#") }
+					if len(list(state["applications"])) > 1 {
+						selected[id] = state
+						internal := []doc{}
+						for _, edge := range paths {
+							if owns(str(edge["source"])) && owns(str(edge["target"])) {
+								internal = append(internal, edge)
 							}
 						}
-						link = append(link, text)
-						break
+						connections[id] = internal
 					}
-					links = append(links, link)
-				}
-				for _, z := range list(a.Specification["components"]) {
-					cmp := obj(z)
-					for _, verb := range []string{"consumes", "produces"} {
-						for _, ref := range refs(cmp[verb]) {
-							direct = append(direct, declaration{str(cmp["id"]), strings.ToUpper(verb), get(ref).alias()})
+					groups := refs(w.Data["groups"])
+					pins := make([]int, len(groups))
+					definitions := doc{}
+					parts := []doc{}
+					links := [][]string{}
+					direct := []declaration{}
+					for _, x := range list(state["implementations"]) {
+						r := obj(x)
+						comp := localPart(subject(r["id"]))
+						if comp == "" || !owns(subject(r["id"])) {
+							continue
+						}
+						group := str(obj(r["metadata"])["group"])
+						rev := int(number(obj(r["metadata"])["revision"]))
+						if index := slices.Index(groups, group); index >= 0 {
+							pins[index] = rev
+						}
+						if definitions[group] == nil {
+							definitions[group] = doc{"specifies": a.Key(), "components": []any{}}
+						}
+						sub := obj(definitions[group])
+						sub["components"] = append(list(sub["components"]), doc{"id": comp, "name": r["name"], "specifies": a.Key() + "#" + comp, "requires": []string{str(r["blueprint"])}, "configuration": r["configuration"]})
+						parts = append(parts, doc{"key": comp, "name": r["name"], "group": group, "rev": rev, "role": roles[a.Key()+"#"+comp], "bp": get(r["blueprint"]).alias()})
+					}
+					if a.ID == "orders" {
+						specs[label] = definitions
+						for _, v := range obj(w.Data["states"]) {
+							if obj(v)["id"] == label {
+								obj(v)["pins"] = pins
+								obj(v)["snapshotVersion"] = meta["version"]
+								obj(v)["version"] = a.Version
+							}
 						}
 					}
+					for _, x := range list(state["bindings"]) {
+						b := obj(x)
+						from, to := localPart(subject(b["from"])), localPart(subject(b["to"]))
+						if from == "" || to == "" || !owns(subject(b["from"])) || !owns(subject(b["to"])) {
+							continue
+						}
+						link := []string{from, str(b["input"]), to, str(b["output"])}
+						links = append(links, link)
+					}
+					for _, z := range list(a.Specification["components"]) {
+						cmp := obj(z)
+						for _, verb := range []string{"consumes", "produces"} {
+							for _, ref := range refs(cmp[verb]) {
+								direct = append(direct, declaration{str(cmp["id"]), strings.ToUpper(verb), get(ref).alias()})
+							}
+						}
+					}
+					for _, d := range list(state["direct"]) {
+						x := obj(d)
+						if !owns(str(x["from"])) {
+							continue
+						}
+						direct = append(direct, declaration{localPart(x["from"]), str(x["relationship"]), get(x["to"]).alias()})
+					}
+					flows := aliases(state["workflows"])
+					if len(list(state["applications"])) > 1 {
+						flows = nil
+					} // Cross-application steps stay on the combined state.
+					activities[id] = raw(doc{"workflows": flows, "direct": direct})
+					snapshots[id] = raw(doc{"record": a.Key(), "name": a.Name, "owner": owner(a), "cap": first(a.Specification["provides"]).Name, "snapshot": label, "parts": parts, "links": links, "flow": meta["flow"]})
+					var view app
+					if err := json.Unmarshal(snapshots[id], &view); err != nil {
+						return nil, err
+					}
+					w.Apps[id] = view
 				}
-				for _, d := range list(state["direct"]) {
-					x := obj(d)
-					direct = append(direct, declaration{localPart(x["from"]), str(x["relationship"]), get(x["to"]).alias()})
-				}
-				activities[id] = raw(doc{"workflows": aliases(state["workflows"]), "direct": direct})
-				snapshots[id] = raw(doc{"record": a.Key(), "name": a.Name, "owner": owner(a), "cap": first(a.Specification["provides"]).Name, "snapshot": label, "parts": parts, "links": links, "flow": meta["flow"]})
-				var view app
-				if err := json.Unmarshal(snapshots[id], &view); err != nil {
-					return nil, err
-				}
-				w.Apps[id] = view
 			}
 			agreements[e.Key()] = doc{"name": e.Name, "subjects": strings.Join(names, ", "), "version": e.Version, "status": e.Lifecycle["status"]}
 			if e.ID == "orders" {
@@ -360,7 +449,7 @@ func (c Catalog) workspace() (*workspace, error) {
 	for ref, alias := range selectedKeys {
 		record, state, _ := strings.Cut(ref, "#")
 		components := doc{}
-		for _, value := range list(selected[alias]["realizations"]) {
+		for _, value := range list(selected[alias]["implementations"]) {
 			r := obj(value)
 			for _, subject := range refs(r["subjects"]) {
 				k := localPart(subject)
@@ -372,6 +461,20 @@ func (c Catalog) workspace() (*workspace, error) {
 			}
 		}
 		contractStates[alias] = doc{"contract": record, "state": state, "components": components}
+		if len(list(selected[alias]["platforms"])) == 0 && len(list(selected[alias]["applications"])) > 1 {
+			for _, member := range refs(selected[alias]["applications"]) {
+				app := get(member).ID
+				parts := doc{}
+				for _, row := range list(selected[alias]["implementations"]) {
+					for _, subject := range refs(obj(row)["subjects"]) {
+						if strings.HasPrefix(subject, "Application/"+app+"#") {
+							parts[localPart(subject)] = obj(row)["id"]
+						}
+					}
+				}
+				contractStates[app+"/"+state] = doc{"contract": record, "state": state, "components": parts}
+			}
+		}
 	}
 	w.Data["contractStates"] = contractStates
 	w.Data["snapshots"] = snapshots
@@ -385,25 +488,34 @@ func (c Catalog) workspace() (*workspace, error) {
 	// An application snapshot can be selected by several platform revisions.
 	// The compatibility view must never guess between divergent shared targets.
 	shared := map[string]map[string]string{}
+	representations := map[string]map[string][]doc{}
 	for id, state := range selected {
-		for _, r := range list(state["realizations"]) {
+		aliases := canvasEndpoints(state)
+		for _, r := range list(state["implementations"]) {
 			item := obj(r)
 			key := str(item["id"])
-			if item["externalRef"] != nil && id == "banking/p3" {
-				if entry := obj(obj(w.Data["items"])[key]); entry != nil {
-					entry["name"] = item["name"]
-					entry["yaml"] = render(item)
-					entry["effectiveYaml"] = render(item)
-				}
-			}
 			for _, rep := range list(state["representations"]) {
 				b := obj(rep)
 				if b["implementation"] != key {
 					continue
 				}
 				info := get(b["object"]).alias()
+				if representations[id] == nil {
+					representations[id] = map[string][]doc{}
+				}
+				entry := doc{"id": b["id"], "role": b["role"], "implementation": cmp.Or(aliases[key], key), "name": item["name"], "blueprint": item["blueprint"], "configuration": b["configuration"]}
+				if b["derivation"] != nil {
+					entry["derivation"] = b["derivation"]
+				}
+				for _, edge := range list(state["bindings"]) {
+					binding := obj(edge)
+					if binding["from"] == key && binding["input"] == "replicationSource" {
+						entry["replication"] = doc{"source": binding["to"], "mode": obj(binding["properties"])["mode"]}
+					}
+				}
+				representations[id][info] = append(representations[id][info], entry)
 				if len(list(state["platforms"])) > 0 {
-					if item["externalRef"] != nil {
+					if item["externalRef"] != nil || b["role"] == "transport" {
 						if shared[id] == nil {
 							shared[id] = map[string]string{}
 						}
@@ -424,6 +536,7 @@ func (c Catalog) workspace() (*workspace, error) {
 		}
 	}
 	w.Data["sharedInformationBindings"] = shared
+	w.Data["informationRepresentations"] = representations
 	for id, a := range w.Activities {
 		for i, x := range a.Information {
 			if x.Binding != "" {
@@ -449,4 +562,32 @@ func (c Catalog) workspace() (*workspace, error) {
 		}
 	}
 	return w, invalid
+}
+
+// Layout slots follow the selected interfaces, independently of local IDs.
+func canvasEndpoints(state doc) map[string]string {
+	aliases := map[string]string{}
+	for _, v := range list(state["implementations"]) {
+		if r := obj(v); r["externalRef"] != nil {
+			aliases[str(r["id"])] = str(r["id"])
+		}
+	}
+	for _, v := range list(state["bindings"]) {
+		b := obj(v)
+		from, to := str(b["from"]), str(b["to"])
+		switch b["input"] {
+		case "broker":
+			if strings.HasPrefix(to, "Platform/") {
+				aliases[from] = "msk"
+				aliases[to] = "msk"
+			}
+		case "gateway":
+			if strings.HasPrefix(to, "Platform/") {
+				aliases[from] = "apigee"
+			}
+		case "cache":
+			aliases[to] = "cache"
+		}
+	}
+	return aliases
 }

@@ -147,12 +147,21 @@ func (s searchScope) boundaries(c Catalog, nodes map[string]doc, edges []Edge) (
 	slices.Sort(roots)
 	next := map[string][]string{}
 	for _, e := range edges {
+		if e.Relationship == "DERIVED_FROM" {
+			continue
+		}
 		if k := str(e.Properties["scope"]); k != "" {
 			next[k] = append(next[k], e.From, e.To)
+			// Follow only the selected external implementation and its pattern.
+			// Adding the provider state exposes the connecting REQUIRES edge
+			// without pulling unrelated implementations into this scope.
+			if pin := str(e.Properties["provider_state"]); pin != "" {
+				next[k] = append(next[k], pin, str(e.Properties["provider_blueprint"]))
+			}
 			continue
 		}
 		switch e.Relationship {
-		case "DERIVED_FROM", "PERFORMS":
+		case "PERFORMS":
 		default:
 			next[e.From] = append(next[e.From], e.To)
 		}
@@ -178,9 +187,14 @@ func (s searchScope) boundaries(c Catalog, nodes map[string]doc, edges []Edge) (
 				continue
 			}
 			allowed[k] = true
-			if nodes[k]["kind"] == "Application" && (bounded || slices.Contains(refs(state["externalReferences"]), k)) {
+			// Incorporated state identities are visible, but their implementations
+			// are already materialized under the root scope.
+			if k != root && nodes[k]["kind"] == "ArchitectureState" {
+				continue
+			}
+			if (nodes[k]["kind"] == "Application" || nodes[k]["kind"] == "Platform") && (bounded || slices.Contains(refs(state["externalReferences"]), k)) {
 				for _, child := range next[k] {
-					if nodes[child]["kind"] != "Subsystem" && nodes[child]["kind"] != "Component" {
+					if nodes[child]["kind"] != "Subsystem" && nodes[child]["kind"] != "Component" && nodes[child]["kind"] != "Application" {
 						todo = append(todo, child)
 					}
 				}
@@ -246,7 +260,7 @@ func (q dataSearch) search(c Catalog, nodes map[string]doc, edges []Edge) (*sear
 	if len(q.Trace.Steps) > 6 || len(q.HasRelationship) > 16 || q.Trace.RequirePath && len(q.Trace.Steps) == 0 {
 		return nil, fmt.Errorf("choose up to six trace steps and sixteen conditions")
 	}
-	if !slices.Contains([]string{"", "all", "latest", "published"}, f.Versions) {
+	if !slices.Contains([]string{"", "all", "latest", "published", "active"}, f.Versions) {
 		return nil, fmt.Errorf("invalid revision filter")
 	}
 	for _, step := range slices.Concat(q.Trace.Steps, q.HasRelationship) {
@@ -276,15 +290,20 @@ func (q dataSearch) search(c Catalog, nodes map[string]doc, edges []Edge) (*sear
 		}
 		n["version"] = e.Version
 		n["status"] = e.Lifecycle["status"]
+		n["current"] = e.Lifecycle["current"] == true && e.Lifecycle["supersededBy"] == nil
+		n["supersededBy"] = e.Lifecycle["supersededBy"]
 		n["icon"] = str(e.Metadata["icon"])
 		n["owner"] = str(e.Metadata["owner"])
 		if n["owner"] == "" {
 			n["owner"] = str(obj(e.Metadata["ownership"])["technical"])
 		}
-		if n["kind"] == "Realization" {
+		if n["owner"] == "" && n["kind"] == "Contract" && activeRevision(e) {
+			n["owner"] = "Owner unconfirmed"
+		}
+		if n["kind"] == "Implementation" {
 			_, local, _ := strings.Cut(k, "#")
 			state, id, _ := strings.Cut(local, "/")
-			for _, v := range list(contractState(e, state, "")["realizations"]) {
+			for _, v := range list(contractState(e, state, "")["implementations"]) {
 				row := obj(v)
 				if row["id"] == id {
 					ref := obj(row["externalRef"])
@@ -328,9 +347,12 @@ func (q dataSearch) search(c Catalog, nodes map[string]doc, edges []Edge) (*sear
 		e := c[parent]
 		if e == nil {
 			// Stable identities have neither a revision nor governance.
-			if n["kind"] == "Identity" && f.Approval == "" && f.Eligibility == "" && f.Versions != "latest" && f.matches(n, nil, nil, text) {
+			if n["kind"] == "Identity" && f.Approval == "" && f.Eligibility == "" && f.Versions != "latest" && f.Versions != "active" && f.matches(n, nil, nil, text) {
 				candidates[k] = true
 			}
+			continue
+		}
+		if f.Versions == "active" && !activeRevision(e) {
 			continue
 		}
 		var classes []doc

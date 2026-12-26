@@ -1,0 +1,85 @@
+kind: Contract
+id: orders-database
+version: 0.1.0
+name: Order Ledger Database Selection
+metadata:
+  owner: Order Engineering
+  description: Compare two managed PostgreSQL offerings against the same Oracle baseline.
+  scenarioTitles:
+    aurora: Move Order Ledger from Oracle to Managed Aurora
+    rds: Move Order Ledger from Oracle to Managed RDS
+lifecycle: {status: Draft, current: false, support: Supported}
+governance: {approvals: [], certifications: [], exceptions: [], evidence: []}
+specification:
+  specifies: [Application/orders#db, Application/orders#batch]
+  baseline: {id: S2, basedOn: 'Contract/orders/1.0.0#S2'}
+  target:
+    id: aurora
+    decision: proposed
+    implementations:
+      orders-db:
+        configuration: {engine: postgresql, multiAZ: true, dedicatedReader: true}
+    bindings:
+      Application/orders#api.database: {to: Application/orders#db, output: writer}
+      Application/orders#batch.database: {to: Application/orders#db, output: reader}
+    remove:
+      connectivity:
+        - {from: orders-api, to: orders-db}
+        - {from: orders-batch, to: orders-db}
+  options:
+    aurora:
+      name: Managed Aurora
+      implementations:
+        orders-db: {blueprint: Blueprint/managed-aurora/1.0.0}
+    rds:
+      name: Managed RDS
+      implementations:
+        orders-db: {blueprint: Blueprint/managed-rds/1.0.0}
+  scope:
+    objective: Modernize the Order Ledger and isolate reporting reads while preserving financial integrity.
+    capabilities:
+      - {capability: Capability/order-processing/1.0.0, intent: preserve}
+    exclusions:
+      - {id: EX01, description: Preserve all application hosting and Billing selections.}
+  mappings:
+    - {id: M01, subject: Application/orders#db, disposition: modernize}
+    - id: M02
+      disposition: modernize
+      relationship: {type: BINDS_TO, from: Application/orders#batch, input: database, to: Application/orders#db}
+  dependencies: []
+  assumptions: []
+  constraints: []
+  risks:
+    - id: R01
+      description: Replica lag may delay a committed order in a report.
+      affects: [M02]
+      impact: Stale financial totals
+      mitigation: Reconcile a known set of orders at a common cutoff.
+  requirements:
+    - id: REQ01
+      category: Functional
+      intent: preserve
+      description: Use encrypted Multi-AZ PostgreSQL with a writer for Orders API and a dedicated reader for Reporting.
+      mappings: [M01, M02]
+      acceptanceCriteria:
+        - id: AC01
+          description: All committed orders appear exactly once in Reporting within 60 seconds.
+          measurement: {metric: maximumLag, operator: atMost, value: 60, unit: seconds}
+        - id: AC02
+          description: Reconcile order IDs and totals by currency at the same cutoff with zero differences.
+          measurement: {metric: reconciliationExceptions, operator: equals, value: 0}
+  testing:
+    - id: TEST01
+      category: Integration
+      description: Trace order placement through the writer and reconcile the reader against the source.
+      criteria: [AC01, AC02]
+  evidenceRequirements:
+    - {id: ER01, classification: IntegrationReport, issuer: Engineering, tests: [TEST01]}
+  approvalRequirements:
+    - {id: AP01, domain: Architecture, purpose: Agreement, authority: Architecture Review Board, scope: EntireContract}
+    - {id: AP02, domain: Operations, purpose: Acceptance, authority: Commerce Operations, criteria: [AC01, AC02]}
+provenance: {}
+audit:
+  sequence: 1
+  createdAt: '2026-12-18T12:00:00Z'
+  updatedAt: '2026-12-18T12:00:00Z'

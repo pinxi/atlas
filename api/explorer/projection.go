@@ -17,7 +17,7 @@ type technical struct {
 	Architecture, Configuration, Constraints, Implementation doc
 	Interfaces                                               struct {
 		Inputs  doc
-		Outputs []string
+		Outputs any
 	}
 	Includes []struct {
 		ID, Product, Blueprint, Role string
@@ -44,7 +44,7 @@ func (p *projection) blueprint(c Catalog, key string) (resolved, error) {
 	if p.blueprints == nil {
 		p.blueprints = map[string]resolved{}
 	}
-	value, err := c.resolve(key)
+	value, err := c.effective(key)
 	if err == nil {
 		p.blueprints[key] = value
 	}
@@ -175,8 +175,8 @@ func (c Catalog) validateRelationships(p *projection) error {
 				continue
 			}
 			count := counts[counter{key, r.verb}]
-			required := r.size.requiredWithout
-			if !r.size.allows(count) || required != "" && count == 0 && counts[counter{key, required}] == 0 {
+
+			if !r.size.allows(count) {
 				return fmt.Errorf("%s: invalid %s cardinality", key, r.verb)
 			}
 		}
@@ -232,7 +232,7 @@ func (c Catalog) projectRecord(e *Entity, p *projection) error {
 			if c[to] == nil || !accepts(rule.target, c[to].Kind, true) || slices.Contains(targets[:i], to) {
 				return invalid(rel + " reference " + to)
 			}
-			if c[to].Kind == "Capability" && rel != "INCLUDES" && (e.Kind == "Blueprint" || e.Kind == "Product") != (c[to].Metadata["classification"] == "Technical") {
+			if c[to].Kind == "Capability" && rel != "INCLUDES" && (e.Kind == "Blueprint" || e.Kind == "Product" || e.Kind == "Platform") != (c[to].Metadata["classification"] == "Technical") {
 				return invalid("wrong capability classification " + to)
 			}
 			p.add(from, rel, to, nil)
@@ -277,8 +277,8 @@ func (c Catalog) projectRecord(e *Entity, p *projection) error {
 		return links(k, "INCLUDES", linksSpec.Includes)
 	case "Product":
 		var v struct {
-			Provides     []string
-			Architecture doc
+			Provides                      []string
+			Architecture, Characteristics doc
 		}
 		if err := decode(s, &v); err != nil {
 			return err
@@ -292,7 +292,10 @@ func (c Catalog) projectRecord(e *Entity, p *projection) error {
 		if b.Abstract == nil {
 			return invalid("missing abstract flag")
 		}
-		var constraints struct{ Fixed, Overrides []string }
+		var constraints struct {
+			Fixed, Overrides []string
+			Validation       doc
+		}
 		if b.Constraints != nil {
 			if err := decode(b.Constraints, &constraints); err != nil {
 				return err
@@ -304,8 +307,12 @@ func (c Catalog) projectRecord(e *Entity, p *projection) error {
 				}
 			}
 		}
-		for i, out := range b.Interfaces.Outputs {
-			if !token.MatchString(out) || slices.Contains(b.Interfaces.Outputs[:i], out) {
+		if v := b.Interfaces.Outputs; v != nil && obj(v) == nil && list(v) == nil {
+			return invalid("expected output names or definitions")
+		}
+		outputs := outputNames(b.Interfaces.Outputs)
+		for i, out := range outputs {
+			if !token.MatchString(out) || slices.Contains(outputs[:i], out) {
 				return invalid("duplicate or invalid output " + out)
 			}
 		}
@@ -335,14 +342,37 @@ func (c Catalog) projectRecord(e *Entity, p *projection) error {
 		if err != nil {
 			return err
 		}
+		if !*b.Abstract && len(list(effective.Specification["includes"])) == 0 {
+			return invalid("concrete Blueprint needs an included or inherited Product or Blueprint")
+		}
+		if primary, ok := e.Metadata["primaryCapability"]; ok && !slices.ContainsFunc(list(effective.Specification["implements"]), func(v any) bool { return obj(v)["capability"] == primary }) {
+			return invalid("primary capability must be implemented")
+		}
+		contributions := map[string]doc{}
 		for _, row := range list(effective.Specification["includes"]) {
-			names[str(obj(row)["id"])] = true
+			contributions[str(obj(row)["id"])] = obj(row)
+
 		}
 		caps := []string{}
 		for _, v := range b.Implements {
 			for i, x := range v.Through {
-				if !names[x] || slices.Contains(v.Through[:i], x) {
+				if contributions[x] == nil || slices.Contains(v.Through[:i], x) {
 					return invalid("contribution " + x)
+				}
+				part := contributions[x]
+				var support []string
+				if nested := obj(part["effective"]); nested != nil {
+					for _, impl := range list(nested["implements"]) {
+						support = append(support, str(obj(impl)["capability"]))
+					}
+				} else if product := c[str(part["product"])]; product != nil {
+					support = refs(product.Specification["provides"])
+				}
+				if len(support) == 0 {
+					return invalid("missing capability evidence for " + x)
+				}
+				if !slices.Contains(support, v.Capability) {
+					return invalid(x + " does not support " + v.Capability)
 				}
 			}
 			caps = append(caps, v.Capability)
@@ -376,26 +406,15 @@ func (c Catalog) projectRecord(e *Entity, p *projection) error {
 				return invalid("interface input " + name)
 			}
 		}
-	case "Platform":
-		var v struct{ Includes []string }
-		if err := decode(s, &v); err != nil {
-			return err
-		}
-		seen := map[string]bool{}
-		for _, r := range v.Includes {
-			if !check(r, "Application") || seen[c[r].ID] {
-				return invalid("application pin " + r)
-			}
-			seen[c[r].ID] = true
-		}
-		return links(k, "INCLUDES", v.Includes)
-	case "Application":
+	case "Platform", "Application":
 		var v struct {
+			Includes   []string
 			Provides   []string
 			Components []struct {
 				ID, Name, Role, Description  string
-				Metadata                     doc
+				Metadata, Interfaces         doc
 				Provides, Produces, Consumes []string
+				Requires                     []struct{ Target, Operation string }
 				Information                  []struct{ Object, Role string }
 			}
 			Subsystems []struct {
@@ -406,10 +425,38 @@ func (c Catalog) projectRecord(e *Entity, p *projection) error {
 		if err := decode(s, &v); err != nil {
 			return err
 		}
-		if len(v.Components) == 0 {
-			return invalid("empty application")
+		if e.Kind == "Platform" {
+			if len(v.Subsystems) > 0 || len(v.Components)+len(v.Provides)+len(v.Includes) == 0 {
+				return invalid("platform requires members, components or capabilities")
+			}
+			seen := map[string]bool{}
+			for _, r := range v.Includes {
+				if !check(r, "Application") || seen[c[r].ID] {
+					return invalid("application pin " + r)
+				}
+				seen[c[r].ID] = true
+				for _, cap := range refs(c[r].Specification["provides"]) {
+					p.add(k, "PROVIDES", cap, doc{"origin": "derived", "via": r})
+				}
+			}
+			if err := links(k, "INCLUDES", v.Includes); err != nil {
+				return err
+			}
+		} else if len(v.Components) == 0 || len(v.Includes) > 0 {
+			return invalid("invalid application")
 		}
 		for i, cmp := range v.Components {
+			if cmp.Interfaces != nil {
+				outputs := obj(cmp.Interfaces["outputs"])
+				if len(outputs) == 0 {
+					return invalid("missing logical outputs")
+				}
+				for name, out := range outputs {
+					if name == "" || str(obj(out)["type"]) == "" {
+						return invalid("invalid logical output " + name)
+					}
+				}
+			}
 			id := child(i, cmp.ID, cmp.Name, "Component")
 			if id == "" {
 				return invalid("component")
@@ -422,6 +469,15 @@ func (c Catalog) projectRecord(e *Entity, p *projection) error {
 			}
 			if err := links(id, "CONSUMES", cmp.Consumes); err != nil {
 				return err
+			}
+			seenRequirements := map[[2]string]bool{}
+			for _, req := range cmp.Requires {
+				pair := [2]string{req.Target, req.Operation}
+				if !token.MatchString(req.Target) || req.Target == cmp.ID || seenRequirements[pair] || (req.Operation != "write" && req.Operation != "read") {
+					return invalid("invalid component requirement on " + cmp.ID)
+				}
+				seenRequirements[pair] = true
+				p.add(id, "REQUIRES", k+"#"+req.Target, doc{"operation": req.Operation})
 			}
 			for _, info := range cmp.Information {
 				if !check(info.Object, "InformationObject") || info.Role == "" {

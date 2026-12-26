@@ -232,3 +232,13 @@
     width: 100%;
   }
 }
+
+.ds-note {
+  padding: 0 16px;
+  font-size: 13px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.ds-legend {
+  flex-wrap: wrap;
+}

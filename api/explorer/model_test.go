@@ -28,8 +28,13 @@ func sample(t *testing.T) Catalog {
 		if c[r.Key()] != nil {
 			t.Fatal("duplicate", r.Key())
 		}
-		seedGovernance(r)
 		c[r.Key()] = r
+	}
+	for _, e := range c {
+		if err := c.resolveComposition(e); err != nil {
+			t.Fatalf("%s: %v", e.Key(), err)
+		}
+		seedGovernance(e)
 	}
 	return c
 }

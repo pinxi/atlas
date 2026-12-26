@@ -16,6 +16,7 @@ import (
 
 type doc = map[string]any
 type Entity struct {
+	historical    doc
 	Kind          string `json:"kind"`
 	ID            string `json:"id"`
 	Name          string `json:"name"`
@@ -86,7 +87,7 @@ func orderAgreementYAML(node *yaml.Node) {
 	if node.Kind != yaml.MappingNode {
 		return
 	}
-	fields := strings.Fields("kind id name version metadata lifecycle governance specification provenance audit baseline target states source application implementations boundary applications platforms workflows realizations subjects blueprint configuration representations bindings connectivity specifies includes ref role sequence decision scope objective capabilities exclusions mappings disposition fromState toState subject relationship type from to input dependencies assumptions constraints risks requirements category intent description affects impact mitigation acceptanceCriteria measurement metric operator value unit testing criteria evidenceRequirements classification tests issuer approvalRequirements domain purpose authority")
+	fields := strings.Fields("kind id name version metadata lifecycle governance specification provenance audit baseline target states basedOn source application implementations boundary applications platforms workflows requires subjects blueprint configuration representations object implementation bindings from input to output representation properties connectivity specifies includes ref role sequence decision scope objective capabilities exclusions mappings disposition fromState toState subject relationship type dependencies assumptions constraints risks requirements category intent description affects impact mitigation acceptanceCriteria measurement metric operator value unit testing criteria evidenceRequirements classification tests issuer approvalRequirements domain purpose authority")
 	ordered := make([]*yaml.Node, 0, len(node.Content))
 	for _, key := range fields {
 		for i := 0; i < len(node.Content); i += 2 {
@@ -159,6 +160,7 @@ type Edge struct {
 	Properties   doc    `json:"properties"`
 }
 type resolved struct {
+	ReadinessIssue  string            `json:"readinessIssue,omitempty"`
 	Classifications []doc             `json:"classifications,omitempty"`
 	Specification   doc               `json:"specification"`
 	Origins         map[string]string `json:"origins"`
@@ -166,7 +168,41 @@ type resolved struct {
 }
 
 func (c Catalog) resolve(key string) (resolved, error) {
-	return c.resolvePattern(key, map[string]bool{})
+	r, err := c.effective(key)
+	if err == nil {
+		r.YAML = render(r.Specification)
+	}
+	return r, err
+}
+
+func (c Catalog) effective(key string) (resolved, error) {
+	r, err := c.resolvePattern(key, map[string]bool{})
+	if err == nil && c[key].Kind == "Contract" {
+		obligations := doc{}
+		for _, v := range list(c[key].Specification["states"]) {
+			state := str(obj(v)["id"])
+			refsByPin := doc{}
+			selected := obj(obj(c[key].Specification["selections"])[state])
+			for _, pin := range selected {
+				k, id, _ := strings.Cut(str(pin), "#")
+				if child := c[k]; child != nil {
+					applies := acceptanceScope(child, id)
+					for _, row := range list(child.Specification["requirements"]) {
+						req := obj(row)
+						if applies[str(req["id"])] {
+							refsByPin[str(pin)] = append(list(refsByPin[str(pin)]), req["id"])
+						}
+					}
+				}
+			}
+			obligations[state] = doc{"included": refsByPin, "open": append([]string{}, stateAcceptanceIssues(c[key], state)...)}
+		}
+		r.Specification["obligations"] = obligations
+	}
+	if err == nil && c[key].Kind == "Blueprint" {
+		r.Specification["interfaces"], err = c.resolveInterfaces(r.Specification, obj(r.Specification["configuration"]))
+	}
+	return r, err
 }
 
 func (c Catalog) resolvePattern(key string, active map[string]bool) (resolved, error) {
@@ -210,6 +246,16 @@ func (c Catalog) resolvePattern(key string, active map[string]bool) (resolved, e
 					} else if slices.Contains(a, item) {
 						continue
 					}
+					// A concrete variant can supply Product evidence for the
+					// outcome declared on the abstract family.
+					if p == "implements" && id != "" {
+						i := slices.IndexFunc(a, func(prior any) bool { return obj(prior)["capability"] == id && len(list(obj(prior)["through"])) == 0 })
+						if i >= 0 {
+							a[i] = item
+							r.Origins[p+"."+id] = origin
+							continue
+						}
+					}
 					a = append(a, item)
 					r.Origins[p+"."+id] = origin
 				}
@@ -224,15 +270,19 @@ func (c Catalog) resolvePattern(key string, active map[string]bool) (resolved, e
 	for i, k := range chain {
 		s := c[k].Specification
 		if i > 0 {
-			if _, err := configured(k, r.Specification, obj(s["configuration"]), nil, "", ""); err != nil {
-				return r, err
+			// A pattern without configuration can delegate its entire schema to its variants.
+			inherited := r.Specification["configuration"] != nil || r.Specification["constraints"] != nil
+			if inherited {
+				if _, err := configured(k, r.Specification, obj(s["configuration"]), nil, "", ""); err != nil {
+					return r, err
+				}
 			}
 			for name, v := range obj(obj(s["interfaces"])["inputs"]) {
 				if inherited, exists := obj(obj(r.Specification["interfaces"])["inputs"])[name]; exists && !reflect.DeepEqual(inherited, v) {
 					return r, fmt.Errorf("%s cannot change inherited interface %s", k, name)
 				}
 			}
-			if s["constraints"] != nil {
+			if inherited && s["constraints"] != nil {
 				return r, errors.New("specializations cannot replace inherited constraints")
 			}
 		}
@@ -249,7 +299,7 @@ func (c Catalog) resolvePattern(key string, active map[string]bool) (resolved, e
 		for _, s := range list(r.Specification["states"]) {
 			st := maps.Clone(obj(s))
 			var items []any
-			for _, x := range list(st["realizations"]) {
+			for _, x := range list(st["implementations"]) {
 				item := maps.Clone(obj(x))
 				ref := str(item["blueprint"])
 				if c[ref] == nil || c[ref].Kind != "Blueprint" {
@@ -264,27 +314,52 @@ func (c Catalog) resolvePattern(key string, active map[string]bool) (resolved, e
 					}
 					cache[ref] = bp
 				}
-				prefix := "states." + str(st["id"]) + ".realizations." + str(item["id"]) + "."
+				prefix := "states." + str(st["id"]) + ".implementations." + str(item["id"]) + "."
 				for f, origin := range bp.Origins {
 					r.Origins[prefix+f] = origin
 				}
-				cfg, err := configured(ref, bp.Specification, obj(item["configuration"]), r.Origins, prefix+"configuration.", chain[0])
+				origin := str(obj(obj(obj(r.Specification["origins"])[str(st["id"])])["implementations"])[str(item["id"])])
+				if origin == "" {
+					origin = chain[0]
+				}
+				cfg, err := configured(ref, bp.Specification, obj(item["configuration"]), r.Origins, prefix+"configuration.", origin)
 				if err != nil {
 					return r, err
 				}
 				item["configuration"] = cfg
-				item["interfaces"] = bp.Specification["interfaces"]
+				fields := doc{}
+				for path := range bp.Origins {
+					if field, ok := strings.CutPrefix(path, "configuration."); ok {
+						fields[field] = r.Origins[prefix+path]
+					}
+				}
+				item["configurationOrigins"] = fields
+				item["interfaces"], err = c.resolveInterfaces(bp.Specification, cfg)
+				if err != nil {
+					return r, err
+				}
 				items = append(items, item)
 			}
-			st["realizations"] = items
+			st["implementations"] = items
+			if err := c.resolveProviders(st); err != nil {
+				return r, err
+			}
+			if err := c.resolveInformation(st, obj(obj(r.Specification["origins"])[str(st["id"])])); err != nil {
+				return r, err
+			}
+			if err := deriveConnections(st); err != nil {
+				return r, fmt.Errorf("%s: %w", st["id"], err)
+			}
 			states = append(states, st)
 		}
 		r.Specification["states"] = states
 	}
+	if err := checkBounds(obj(r.Specification["constraints"]), obj(r.Specification["configuration"])); err != nil {
+		return r, err
+	}
 	if err := validateCapacity(obj(r.Specification["configuration"])); err != nil {
 		return r, err
 	}
-	r.YAML = render(r.Specification)
 	return r, nil
 }
 
@@ -397,6 +472,9 @@ func configured(bp string, spec, config doc, origins map[string]string, prefix, 
 		if origins != nil {
 			origins[prefix+k] = source
 		}
+	}
+	if err := checkBounds(constraints, cfg); err != nil {
+		return nil, err
 	}
 	return cfg, validateCapacity(cfg)
 }

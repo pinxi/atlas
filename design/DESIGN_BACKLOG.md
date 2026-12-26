@@ -1,5 +1,11 @@
 # Design backlog
 
+The [core alignment plan and verification](reviews/audit/core-alignment-plan.md#verification) cover architectural consistency, Contract completeness and interface simplification from the [core model review](reviews/audit/core-alignment.md).
+
+The [five-phase implementation plan](reviews/audit/PLAN.md) covers all 41 findings from the [end-to-end Atlas review](reviews/audit/README.md). See [verification and captures](reviews/audit/after/README.md).
+
+Two data decisions remain open. Confirm the accountable owners of agreements marked **Owner unconfirmed**. Ask Billing's business owner whether invoice issuance is measured independently of payment authorization before adding another capability.
+
 The [decision log](DESIGN_DECISIONS.md) records the completed workbench and perspective passes. The original [diagram critique](../DIAGRAM_REVIEW.md) is the baseline.
 
 ## Further evaluation

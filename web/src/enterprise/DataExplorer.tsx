@@ -14,6 +14,7 @@ import {
   Database,
   Settings2,
 } from "lucide-react";
+import { searchCatalog } from "./data-search";
 import { workspace } from "./start";
 import {
   DataControls,
@@ -160,25 +161,29 @@ function RecordList({
             <span>
               {n.name}
               {k.includes("#") && <small>{k.split("#")[0]}</small>}
-              {n.kind === "Identity" && <small>{k.split("/")[1]}</small>}
             </span>
           </strong>
           <span>{pretty(n.kind)}</span>
           <span>{n.version || "—"}</span>
           <span>
-            {n.classifications?.map((c) => (
-              <span key={c.ref}>
-                {c.capability}
-                <small>
-                  {c.stream}· {c.name}
-                </small>
-              </span>
-            )) ||
-              n.owner ||
-              "—"}
+            {n.classifications?.length
+              ? n.classifications.map((c) => (
+                  <span key={c.ref}>
+                    {c.capability}
+                    <small>
+                      {c.stream}· {c.name}
+                    </small>
+                  </span>
+                ))
+              : n.owner || "—"}
           </span>
           <span>
             <em data-status={n.status}>{n.status || "Derived"}</em>
+            {n.supersededBy ? (
+              <small>Superseded</small>
+            ) : (
+              n.current && <small>Catalog current</small>
+            )}
           </span>
           <ChevronRight />
         </button>
@@ -242,7 +247,9 @@ function GraphTools({
   trace,
   center,
   anchor,
+  contract,
 }: {
+  contract: boolean;
   center?: () => void;
   anchor?: string;
   d: Display;
@@ -273,20 +280,23 @@ function GraphTools({
             <select
               aria-label="Neighborhood grouping"
               value={
-                Object.keys(lenses).find(
-                  (k) =>
-                    JSON.stringify(lenses[k].slice().sort()) ===
-                    JSON.stringify(d.types.slice().sort()),
-                ) || "Custom"
+                d.agreement
+                  ? "Agreement"
+                  : Object.keys(lenses).find(
+                      (k) =>
+                        JSON.stringify(lenses[k].slice().sort()) ===
+                        JSON.stringify(d.types.slice().sort()),
+                    ) || "Custom"
               }
               onChange={(ev) =>
                 change({
-                  types: lenses[ev.target.value],
-                  history: ev.target.value === "Lineage",
+                  agreement: ev.target.value === "Agreement",
+                  types: lenses[ev.target.value] || [],
                   expanded: [],
                 })
               }
             >
+              {contract && <option>Agreement</option>}
               {Object.keys(lenses).map((name) => (
                 <option key={name}>{name}</option>
               ))}
@@ -302,7 +312,7 @@ function GraphTools({
               <option value="matches">Matches only</option>
             </select>
           )}
-          {d.mode === "neighbors" && (
+          {!d.agreement && d.mode === "neighbors" && (
             <>
               <select
                 aria-label="Depth"
@@ -358,6 +368,12 @@ export function DataExplorer({
   const state = readData(hash);
   const { view, query: q, display: d, selection } = state;
   const [panel, show] = useState("");
+  const [expandedAnchor, setExpandedAnchor] = useState("");
+  const summary = useRef<HTMLButtonElement>(null);
+  const compact = view === "Graph" && selection && selection === d.anchor;
+  useEffect(() => {
+    setExpandedAnchor("");
+  }, [view, selection, d.anchor]);
   const [response, set] = useState<{ body: string; data: Result }>();
   const [error, fail] = useState("");
   const body = JSON.stringify(q);
@@ -365,23 +381,12 @@ export function DataExplorer({
   const pending = body !== response?.body;
   useEffect(() => {
     document.title = "Data Explorer · Atlas";
-    const controller = new AbortController();
-    fail("");
-    fetch("/api/data-explorer/search", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      signal: controller.signal,
-    })
-      .then(async (r) => {
-        const value = await r.json();
-        if (!r.ok) throw Error(value.error || "Search unavailable");
-        if (!controller.signal.aborted) set({ body, data: value });
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) fail(err.message);
-      });
-    return () => controller.abort();
+    try {
+      fail("");
+      set({ body, data: searchCatalog(q) });
+    } catch (e) {
+      fail(String(e));
+    }
   }, [body]);
   useEffect(() => show(""), [hash]);
   function go(patch: Partial<DeskState>) {
@@ -467,27 +472,19 @@ export function DataExplorer({
         expanded: [],
         groupBy: d.groupBy,
         anchor: key,
+        agreement: data?.nodes[key]?.kind === "Contract" && !d.types.length,
         layout: d.anchor ? d.layout : "network",
-        history:
-          (d.anchor && d.history) || data?.nodes[key]?.kind === "Identity",
       },
     });
   const focused = view === "Graph" && !!d.anchor;
   const trace = !!q.trace && !focused;
-  const graphOnly =
-    data?.matches.filter(
-      (k) => k.includes("#") || data.nodes[k].kind === "Identity",
-    ).length || 0;
+  const graphOnly = data?.matches.filter((k) => k.includes("#")).length || 0;
   const scene =
     !data || view === "Records"
       ? null
       : view === "Schema" && !chips.length
         ? { nodes: Object.values(data.nodes), edges: data.edges }
-        : neighborhood(
-            data,
-            view === "Schema" ? { ...displayDefaults, history: true } : d,
-            trace,
-          );
+        : neighborhood(data, view === "Schema" ? displayDefaults : d, trace);
   const props =
     scene && data
       ? {
@@ -504,7 +501,7 @@ export function DataExplorer({
       query: {
         ...q,
         hasRelationship: q.hasRelationship.filter(
-          (s) => s.relationship !== "IMPLEMENTS" || s.direction !== "out",
+          (s) => s.relationship !== "PROVIDES" || s.direction !== "out",
         ),
         trace: {
           steps: implementation,
@@ -594,10 +591,32 @@ export function DataExplorer({
       ) : !data || pending ? (
         <div className="dx-empty">Loading records and relationships…</div>
       ) : (
-        <div className="ex-body dx-body">
+        <div
+          className="ex-body dx-body"
+          data-compact={!!compact && expandedAnchor !== selection}
+        >
           <div className="dx-main">
+            {compact && active && (
+              <button
+                ref={summary}
+                className="dx-summary"
+                aria-expanded={expandedAnchor === selection}
+                onClick={() => {
+                  setExpandedAnchor(selection);
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector<HTMLButtonElement>(".dx-inspector button")
+                      ?.focus(),
+                  );
+                }}
+              >
+                <strong>{active.name}</strong> View details{" "}
+                <ChevronRight size={16} />
+              </button>
+            )}
             {view === "Graph" && (
               <GraphTools
+                contract={data.nodes[d.anchor]?.kind === "Contract"}
                 center={active ? () => center(active.key) : undefined}
                 anchor={data.nodes[d.anchor]?.name}
                 d={d}
@@ -628,14 +647,13 @@ export function DataExplorer({
                 <Search />
                 <h2>No matching records</h2>
                 {q.hasRelationship.some(
-                  (x) =>
-                    x.relationship === "IMPLEMENTS" && x.direction === "out",
+                  (x) => x.relationship === "PROVIDES" && x.direction === "out",
                 ) &&
                 q.entities.kinds?.includes("Capability") &&
                 q.entities.capability === "Networking" ? (
                   <>
                     <p>
-                      Follow incoming IMPLEMENTS relationships to Blueprints and
+                      Follow incoming PROVIDES relationships to Blueprints and
                       their Products.
                     </p>
                     <button onClick={alternative}>
@@ -690,8 +708,37 @@ export function DataExplorer({
                     ) && (
                       <p role="status">Display settings hide part of a path.</p>
                     )}
+                  {focused && props.nodes.length === 1 && (
+                    <p role="status">
+                      No direct connections at this depth for{" "}
+                      {data.nodes[d.anchor].name}. {scopeName(q.scope)} ·{" "}
+                      {total(d.depth, "hop")} ·{" "}
+                      {d.direction === "both"
+                        ? "Both directions"
+                        : d.direction === "in"
+                          ? "Incoming"
+                          : "Outgoing"}
+                      .
+                      {data.nodes[d.anchor].kind === "Contract" &&
+                        " Inspect the scoped architecture."}{" "}
+                      <button
+                        onClick={() =>
+                          change({
+                            mode: "neighbors",
+                            depth: Math.max(2, d.depth),
+                            types: [],
+                            direction: "both",
+                            expanded: [],
+                          })
+                        }
+                      >
+                        Explore all relationships at {Math.max(2, d.depth)} hops
+                      </button>
+                    </p>
+                  )}
                   <DataGraph
                     {...props}
+                    explore={!focused && !trace && !edge ? center : undefined}
                     anchor={d.anchor}
                     expanded={d.expanded}
                     onExpand={(key) =>
@@ -731,7 +778,12 @@ export function DataExplorer({
               node={active}
               edge={edge}
               data={data}
-              close={() => go({ selection: "", edge: "" })}
+              close={() => {
+                if (compact && summary.current?.offsetWidth) {
+                  setExpandedAnchor("");
+                  summary.current.focus();
+                } else go({ selection: "", edge: "" });
+              }}
               choose={choose}
               center={center}
               focus={(key) =>

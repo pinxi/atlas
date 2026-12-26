@@ -18,6 +18,9 @@ var atlas []byte
 //go:embed orders-data-modernization.yaml
 var ordersAgreement string
 
+//go:embed orders-database.yaml
+var databaseAgreement string
+
 func agreementSeed() ([]*Entity, error) {
 	record, err := parseDefinition(ordersAgreement)
 	if err != nil {
@@ -35,10 +38,24 @@ func agreementSeed() ([]*Entity, error) {
 	for _, e := range entities {
 		c[e.Key()] = e
 	}
+	// Resolve the pinned source state before freezing the partial Orders agreement.
+	if source := c[str(obj(contract.Specification["baseline"])["contract"])]; source != nil {
+		if err := c.resolveComposition(source); err != nil {
+			return nil, err
+		}
+	}
 	if err := c.materializeContract(contract, nil, nil); err != nil {
 		return nil, err
 	}
-	return []*Entity{contract}, nil
+	choice, err := parseDefinition(databaseAgreement)
+	if err != nil {
+		return nil, err
+	}
+	proposal := new(Entity)
+	if err := decode(choice, proposal); err != nil {
+		return nil, err
+	}
+	return []*Entity{contract, proposal}, nil
 }
 
 var db *pgxpool.Pool
@@ -48,58 +65,6 @@ type scope struct {
 	Platform, Pin string
 	Members       map[string]string
 	Bindings      [][]string
-}
-
-func initStore(ctx context.Context) error {
-	tx, err := db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, schema); err != nil {
-		return err
-	}
-	var populated bool
-	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM atlas_records)").Scan(&populated); err != nil {
-		return err
-	}
-	if !populated {
-		var entities []*Entity
-		if err = json.Unmarshal(atlas, &entities); err != nil {
-			return err
-		}
-		for _, e := range entities {
-			seedGovernance(e)
-			if _, err = tx.Exec(ctx, "INSERT INTO atlas_records (body) VALUES ($1)", raw(e)); err != nil {
-				return err
-			}
-		}
-	}
-	// Install missing references atomically without overwriting edited drafts.
-	additions, err := agreementSeed()
-	if err != nil {
-		return err
-	}
-	for _, e := range additions {
-		if _, err = tx.Exec(ctx, "INSERT INTO atlas_records (body) VALUES ($1) ON CONFLICT DO NOTHING", raw(e)); err != nil {
-			return err
-		}
-	}
-	rows, err := tx.Query(ctx, "SELECT body FROM atlas_records")
-	if err != nil {
-		return err
-	}
-	c, err := readCatalog(rows)
-	if err != nil {
-		return err
-	}
-	if _, err = c.projection(); err != nil {
-		return err
-	}
-	if err = seedProduction(ctx, tx, c); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
 }
 
 type part struct {
@@ -134,6 +99,9 @@ func readCatalog(rows pgx.Rows) (Catalog, error) {
 	for rows.Next() {
 		e := new(Entity)
 		if err := rows.Scan(e); err != nil {
+			return nil, err
+		}
+		if err := e.readHistorical(); err != nil {
 			return nil, err
 		}
 		c[e.Key()] = e

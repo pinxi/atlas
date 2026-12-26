@@ -1,0 +1,47 @@
+.cg-switch,
+.dr-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cg-switch {
+  margin: 14px 0;
+}
+.desk .cg-switch button,
+.desk .dr-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--dim);
+  background: white;
+  font-size: 12px;
+  padding: 7px 10px;
+  font-weight: 550;
+}
+.desk .cg-switch button:is([aria-pressed="true"], :hover),
+.desk .dr-tabs a:is([aria-current="page"], :hover) {
+  background: #edf4ff;
+  color: #175fc6;
+  border-color: #90b6ee;
+}
+.cg-board {
+  container-type: inline-size;
+  margin: 14px 0;
+}
+.cg-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 10px;
+}
+.cg-links a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--accent);
+  font-size: 12px;
+}

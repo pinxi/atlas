@@ -1,0 +1,93 @@
+.directory-list.organization-list > :is(a, div) {
+  grid-template-columns: 1.4fr 1fr 1fr 1fr 20px;
+}
+.contract-list header,
+.contract-row > a {
+  display: grid;
+  grid-template-columns: 1.8fr 1fr 0.72fr 1fr 20px;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px 14px 44px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.contract-list header {
+  background: #f6f9fd;
+  font-size: 12px;
+}
+.desk .contract-list h2 {
+  margin: 0;
+  padding: 10px 16px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #365578;
+  background: #edf4fd;
+  border-block: 1px solid var(--line);
+}
+.contract-row {
+  position: relative;
+}
+.contract-row > a:hover,
+.contract-revisions a:hover {
+  background: #f2f7ff;
+}
+.contract-list section + section .contract-row {
+  border-top: 1px solid var(--line);
+}
+.contract-row button {
+  position: absolute;
+  left: 7px;
+  top: calc(50% - 16px);
+  padding: 5px;
+  background: transparent;
+  border: none;
+}
+.contract-row button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.contract-revisions a {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 16px 10px 58px;
+  color: var(--dim);
+  background: #f8fafe;
+  border-top: 1px solid var(--line);
+}
+.directory-search.contract-search input {
+  width: min(240px, 100%);
+}
+@media (max-width: 800px) {
+  .contract-list header {
+    display: none;
+  }
+  .contract-row > a {
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .contract-row strong {
+    grid-column: 1/-1;
+    font-size: 14px;
+  }
+  .contract-row > a > svg {
+    display: none;
+  }
+  .contract-row button {
+    top: 6px;
+  }
+  .contract-revisions a {
+    padding-left: 44px;
+  }
+  .directory-search.contract-search select {
+    flex: 1 1 42%;
+    min-width: 0;
+  }
+  .organization-list a .contract-count:before {
+    content: "Application contracts · ";
+  }
+  .organization-list a .scenario-count:before {
+    content: "Roadmap scenarios · ";
+  }
+}

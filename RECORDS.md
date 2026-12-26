@@ -1,8 +1,8 @@
 # Atlas records and projection
 
-PostgreSQL stores eight versioned kinds in atlas_records. Platform includes Applications. Application embeds Components and optional Subsystems. Workflow embeds Steps. InformationObject describes exchanged information. Capability distinguishes business outcomes and technical functions. Products provide technical capabilities and Blueprints implement an explicit subset through reusable patterns. Contract embeds ArchitectureStates and their Realizations.
+PostgreSQL stores eight versioned kinds in atlas_records. Platforms can include Applications, declare technical capabilities and expose logical Components with typed outputs. Application embeds Components and optional Subsystems. Workflow embeds Steps. InformationObject describes exchanged information. Capability distinguishes business outcomes and technical functions. Products provide technical capabilities and Blueprints implement an explicit subset through reusable patterns. Contract embeds ArchitectureStates and their Implementations.
 
-Use exact kind/id/version pins. A stable performer such as Application/orders#api resolves against the application's revision selected in the state. Contract, state and local ID distinguish two selections of the same Blueprint. A stable identity node groups revisions for history. Team ownership lives in metadata. A shared managed service uses an external system and ID on a Realization. Selecting the same Product alone cannot identify the same deployed service.
+Use exact kind/id/version pins. A stable performer such as Application/orders#api resolves against the application's revision selected in the state. Contract, state and local ID distinguish two selections of the same Blueprint. A stable identity node groups revisions for history. Team ownership lives in metadata. A provider state pin resolves each shared Component interface to its Implementation. Legacy selections may carry an external system and ID. Selecting the same Product alone cannot identify the same deployed service.
 
 See [relationship vocabulary](EIGHT_ENTITY_PLAN.md#relationship-registry), [validation registry](api/explorer/data_schema.go) and [projection](api/explorer/projection.go). Data Explorer's Schema includes eight managed kinds, five embedded kinds and a history identity. Scope and evidence accompany traversal. PostgreSQL also holds governance and production events. Memgraph rebuilds transactionally from the records. The original diagram payload is derived by [the compatibility adapter](api/explorer/compat.go). The former seed.json is regression input.
 
@@ -14,7 +14,7 @@ See [relationship vocabulary](EIGHT_ENTITY_PLAN.md#relationship-registry), [vali
 | --- | --- | --- |
 | GET | /effective | Merged specification, YAML and origins. Configuration overrides must be allowed by the parent. Inherited outputs and implementation pins are combined. |
 | GET | /relationships | Incoming, outgoing, embedded and scoped facts. Optional scope selects a state key while keeping unscoped facts. |
-| GET | /impact | Reverse consumer paths |
+| GET | /impact | Reverse consumer paths. For a specific Contract selection use `?state=p1&implementation=memory-pool`. Invalid or missing state and Implementation pairs return 400 when an Implementation is requested. |
 | GET | /eligibility | Approval status, findings, evidence and supporting paths |
 | POST | /validate | Send expected and yaml to preview effective values without persistence |
 | PUT | /specification | Same payload as validation, drafts only |
