@@ -54,8 +54,8 @@ func decisionHistory(ctx context.Context) ([]decisionRevision, error) {
 		if len(history) != 0 {
 			return history, projectDecision(ctx, history[len(history)-1])
 		}
-		// Only the initial journal entry is built from the embedded dataset.
-		// Existing development tables are never read or modified.
+		// Install the synthetic journal atomically on an empty store. Never
+		// append seed releases to an existing production selection.
 		var entities []*Entity
 		if err := json.Unmarshal(atlas, &entities); err != nil {
 			return nil, err
@@ -64,8 +64,15 @@ func decisionHistory(ctx context.Context) ([]decisionRevision, error) {
 		for _, e := range entities {
 			catalog[e.Key()] = e
 		}
-		initial := decisionSeed(catalog)
-		if err = appendDecision(ctx, 0, initial); err != nil && err != stale {
+		initial, err := initialDecisions(catalog)
+		if err != nil {
+			return nil, err
+		}
+		_, err = db.Exec(ctx, `INSERT INTO atlas_decisions(body)
+			SELECT value FROM jsonb_array_elements($1::jsonb)
+			WHERE NOT EXISTS (SELECT FROM atlas_decisions)
+			ON CONFLICT (sequence) DO NOTHING`, raw(initial))
+		if err != nil {
 			return nil, err
 		}
 		// Re-read the winning seed using the same JSON normalization as later reads.

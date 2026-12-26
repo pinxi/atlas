@@ -20,13 +20,15 @@ Run `just up` with Docker Compose and just. Open [Explorer](http://localhost:180
 | [Corporate ERP](http://localhost:18081/#entities/Platforms/erp/current/architecture) | Follow Employee Record to Employee Directory and inspect the [Restricted PII Policy](http://localhost:18081/#entities/Policies/restricted-pii/1/overview). |
 | [Data Explorer](http://localhost:18081/#data/records) | Use Records, Graph and Schema with the same search, filters and selection. Inspect the origin of a relationship. |
 
-## Try Fraud Detection in Preview
+## Follow Fraud Detection across Commercial Banking and Ecommerce
 
-Use the [example Agreement](api/explorer/testdata/fraud-detection.yaml) in an editable Contract. Choose **Preview** and inspect **Architecture**, **Dependencies** and **Impact**. Reload without saving to discard the trial.
+[Fraud Detection](http://localhost:18081/#entities/Applications/fraud/current/api/architecture) belongs to Commercial Banking. Its [Foundation Contract](http://localhost:18081/#entities/Contracts/fraud-detection-foundation/1/Architecture) puts the Fraud Decision API and Fraud Monitor in a shared application namespace on Enterprise Compute. The Fraud Ledger has its own schema on Enterprise Database.
 
-Commercial Banking adds an asynchronous screening Component to Transaction Processing. It needs Transaction Completed through the existing Transaction Stream and Order Created from Ecommerce. The Orders publication leaves its transport open. The Contract selects Kubernetes Workload v1.0.1 on Enterprise Compute. Check the inherited image and credential requirements.
+1. **Before payment**, open [Orders Fraud Screening](http://localhost:18081/#entities/Contracts/orders-fraud-screening/1/Architecture) and select **Graph → Functional**. Orders invokes Fraud Assessment and consumes the Fraud Decision. The retained Billing call requires a separate Payment Decision. **Agreement** covers approval, decline, review and timeout.
+2. **After completion**, follow [Order Created and Transaction Completed](http://localhost:18081/#entities/Applications/fraud/current/api/information) into Fraud Monitor. The Transaction Stream carries Transaction Completed and [Fraud Alert](http://localhost:18081/#entities/Information/fraud-alert/information). Order Created has no declared transport. Select each alert consumer to inspect [Order Review](http://localhost:18081/#entities/Contracts/orders-fraud-alerts/1/Agreement) and [Operations Fraud Review](http://localhost:18081/#entities/Contracts/operations-fraud-alerts/1/Agreement).
+3. **Check failure isolation** in [Transaction Stream Ingestion Only](http://localhost:18081/#entities/Contracts/messaging-subscription-loss/1/Impact). Removing subscriptions blocks Fraud Monitor, both alert subscribers and Settlement Worker. Checkout still has its direct assessment path.
 
-Run `go -C api test ./explorer -run '^TestDecisionFraudDetection$' -count=1` to exercise the next changes in memory. The test withdraws cross-application access, moves publication to Reporting and removes stream subscription support. It also tries a separate Fraud Alert publication to Operations with a test-only Information definition. The live catalog stays unchanged.
+Run `go -C api test ./explorer -run '^TestDecisionFraudDetection$' -count=1` to check the architecture, including provider visibility and independent adoption. Atlas records checkout and replay criteria. External systems execute the payment, monitoring and review processes.
 
 ## Model and storage
 
@@ -34,7 +36,7 @@ Run `go -C api test ./explorer -run '^TestDecisionFraudDetection$' -count=1` to 
 
 The PostgreSQL JSONB journal `atlas_decisions` holds the authoritative catalog. The API initializes it once from the bundled definitions and [synthetic seed](api/explorer/decision_seed.yaml). The baseline is `Contract/initial-architecture/0`. Assess captures a baseline when saved, Build freezes the agreement, Validate checks the proposed state against current selections and Released updates desired production. Further changes use a new Contract revision. Atlas describes required approvals and evidence. Teams execute and record them externally.
 
-Memgraph projects the current architecture. Contract previews resolve independently. This POC starts on fresh `policy_data` and `policy_graph` volumes. Previous development volumes remain intact. No old records are imported.
+Memgraph projects the current architecture. Contract previews resolve independently. A fresh journal includes the baseline and four released fraud agreements, each with a replayable comparison. This POC starts on fresh `fraud_detection_data` and `fraud_detection_graph` volumes. Previous development volumes remain intact. No old records are imported.
 
 ## Checks
 

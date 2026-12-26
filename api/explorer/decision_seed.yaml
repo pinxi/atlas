@@ -156,6 +156,26 @@ records:
         performs: [{capability: Capability/settlement-processing}]
         consumes: [{information: Information/transaction-completed, via: Platform/enterprise-messaging#stream}]
         produces: [Information/position]
+  Application/fraud:
+    name: Fraud Detection
+    metadata:
+      owner: Fraud Engineering
+      description: Assess payment attempts and flag suspicious completed transactions for review.
+  Capability/fraud-assessment:
+    name: Fraud Assessment
+    metadata:
+      domain: business
+      description: Assess a proposed payment and return an approval, decline or referral for review.
+  Information/fraud-decision:
+    name: Fraud Decision
+    metadata:
+      classification: Decision
+      description: The assessment of a single payment attempt before Orders requests payment from Billing.
+  Information/fraud-alert:
+    name: Fraud Alert
+    metadata:
+      classification: Event
+      description: A suspicious completed transaction that warrants investigation.
   Application/operations:
     name: Operations Portal
     components:
@@ -615,6 +635,135 @@ bindings:
     to: Application/risk#cluster
   - from: Application/workforce#api
     to: Application/workforce#hosting
+releases:
+  - id: fraud-detection-foundation
+    name: Fraud Detection Foundation
+    scopes: [Platform/banking, Application/fraud]
+    scope:
+      objective: Offer fraud assessment to other applications and monitor completed transactions independently of settlement.
+    inputs:
+      requirements:
+        - id: assessment-response
+          appliesTo: [Application/fraud#api]
+          description: Return a fresh Fraud Decision for each payment attempt without waiting for completed transactions.
+          criteria:
+            - description: Return approve, decline or review within two seconds while monitoring is offline.
+              evidence: [Decision API isolation test]
+        - id: fraud-monitoring
+          appliesTo: [Application/fraud#monitor]
+          description: Correlate Transaction Completed with Order Created and publish Fraud Alerts for suspicious activity.
+          criteria:
+            - description: Publish one alert per suspicious transaction within 60 seconds of receiving both events, including on replay.
+              evidence: [Cross-platform replay report]
+            - description: Payment and settlement continue when monitoring is unavailable.
+              evidence: [Failure isolation test]
+    target:
+      logical:
+        Platform/banking:
+          includes: [Application/fraud]
+        Application/fraud#api:
+          name: Fraud Decision API
+          description: Assess the proposed payment on demand and record the decision.
+          performs: [{capability: Capability/fraud-assessment, visibility: enterprise}]
+          produces: [{information: Information/fraud-decision, visibility: enterprise}]
+          requires: [{target: Application/fraud#ledger, access: write}]
+        Application/fraud#ledger:
+          name: Fraud Ledger
+          manages: [Information/fraud-decision]
+        Application/fraud#monitor:
+          name: Fraud Monitor
+          description: Check completed transactions against order context and prior decisions.
+          requires: [{target: Application/fraud#ledger, access: read}]
+          consumes:
+            - Information/order-created
+            - {information: Information/transaction-completed, via: Platform/enterprise-messaging#stream}
+          produces:
+            - information: Information/fraud-alert
+              visibility: enterprise
+              via: Platform/enterprise-messaging#stream
+              from: [Information/order-created, Information/transaction-completed]
+      bindings:
+        - from: Application/fraud
+          id: hosting
+          to: Platform/enterprise-compute#kubernetes
+          allocation: namespace
+        - from: Application/fraud#api
+          to: Blueprint/private-kubernetes-service/1.0.0
+          configuration: {secretLifetimeHours: 1}
+        - from: Application/fraud#monitor
+          to: Blueprint/kubernetes-workload/1.0.1
+          configuration: {secretLifetimeHours: 1}
+        - {from: Application/fraud#api, to: Application/fraud#hosting}
+        - {from: Application/fraud#monitor, to: Application/fraud#hosting}
+        - from: Application/fraud#ledger
+          to: Platform/enterprise-database#relational
+          allocation: schema
+  - id: orders-fraud-screening
+    name: Orders Fraud Screening
+    scopes: [Application/orders#api]
+    scope:
+      objective: Obtain a Fraud Decision before requesting payment from Billing.
+    inputs:
+      requirements:
+        - id: pre-payment-screening
+          appliesTo: [Application/orders#api]
+          information: Information/fraud-decision
+          description: Only an affirmative Fraud Decision permits a payment request. Billing still decides whether to accept payment.
+          criteria:
+            - description: Approval permits one payment request to Billing. Accept payment only after a successful Payment Decision.
+              evidence: [Checkout integration test]
+            - description: Reject a declined attempt without contacting Billing.
+              evidence: [Decline test]
+            - description: Hold payment for review, an unavailable API or no decision within two seconds. Never treat a late response as approval.
+              evidence: [Review and timeout tests]
+    target:
+      logical:
+        Application/orders#api:
+          requires: [{target: Application/fraud#api, access: invoke, capabilities: [Capability/fraud-assessment]}]
+          consumes: [Information/fraud-decision]
+  - id: orders-fraud-alerts
+    name: Orders Fraud Alert Adoption
+    scopes: [Application/orders#review]
+    scope:
+      objective: Route post-transaction Fraud Alerts to Order Review independently of checkout.
+    inputs:
+      requirements:
+        - id: order-review
+          appliesTo: [Application/orders#review]
+          description: Review flagged orders without requesting another fraud decision or payment.
+          criteria:
+            - description: Replaying an alert opens one review and creates no payment requests.
+              evidence: [Order review replay test]
+    target:
+      logical:
+        Application/orders#review:
+          name: Order Review
+          consumes: [{information: Information/fraud-alert, via: Platform/enterprise-messaging#stream}]
+      bindings:
+        - from: Application/orders#review
+          to: Blueprint/kubernetes-workload/1.0.1
+          configuration: {secretLifetimeHours: 1}
+        - {from: Application/orders#review, to: Application/orders#hosting}
+  - id: operations-fraud-alerts
+    name: Operations Fraud Alert Adoption
+    scopes: [Application/operations#triage]
+    scope:
+      objective: Deliver suspicious activity to Banking Operations independently of Order Review.
+    inputs:
+      requirements:
+        - id: operations-triage
+          appliesTo: [Application/operations#triage]
+          description: Investigate Fraud Alerts without delaying settlement.
+          criteria:
+            - description: Each alert reaches Fraud Review once even when Order Review is offline.
+              evidence: [Independent subscriber test]
+    target:
+      logical:
+        Application/operations#triage:
+          name: Fraud Review
+          consumes: [{information: Information/fraud-alert, via: Platform/enterprise-messaging#stream}]
+      bindings:
+        - {from: Application/operations#triage, to: Blueprint/private-worker/2.0.0}
 examples:
   - id: orders-reporting-isolation
     name: Orders Reporting Isolation
@@ -716,7 +865,7 @@ examples:
     scopes:
       - Platform/enterprise-database#relational
     scope:
-      objective: Move both schemas to managed PostgreSQL on RDS while preserving read scaling.
+      objective: Move the shared schemas to managed PostgreSQL on RDS while preserving read scaling.
     target:
       bindings:
         - from: Platform/enterprise-database#relational

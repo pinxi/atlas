@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -19,16 +20,36 @@ func decisionFixtureData() doc {
 }
 
 func decisionExamples() []doc {
+	return fixtureContracts(decisionFixtureData()["examples"], "Assess")
+}
+
+func fixtureContracts(items any, status string) []doc {
 	var examples []doc
-	for _, item := range list(decisionFixtureData()["examples"]) {
+	for _, item := range list(items) {
 		spec := obj(item)
-		contract := doc{"kind": "Contract", "id": spec["id"], "name": spec["name"], "version": "1", "lifecycle": doc{"status": "Assess"}, "specification": spec}
+		contract := doc{"kind": "Contract", "id": spec["id"], "name": spec["name"], "version": "1", "lifecycle": doc{"status": status}, "specification": spec}
 		delete(spec, "id")
 		delete(spec, "name")
 		spec["baseline"] = doc{"source": "current"}
 		examples = append(examples, contract)
 	}
 	return examples
+}
+
+// Seed each released agreement through the normal resolver. Its before/after
+// states remain inspectable even after later consumers adopt the offering.
+func initialDecisions(c Catalog) ([]decisionRevision, error) {
+	history := []decisionRevision{decisionSeed(c)}
+	for _, contract := range fixtureContracts(decisionFixtureData()["releases"], "Released") {
+		prev := history[len(history)-1]
+		contract["baselineSequence"] = prev.Sequence
+		next, _, issues := proposal(prev.Current, prev.Current, contract)
+		if len(issues) > 0 {
+			return nil, fmt.Errorf("seed %s: %s", agreementID(contract), strings.Join(issues, "; "))
+		}
+		history = append(history, decisionRevision{Sequence: prev.Sequence + 1, Contract: contract, Current: next})
+	}
+	return history, nil
 }
 
 // The existing synthetic catalog supplies the stable technology and business
@@ -168,6 +189,11 @@ func decisionSeed(c Catalog) decisionRevision {
 		if parts[0] != "Application" && parts[0] != "Platform" {
 			continue
 		}
+		// A registered identity with no architecture joins the agreement
+		// that first defines its components, rather than the baseline.
+		if len(spec) == 0 {
+			continue
+		}
 		subjects = append(subjects, key)
 		current.Origins["logical:"+key] = origin
 		if spec["includes"] != nil {
@@ -175,6 +201,7 @@ func decisionSeed(c Catalog) decisionRevision {
 		}
 		for component, body := range obj(spec["components"]) {
 			logical[key+"#"+component] = body
+			current.Origins["logical:"+key+":components:"+component] = origin
 			current.Origins["logical:"+key+"#"+component] = origin
 		}
 	}
@@ -210,5 +237,5 @@ func decisionSeed(c Catalog) decisionRevision {
 	}
 	current.Records[origin] = copyState(contract)
 	current.Scopes = map[string][]string{origin: refs(subjects)}
-	return decisionRevision{Sequence: 1, Contract: copyState(contract), Current: current, Examples: decisionExamples()}
+	return decisionRevision{Sequence: 1, Contract: copyState(contract), Current: current, Examples: fixtureContracts(data["examples"], "Assess")}
 }

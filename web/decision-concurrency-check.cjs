@@ -104,11 +104,15 @@ async function verify() {
   );
 
   const rds = await prepare("enterprise-database-rds");
-  assert.deepEqual(
-    rds.reviews.map((r) => r.subjects),
-    [[report]],
-  );
-  assert.equal(rds.reviews[0].status, "Reassess");
+  // Fraud Ledger also depends on the shared database. Alert subscribers
+  // rely on the message stream and do not inherit its database assessment.
+  assert.deepEqual(rds.reviews.flatMap((r) => r.subjects).sort(), [
+    "Application/fraud#api",
+    "Application/fraud#monitor",
+    "Application/orders#api",
+    report,
+  ]);
+  assert.ok(rds.reviews.every((r) => r.status === "Reassess"));
   const released = await submit("release", rds.contract);
   assert.equal(
     released.current.implementations[provider].blueprint,

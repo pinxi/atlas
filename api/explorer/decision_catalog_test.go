@@ -216,8 +216,12 @@ func TestSelectionGraphEvidence(t *testing.T) {
 }
 
 func TestDecisionProductionCoverage(t *testing.T) {
-	seed := decisionSeed(sample(t))
-	a := seed.Current
+	history, err := initialDecisions(sample(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := history[0]
+	a := history[len(history)-1].Current
 	edges := decisionEdges(a)
 	seen := map[string]bool{}
 	for _, e := range edges {

@@ -199,6 +199,12 @@ func logicalChanges(base, live, next architecture, c doc) ([]doc, []string) {
 			if val == nil {
 				delete(obj(spec["components"]), id)
 			} else {
+				if now == nil {
+					next.Origins["logical:"+root+":components:"+id] = agreementID(c)
+					if next.Origins["logical:"+root] == "" {
+						next.Origins["logical:"+root] = agreementID(c)
+					}
+				}
 				obj(spec["components"])[id] = val
 			}
 		} else {

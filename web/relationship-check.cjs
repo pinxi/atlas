@@ -67,7 +67,7 @@ const base = process.env.BASE_URL || "http://web";
     await expect(edge(api, record)).toHaveText("Provides");
     await expect(edge(record, api)).toHaveText("Required by");
     await expect(edge("Application/orders#ledger", record)).toHaveText(
-      "Provides",
+      "Manages",
     );
     const consumes = edge(record, "Application/orders#reporting");
     await expect(consumes).toHaveAccessibleName(
@@ -99,7 +99,7 @@ const base = process.env.BASE_URL || "http://web";
     await expect(wires).toHaveCount(4);
     await go(orders + "bindings");
     await checkGraph();
-    await expect(wires).toHaveCount(11);
+    await expect(wires).toHaveCount(15);
     const hosting = node("Application/orders#hosting");
     await expect(hosting).toHaveCount(1);
     await hosting.click();
@@ -116,12 +116,12 @@ const base = process.env.BASE_URL || "http://web";
       "origin: Contract/initial-architecture/0",
     );
     await button("List").click();
-    await expect(page.locator(".mx-row")).toHaveCount(11);
+    await expect(page.locator(".mx-row")).toHaveCount(15);
     await button("Graph").click();
     await expect(schema).toHaveAttribute("aria-pressed", "true");
     await go(orders + "connectivity");
     await checkGraph();
-    await expect(wires).toHaveCount(4);
+    await expect(wires).toHaveCount(6);
     await expect(edge("Application/orders#web", api)).toHaveText("Invoke");
     await expect(edge(api, "Application/billing#api")).toHaveText("Invoke");
     await expect(hosting).toHaveCount(0);
@@ -140,7 +140,9 @@ const base = process.env.BASE_URL || "http://web";
     ).toContainText("via Transaction Stream");
     await go(banking + "connectivity");
     await checkGraph();
-    await expect(page.locator('.rg-edge[data-kind="BINDS_TO"]')).toHaveCount(8);
+    await expect(page.locator('.rg-edge[data-kind="BINDS_TO"]')).toHaveCount(
+      14,
+    );
     await expect(
       edge(
         "Application/transaction#publisher",
@@ -167,6 +169,116 @@ const base = process.env.BASE_URL || "http://web";
     await expect(edge(gateway, transaction)).toHaveCount(0);
     await go(banking + "architecture");
     await expect(page.locator(".mx-map")).toContainText("Routes to");
+    const fraud = "Applications/fraud/current/api/";
+    const fraudAPI = "Application/fraud#api";
+    const monitor = "Application/fraud#monitor";
+    const stream = "Platform/enterprise-messaging#stream";
+    const decision = "Information/fraud-decision";
+    const alert = "Information/fraud-alert";
+    const review = "Application/orders#review";
+    const triage = "Application/operations#triage";
+    const tab = (name) =>
+      page.locator(".perspectives").getByText(name, { exact: true }).click();
+    const map = page.locator(".mx-map");
+    await expect(map).toContainText("Fraud Alert");
+    await expect(edge(decision, api)).toBeVisible();
+    await expect(edge(alert, review)).toBeVisible();
+    await button("Shared resources").click();
+    await expect(map).not.toContainText("Transaction Stream");
+    await expect(map).toContainText("Fraud Detection");
+    await map
+      .locator(".mx-card")
+      .filter({ hasText: "Fraud Detection" })
+      .click();
+    await panel.getByText("Open Fraud Detection", { exact: true }).click();
+    await expect(page.locator(".page-title h1")).toHaveText("Fraud Detection");
+    await expect(
+      panel.locator("a[href*='Contracts/fraud-detection-foundation/1/']"),
+    ).toBeVisible();
+    await expect(map).toContainText("Fraud Ledger");
+    await tab("Connectivity");
+    await checkGraph();
+    await expect(edge(api, fraudAPI)).toHaveText("Invoke");
+    await expect(edge(monitor, stream)).toHaveText(["Publish", "Subscribe"]);
+    await expect(edge(fraudAPI, stream)).toHaveCount(0);
+    await edge(api, fraudAPI).click();
+    await expect(panel).toContainText("Contract/orders-fraud-screening/1");
+    await panel
+      .locator('a[href*="Contracts/orders-fraud-screening/1/"]')
+      .click();
+    await expect(page.locator(".dc-main")).toContainText(
+      "before requesting payment from Billing",
+    );
+    await button("Graph").click();
+    await checkGraph();
+    await expect(edge(api, fraudAPI)).toHaveAttribute("data-status", "Added");
+    await expect(edge(api, "Application/billing#api")).toHaveAttribute(
+      "data-status",
+      "Retained",
+    );
+    await expect(edge(fraudAPI, decision)).toHaveAttribute(
+      "data-status",
+      "Retained",
+    );
+    await expect(edge(decision, api)).toHaveAttribute("data-status", "Added");
+    await expect(node(alert)).toHaveCount(0);
+    await button("Current").click();
+    await expect(edge(api, fraudAPI)).toHaveCount(0);
+    await button("Target").click();
+    await expect(edge(api, fraudAPI)).toContainText("Fraud Assessment");
+    await tab("Agreement");
+    const terms = page.locator(".dc-main .ex-panel").first();
+    await expect(terms).toContainText(
+      "only after a successful Payment Decision",
+    );
+    await expect(terms).toContainText("without contacting Billing");
+    await expect(terms).toContainText("no decision within two seconds");
+    await go(fraud + "information");
+    await checkGraph();
+    await expect(edge("Information/order-created", monitor)).toHaveText(
+      "Required by",
+    );
+    await expect(
+      edge("Information/transaction-completed", monitor),
+    ).toContainText("via Transaction Stream");
+    await node(alert).click();
+    await panel.getByText("Open Fraud Alert", { exact: true }).click();
+    await tab("Information flow");
+    await checkGraph();
+    await expect(wires).toHaveCount(3);
+    await expect(edge(monitor, alert)).toContainText("via Transaction Stream");
+    for (const [consumer, id] of [
+      [review, "orders-fraud-alerts"],
+      [triage, "operations-fraud-alerts"],
+    ]) {
+      await expect(edge(alert, consumer)).toContainText(
+        "via Transaction Stream",
+      );
+      await edge(alert, consumer).click();
+      await panel.locator('a[href*="Contracts/' + id + '/1/"]').click();
+      await expect(page.locator(".page-title")).toContainText("Released");
+      await button("Graph").click();
+      await button("Functional").click();
+      await checkGraph();
+      await expect(edge(alert, consumer)).toHaveAttribute(
+        "data-status",
+        "Added",
+      );
+      await expect(edge(monitor, alert)).toHaveAttribute(
+        "data-status",
+        "Retained",
+      );
+      await expect(node(fraudAPI)).toHaveCount(0);
+      await page.goBack();
+      await expect(edge(alert, consumer)).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    }
+    await go("Platforms/ecommerce/current/architecture");
+    await expect(edge(alert, review)).toBeVisible();
+    await expect(edge(decision, api)).toBeVisible();
+    await expect(page.locator(".mx-map")).not.toContainText("Fraud Detection");
     await go("Platforms/risk/current/information");
     await checkGraph();
     await expect(
@@ -286,6 +398,9 @@ const base = process.env.BASE_URL || "http://web";
     for (const width of [1024, 390]) {
       await page.setViewportSize({ width, height: 850 });
       for (const route of [
+        fraud + "information",
+        fraud + "connectivity",
+        "Information/fraud-alert/information",
         orders + "bindings",
         orders + "connectivity",
         banking + "information",

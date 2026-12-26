@@ -1,6 +1,6 @@
 # Atlas implementation and verification
 
-The [architecture model](ATLAS_METAMODEL.md) is the guide to the working catalog. The prototype uses one Explorer and a fresh PostgreSQL journal. It starts with a Released version `0` and 13 example proposals. Older volumes remain separate. The examples are selectable Contracts in the existing views.
+The [architecture model](ATLAS_METAMODEL.md) is the guide to the working catalog. The prototype uses one Explorer and a fresh PostgreSQL journal. It starts with a Released version `0`, four released [Fraud Detection agreements](../README.md#follow-fraud-detection-across-commercial-banking-and-ecommerce) and 13 example proposals. Older volumes remain separate. The examples are selectable Contracts in the existing views.
 
 ## 1. Graph resolution and architectural correctness
 

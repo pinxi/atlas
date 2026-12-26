@@ -168,8 +168,9 @@ ${handoff ? `    Application/orders#reporting:
       await tab("Impact");
       const status = handoff ? "Reassess" : "Blocked";
       const affected = p.locator(`.dc-finding:has([data-status="${status}"])`);
-      await expect(affected).toHaveCount(2);
-      for (const name of ["Billing API", "Returns API"]) {
+      const consumers = ["Billing API", "Fraud Monitor", "Returns API"];
+      await expect(affected).toHaveCount(consumers.length);
+      for (const name of consumers) {
         const row = affected.filter({ hasText: name });
         await expect(row).toContainText("Order Created");
         await expect(row).toContainText("Previous publisher · Orders API");
@@ -180,7 +181,7 @@ ${handoff ? `    Application/orders#reporting:
       await expect(graph).toContainText("Order Created");
       await expect(graph).toContainText("Previous publisher");
       if (handoff) await expect(graph).toContainText("Proposed publisher");
-      for (const name of ["Billing API", "Returns API"]) {
+      for (const name of consumers) {
         const consumer = graph.locator(".pi-node").filter({ hasText: name });
         await expect(consumer).toContainText(status);
         await consumer.click();
@@ -193,7 +194,7 @@ ${handoff ? `    Application/orders#reporting:
       for (const width of [390, 1380]) {
         await p.setViewportSize({ width, height: 960 });
         await expect(graph.locator(".pm-wires path[marker-end]")).toHaveCount(
-          handoff ? 4 : 3,
+          consumers.length + (handoff ? 2 : 1),
         );
       }
       await button("List").click();

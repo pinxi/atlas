@@ -206,7 +206,7 @@ func logicalProjection(a architecture) ([]doc, []string) {
 					if !groupPattern.MatchString(id) {
 						issue("invalid component id " + id)
 					}
-					add(key+"#"+id, nil)
+					add(key+"#"+id, doc{"origin": dependencyOrigin(a, key, "components", id)})
 				}
 			case "via":
 				// Project only needs not already met by an explicit logical requirement.

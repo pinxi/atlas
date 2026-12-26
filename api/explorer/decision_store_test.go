@@ -73,6 +73,9 @@ func TestDecisionStorage(t *testing.T) {
 		}
 		return result
 	}
+	// Start the isolated journal before the example releases so we can
+	// exercise their full lifecycle through the write API below.
+	check(appendDecision(ctx, 0, decisionSeed(sample(t))))
 	first := call("", nil, 200)
 	catalog := call("catalog", nil, 200)
 	if !reflect.DeepEqual(catalog["edges"], first["edges"]) || len(list(catalog["schema"])) != len(decisionRules) {
@@ -194,6 +197,32 @@ func TestDecisionStorage(t *testing.T) {
 		t.Fatalf("found %d roadmap entries for one version", count)
 	}
 	testUnifiedWrites(t)
+	// Adopt the independent application and each consumer on top of the
+	// previously upgraded MSK and Orders selections.
+	for _, c := range fixtureContracts(decisionFixtureData()["releases"], "Assess") {
+		before := call("", nil, 200)
+		req := doc{"sequence": before["sequence"], "contract": c}
+		for _, action := range []string{"save", "build", "validate", "release"} {
+			r := call(action, req, 200)
+			if len(list(r["issues"])) != 0 || obj(obj(r["contract"])["lifecycle"])["status"] != decisionStages[action] {
+				t.Fatal(c["id"], action, r["issues"])
+			}
+			if action != "release" && !reflect.DeepEqual(r["current"], before["current"]) {
+				t.Fatal("an unreleased adoption changed production", c["id"])
+			}
+			req["sequence"], req["contract"] = r["sequence"], r["contract"]
+		}
+		replay := call(strconv.Itoa(contractSequence(req["sequence"])), nil, 200)
+		if !reflect.DeepEqual(replay["beforeRelease"], before["current"]) || len(list(replay["changes"])) == 0 {
+			t.Fatal("incorrect released comparison", c["id"])
+		}
+	}
+	if got := graph(`MATCH (:AtlasDecision {id:'Application/orders#api'})-[r:BINDS_TO]->(b) WHERE r.access='invoke' RETURN b.id ORDER BY b.id`); !slices.Equal(got, []string{"Application/billing#api", "Application/fraud#api"}) {
+		t.Fatal("missing independent checkout calls", got)
+	}
+	if got := graph(`MATCH (a)-[r:REQUIRES]->(:AtlasDecision {id:'Information/fraud-alert'}) WHERE r.field='consumes' RETURN a.id ORDER BY a.id`); !slices.Equal(got, []string{"Application/operations#triage", "Application/orders#review"}) {
+		t.Fatal("incorrect alert subscriptions", got)
+	}
 }
 
 func testUnifiedWrites(t *testing.T) {

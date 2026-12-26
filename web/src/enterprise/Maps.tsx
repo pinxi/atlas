@@ -17,6 +17,9 @@ import {
   Monitor,
   Files,
   Check,
+  ShieldCheck,
+  ScanSearch,
+  ClipboardCheck,
   ChevronRight,
 } from "lucide-react";
 import { stringify } from "yaml";
@@ -61,6 +64,10 @@ const symbols: Record<string, typeof Box> = {
   orders: Store,
   billing: ReceiptText,
   transaction: Building2,
+  fraud: ShieldCheck,
+  monitor: ScanSearch,
+  review: ClipboardCheck,
+  triage: ClipboardCheck,
   settlement: Layers,
   operations: Monitor,
   regulatory: FileBarChart,
@@ -163,8 +170,8 @@ export function Maps({ subject, view, selected, onSelect }: Props) {
         : item.name;
     const owner = item.parent;
     const outside =
-      !architecture &&
       owner &&
+      (!architecture || items[owner]?.kind === "Application") &&
       owner !== subject &&
       !apps.includes(owner) &&
       items[subject].kind !== "Information";
@@ -238,7 +245,8 @@ export function Maps({ subject, view, selected, onSelect }: Props) {
     if (!binding && isAccess(e) && p?.access === "ingress") return "Routes to";
     if (unspecified.includes(e)) return "Access unspecified";
     const verb = isReceived(e) ? "Required by" : labels[e.type];
-    if (p?.field === "manages" && p.role) return verb + " · " + p.role;
+    if (p?.field === "manages")
+      return p.role ? "Manages · " + p.role : "Manages";
     if (p?.via) return verb + " via " + nameOf(p.via);
     if (p?.requirement === "hosting" && p.capabilities?.length)
       return p.capabilities.map(nameOf).join(" · ");
@@ -287,7 +295,10 @@ export function Maps({ subject, view, selected, onSelect }: Props) {
       <div className="mx-row" key={edgeKey(e)}>
         {card(e.from)}
         <div className="mx-link">
-          {relationButton(e)}
+          {relationButton(
+            e,
+            e.properties?.field === "manages" ? "Manages" : undefined,
+          )}
           <ArrowRight />
           {details.length > 0 && <small>{details.join(" · ")}</small>}
         </div>
@@ -441,71 +452,118 @@ export function Maps({ subject, view, selected, onSelect }: Props) {
     exchange.filter((e) => e.type === "PROVIDES").length === 1;
   let height = 0;
   if (banking) {
-    const [transaction, settlement, operations, regulatory] = [
-      "transaction",
-      "settlement",
-      "operations",
-      "regulatory",
-    ].map((k) => "Application/" + k);
-    const event = "Information/transaction-completed",
+    const transaction = "Application/transaction",
+      settlement = "Application/settlement",
+      fraud = "Application/fraud",
+      operations = "Application/operations",
+      regulatory = "Application/regulatory",
+      event = "Information/transaction-completed",
+      alert = "Information/fraud-alert",
       proxy = "Platform/enterprise-integration#gateway",
       msk = "Platform/enterprise-messaging#stream",
       cache = subject + "#cache";
-    const linked = (app: string, target: string) => {
-      const edges = technical.filter(
-        (e) => e.from.startsWith(app + "#") && e.to === target,
+    const linked = (app: string, target: string, access?: string) =>
+      technical.find(
+        (e) =>
+          e.from.startsWith(app + "#") &&
+          e.to === target &&
+          (!access || e.properties?.access === access),
       );
-      return edges.find(isAccess) || edges[0];
-    };
-    const bottom = shared ? 425 : 245;
-    height = bottom + 90;
-    for (const [index, id] of [
-      transaction,
-      settlement,
-      operations,
-      regulatory,
-    ].entries())
-      if (apps.includes(id))
-        at(id, index % 2 ? 720 : 140, index < 2 ? 83 : bottom, 246, 102);
-    const sent = exchange.find((e) => e.from === transaction && e.to === event);
+    const flow = (app: string, info: string, type: string) =>
+      exchange.find((e) => e.from === app && e.to === info && e.type === type);
+    const middle = shared ? 260 : 230;
+    const review = middle + 156;
+    const bottom = shared ? review + 144 : review;
+    height = bottom + 82;
+    function member(app: string, x: number, y: number) {
+      if (apps.includes(app)) at(app, x, y, 226, 96);
+    }
+    member(transaction, 140, 83);
+    member(settlement, 720, 83);
+    member(fraud, 430, middle);
+    member(operations, 720, review);
+    member(regulatory, 140, bottom);
+    const sent = flow(transaction, event, "PROVIDES");
     if (sent) {
       at(event, 430, 83, 194, 80);
-      path(sent, "M263 83 H333", 298, 66);
+      path(sent, "M253 83 H333", 293, 66);
       path(
-        exchange.find((e) => e.from === settlement && e.to === event),
-        "M527 83 H597",
-        562,
+        flow(settlement, event, "REQUIRES"),
+        "M527 83 H607",
+        567,
         66,
+        "Required by",
+      );
+      path(
+        flow(fraud, event, "REQUIRES"),
+        `M430 123 V${middle - 48}`,
+        430,
+        150,
+        "Required by",
+      );
+    }
+    const flagged = flow(fraud, alert, "PROVIDES");
+    if (flagged) {
+      at(alert, 430, review, 194, 80);
+      path(flagged, `M430 ${middle + 48} V${review - 40}`, 430, middle + 82);
+      path(
+        flow(operations, alert, "REQUIRES"),
+        `M527 ${review} H607`,
+        567,
+        review - 17,
         "Required by",
       );
     }
     if (shared) {
-      const gateway = linked(transaction, proxy),
-        ingress = gateway?.properties?.access === "ingress",
-        publish = linked(transaction, msk),
-        subscribe = linked(settlement, msk);
-      if (gateway) at(proxy, 140, 256, 224, 80);
-      if (publish || subscribe) at(msk, 430, 256, 226, 98);
+      const gateway = linked(transaction, proxy);
+      const ingress = gateway?.properties?.access === "ingress";
+      if (gateway) at(proxy, 140, middle, 224, 80);
+      if (technical.some((e) => e.to === msk)) at(msk, 720, middle, 210, 90);
       if (parts.includes(cache)) at(cache, 430, bottom, 188, 80);
       path(
         gateway,
-        ingress ? "M140 216 V134" : "M140 134 V216",
+        ingress ? "M140 220 V131" : "M140 131 V220",
         140,
         175,
         ingress ? "Routes to" : undefined,
       );
-      path(publish, "M228 134 V173 H289 V256 H317", 289, 204, "Publishes");
-      path(subscribe, "M660 134 V256 H543", 660, 194, "Subscribes");
-      path(linked(operations, cache), "M263 425 H336", 299, 406);
-      path(linked(regulatory, cache), "M597 425 H524", 561, 406);
-      const via = links.find(
-        (e) =>
-          e.type === "PROVIDES" &&
-          e.to === event &&
-          e.properties?.via === msk &&
-          e.from.startsWith(transaction + "#"),
+      path(
+        linked(transaction, msk, "publish"),
+        "M225 131 V184 H660 V215",
+        307,
+        184,
+        "Publishes",
       );
-      if (sent && publish) path(via, "M430 123 V207", 430, 165, "Via");
+      path(
+        linked(settlement, msk, "subscribe"),
+        "M720 131 V215",
+        720,
+        169,
+        "Subscribes",
+      );
+      path(
+        linked(fraud, msk, "subscribe"),
+        "M543 239 H615",
+        579,
+        223,
+        "Subscribes",
+      );
+      path(
+        linked(fraud, msk, "publish"),
+        "M543 281 H615",
+        579,
+        297,
+        "Publishes",
+      );
+      path(
+        linked(operations, msk, "subscribe"),
+        "M720 368 V305",
+        720,
+        336,
+        "Subscribes",
+      );
+      path(linked(operations, cache), "M720 464 V560 H524", 610, 543);
+      path(linked(regulatory, cache), "M253 560 H336", 295, 543);
     }
   } else if (broadcast && apps.length > 2) {
     const producer = exchange.find((e) => e.type === "PROVIDES")!;
@@ -575,6 +633,29 @@ export function Maps({ subject, view, selected, onSelect }: Props) {
     platform && apps.length === 1 && visible("Information flows")
       ? participants
       : details;
+  // Show the actual cross-boundary participants, without counting a shared
+  // store as another publisher or adding its clients to platform membership.
+  const external = new Set<Link>();
+  if (platform && apps.length > 1 && visible("Information flows")) {
+    for (const provider of participants) {
+      const p = provider.properties;
+      if (
+        p?.field !== "produces" ||
+        !["enterprise", "external"].includes(p.visibility)
+      )
+        continue;
+      for (const consumer of participants) {
+        if (
+          consumer.to !== provider.to ||
+          !isReceived(consumer) ||
+          parts.includes(consumer.from) === parts.includes(provider.from) ||
+          (consumer.properties?.via && consumer.properties.via !== p.via)
+        )
+          continue;
+        external.add(provider).add(consumer);
+      }
+    }
+  }
   const dependencies = links.filter(
     (e) =>
       e.type === "REQUIRES" &&
@@ -672,6 +753,7 @@ export function Maps({ subject, view, selected, onSelect }: Props) {
           </div>
         )}
         {group("Information flow", subjects)}
+        {group("External exchanges", [...external])}
         {group("Logical requirements", dependencies)}
         {group("Connectivity", connections)}
         {group("Bindings", bindings)}

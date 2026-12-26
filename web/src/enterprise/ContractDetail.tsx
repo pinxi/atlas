@@ -238,6 +238,7 @@ function Selection({
                     <span key={i}>
                       {key ? label(architecture, key) : yaml(row)}
                       {row.access && " · " + row.access}
+                      {row.via && " · via " + label(architecture, row.via)}
                       {row.role && " · " + row.role}
                       {list(row.operations).length > 0 &&
                         " · " + row.operations.join(", ")}

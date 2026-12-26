@@ -264,6 +264,8 @@ const caption = (e: Edge, state: Architecture, lens: Lens) => {
       .filter(Boolean)
       .join(" · ");
   if (isInformation(e)) {
+    if (p?.field === "manages")
+      return p.role ? "Manages · " + p.role : "Manages";
     const via = p?.via?.split("#");
     const delivery =
       via && state.records[via[0]]?.specification.components?.[via[1]]?.name;
@@ -276,6 +278,7 @@ const caption = (e: Edge, state: Architecture, lens: Lens) => {
     return p.capabilities
       .map((key: string) => state.records[key]?.name || key)
       .join(" · ");
+  if (e.type === "REQUIRES" && p?.access) return "Requires " + p.access;
   return pretty(e.type.toLowerCase());
 };
 
@@ -310,16 +313,9 @@ function routes(review: Review, lens: Lens, mode: Mode) {
       edges.filter((e) => touches(e.from)).map((e) => e.to),
     );
     const selected = new Map<string, Edge>();
+    const all = new Map<string, Edge>();
     for (const e of edges) {
       if (!edgeGroup(e, lens)) continue;
-      const sharedInformation = isInformation(e) && neighbors.has(e.to);
-      if (
-        !touches(e.from) &&
-        !touches(e.to) &&
-        !neighbors.has(e.from) &&
-        !sharedInformation
-      )
-        continue;
       const key = [
         e.from,
         e.type,
@@ -330,22 +326,32 @@ function routes(review: Review, lens: Lens, mode: Mode) {
         e.properties?.role,
         e.properties?.target,
       ].join("|");
-      selected.set(key, e);
+      all.set(key, e);
+      if (
+        touches(e.from) ||
+        touches(e.to) ||
+        neighbors.has(e.from) ||
+        (isInformation(e) && neighbors.has(e.to))
+      )
+        selected.set(key, e);
     }
-    return selected;
+    return { selected, all };
   }
   const old = index(before),
     plan = index(next);
   const display =
     mode === "Current"
-      ? old
+      ? old.selected
       : mode === "Target"
-        ? plan
-        : new Map([...old, ...plan]);
+        ? plan.selected
+        : new Map([...old.selected, ...plan.selected]);
   const rows: Path[] = [];
-  for (const [key, e] of display) {
-    const a = old.get(key),
-      b = plan.get(key);
+  for (const [key, visible] of display) {
+    // A dependency can enter or leave the view without being created or
+    // removed. Compare its identity against the complete state on each side.
+    const a = old.all.get(key),
+      b = plan.all.get(key),
+      e = mode === "Changes" && b ? b : visible;
     const changed = review.changes.some(
       (ch) =>
         ch.section === "implementations" &&
@@ -386,6 +392,27 @@ function routes(review: Review, lens: Lens, mode: Mode) {
       edge: e,
     });
   }
+  if (mode === "Changes" && lens === "Functional") {
+    // Keep the changed exchange, its existing providers and consumers, and
+    // comparable calls by the same client. Current and Target show full context.
+    const delta = rows.filter((r) => r.status !== "Retained");
+    if (delta.length) {
+      const offerings = new Set(delta.map((r) => r.edge.to));
+      return delta.concat(
+        rows.filter(
+          ({ edge, status }) =>
+            status === "Retained" &&
+            ((offerings.has(edge.to) && edge.properties?.field !== "manages") ||
+              (edge.properties?.access &&
+                delta.some(
+                  ({ edge: change }) =>
+                    change.from === edge.from &&
+                    change.properties?.access === edge.properties?.access,
+                ))),
+        ),
+      );
+    }
+  }
   return rows.sort(
     (a, b) => Number(a.status === "Retained") - Number(b.status === "Retained"),
   );
@@ -406,7 +433,14 @@ export function ContractGraph({
   ) => void;
   selected?: Edge;
 }) {
-  const [lens, setLens] = useState<Lens>("Implementations");
+  const [lens, setLens] = useState<Lens>(
+    review.changes.length &&
+      review.changes.every(
+        (change) => change.section === "logical" && change.key.includes("#"),
+      )
+      ? "Functional"
+      : "Implementations",
+  );
   const [mode, setMode] = useState<Mode>("Changes");
   const [focus, setFocus] = useState<Edge>();
   const rows = routes(review, lens, mode);

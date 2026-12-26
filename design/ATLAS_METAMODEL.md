@@ -31,6 +31,19 @@ An Application or Platform owns each Component and named binding. `Application/o
 
 The registry supplies the allowed endpoint types, fields and derivations for validation, projection and Data Explorer Schema. Component `performs`, `produces` and `manages` declarations project as `PROVIDES`. A `consumes` declaration projects as `REQUIRES`. Application and Platform summaries keep the contributing Components. Provider visibility is part of the offering. For example, Billing shares Payment Processing and Payment Decision across the enterprise and keeps Invoice private. Access, origins and paths explain the connections. No second relationship vocabulary is needed for the diagrams.
 
+### Fraud assessment and alert delivery
+
+Commercial Banking includes Fraud Detection. Ecommerce reaches it through Orders. A Contract grants neither ownership nor implicit access to every offering of the provider.
+
+| Responsibility | Declared on the Component | Derived connection |
+|---|---|---|
+| Orders API | Requires Fraud Assessment from the Fraud Decision API and consumes Fraud Decision | Invoke the API. The separate Billing call remains in place. |
+| Fraud Decision API | Performs Fraud Assessment, publishes Fraud Decision and writes to Fraud Ledger | Store the assessment in the application's schema. Managing decisions does not make the ledger an assessment provider. |
+| Fraud Monitor | Consumes Order Created and Transaction Completed, publishes Fraud Alert | Subscribe and publish on the Transaction Stream through separate bindings. The Order Created transport remains unspecified. |
+| Order Review and Operations Fraud Review | Each consumes Fraud Alert via the Transaction Stream | Two independent subscriptions. Neither consumer invokes Fraud Assessment. |
+
+Each adoption has its own Contract and origin. The screening agreement defines when Orders can proceed to Billing. The graph captures dependencies and the agreement captures the timing and failure criteria. Comparing complete states keeps an existing provider marked as retained when a new consumer first brings it into view.
+
 ## Authoring a change
 
 This is the specification edited on **Agreement** for Orders Secrets Rotation. The enclosing record supplies the Contract ID and version.
