@@ -1,5 +1,6 @@
 {
   "private": true,
+  "license": "0BSD",
   "type": "module",
   "scripts": {
     "build": "tsc && vite build",

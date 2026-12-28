@@ -53,3 +53,8 @@ Memgraph projects the current architecture. If it is unavailable, the API answer
 - `just e2e` runs Go integration tests and browser journeys on a disposable Compose project.
 - `just test-blueprints` runs isolated record edits, restarts the API and checks persistence and graph parity.
 - `docker compose run --rm -T browser npm run test:screens` checks all seeded directories and perspectives without writes. Run it against a running stack with browser dependencies installed.
+
+## License
+
+Atlas source code is available under the [Zero-Clause BSD license (0BSD)](LICENSE).
+Third-party dependencies and assets, including the [AWS architecture icons](web/public/icons/ATTRIBUTION.md), retain their own terms.
