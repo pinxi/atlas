@@ -2,7 +2,7 @@
 
 ## Architecture agreements
 
-The [Orders agreement](api/explorer/orders-data-modernization.yaml) defines sign-off and evidence obligations in the specification. Its governance JSON contains four append-only collections. These entries do not create graph records. External systems own assessments and authorization.
+The Orders agreement defines sign-off and evidence obligations in the specification. Its governance JSON contains four append-only collections. These entries do not create graph records. External systems own assessments and authorization.
 
 Send a JSON body to `POST /api/entities/ArchitectureContract/orders-data-modernization/1.0.0/reviews` using the current audit sequence. An illustrative external receipt follows.
 

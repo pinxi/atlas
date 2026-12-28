@@ -42,3 +42,13 @@ test-blueprints:
     docker compose up --wait
     just check
     docker compose run --rm -T -e ISOLATED_BLUEPRINT_TEST=1 tools go test -v -count=1 ./explorer -run '^TestPersistedGraph$'
+
+walkthrough case:
+    #!/bin/sh
+    set -eu
+    case {{quote(case)}} in
+        banking|risk) docker compose run --rm -T --no-deps browser sh -ec 'npm ci --no-fund --no-audit && node walkthrough.cjs "$1"' sh {{quote(case)}} ;;
+        orders) python3 walkthroughs/orders.py ;;
+        all) just walkthrough banking && just walkthrough orders && just walkthrough risk ;;
+        *) echo "Choose banking, orders, risk or all" >&2; exit 2 ;;
+    esac

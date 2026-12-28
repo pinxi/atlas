@@ -2,7 +2,7 @@
 
 Run `just up` with Docker Compose and just. Open [Explorer](http://localhost:18081) when using this workspace's PORT setting. Compose defaults to 8080 without a local override. Only nginx publishes a loopback port. This is a local development app with synthetic data and no authentication.
 
-See the [design decisions and before-and-after screens](design/DESIGN_DECISIONS.md). Use **Find entity** or press **Command K** or **Ctrl K** to search across directories in the selected snapshots.
+See the design decisions and before-and-after screens. Use **Find entity** or press **Command K** or **Ctrl K** to search across directories in the selected snapshots.
 
 ## Walkthrough
 
@@ -15,7 +15,7 @@ The left rail opens searchable entity lists. Breadcrumbs return to parent entiti
 5. Switch snapshots. S1 has Place Order, S2 adds Export Orders and S3 through S5 also have Generate Order Summary. In S1 and S2 Reporting directly declares consumption. From S3 its workflow supplies that evidence.
 6. Open [Transaction Processing](http://localhost:18081/#banking/p4/transaction/publisher/application/information/info:transaction-completed) and follow Transaction Completed to Settlement Processing. Open Shared MSK to inspect the consumer group. P3 and P4 pin the same Settlement snapshot but can save different groups.
 
-The Orders walkthrough also links application behavior to technical bindings, configuration and Core impact. See the [diagram checks](DIAGRAM_REVIEW.md).
+The Orders walkthrough also links application behavior to technical bindings, configuration and Core impact. See the diagram checks.
 
 ## Information objects
 
@@ -28,13 +28,13 @@ Open [Information objects](http://localhost:18081/#entities/Information%20object
 
 ## Orders architecture agreement
 
-Open **Contracts → Orders Database and Reporting Modernization** or [read the complete YAML](http://localhost:18081/#records/ArchitectureContract/orders-data-modernization/1.0.0/YAML). The [single seed definition](api/explorer/orders-data-modernization.yaml) is an editable draft. The database retains subsequent edits. This agreement coexists with the original Orders architecture roadmap.
+Open **Contracts → Orders Database and Reporting Modernization** or [read the complete YAML](http://localhost:18081/#records/ArchitectureContract/orders-data-modernization/1.0.0/YAML). The single seed definition is an editable draft. The database retains subsequent edits. This agreement coexists with the original Orders architecture roadmap.
 
-1. On [Overview](http://localhost:18081/#records/ArchitectureContract/orders-data-modernization/1.0.0), open the baseline and target. The two [bounded snapshots](api/explorer/orders-snapshots.json) capture the database and reporting portions of Orders S2 and S3. Orders API and the bucket participate through external bindings.
+1. On [Overview](http://localhost:18081/#records/ArchitectureContract/orders-data-modernization/1.0.0), open the baseline and target. The two bounded snapshots capture the database and reporting portions of Orders S2 and S3. Orders API and the bucket participate through external bindings.
 2. In [Traceability](http://localhost:18081/#records/ArchitectureContract/orders-data-modernization/1.0.0/Traceability) select M04. Reporting moves from the writer to the reader. REQ-03 owns AC-04 and AC-05. Both share the one-hour TEST-03 assessment, ER-03 report and AP-04 Operations acceptance. REQ-05 also covers transport security.
 3. **Specification** edits the draft terms with validation and preview. **YAML** downloads the whole current record. **Governance** separates required sign-offs from externally reported decisions. No synthetic approvals or test results are claimed for this agreement.
 
-The thresholds, authorities and exclusions are illustrative. [Browser captures and reproduction steps](design/reviews/agreement/README.md) cover the new journey.
+The thresholds, authorities and exclusions are illustrative. Browser captures and reproduction steps cover the new journey.
 
 ## Data Explorer
 
@@ -53,7 +53,7 @@ Open **Explore → Data Explorer** and choose the Networking suggestion, or star
 3. Choose **Trace through Cores**. Each capability reaches a Product through its implementing Core. Inspect a Core outside the filtered results and switch to **Schema** to check the endpoint rules.
 4. Compare [Auto Scaling Core](http://localhost:18081/#records/Core/auto-scaling/1.0.0) with [Amazon EC2 Auto Scaling](http://localhost:18081/#records/Product/amazon-ec2-auto-scaling/1.0.0). Only the Product declares Predictive Scaling.
 
-Run `docker compose run --rm -T browser node data-check.cjs` against the running demo. See the [design review](design/reviews/data/README.md).
+Run `docker compose run --rm -T browser node data-check.cjs` against the running demo. See the design review.
 
 ## Revision workbench
 
@@ -64,7 +64,7 @@ Open [Records](http://localhost:18081/#records) or follow **Record** from a diag
 3. Compare the [Orders published plan](http://localhost:18081/#records/ArchitectureContract/orders/1.0.0/Composition) with the proposed revision via the version selector. Open S3 and follow the Application Subsystem Specification to the Orders API. Each state pins a snapshot. S4 and S5 are alternatives. S5 carries a proposed decision.
 4. Open [Shared MSK](http://localhost:18081/#records/SharedResource/msk/1.0.0/Architecture) and expand each binding’s details to see its scope and group. Change the group from the Banking diagram in P4 and check P3 independently.
 
-See the [record model and API](RECORDS.md), [governance rules](GOVERNANCE.md) and [design review](design/reviews/entity/README.md). Run `just test-blueprints` to exercise the original Approvals form on a disposable database, restart the API and check persistence and graph isolation.
+See the [record model and API](RECORDS.md), [governance rules](GOVERNANCE.md) and design review. Run `just test-blueprints` to exercise the original Approvals form on a disposable database, restart the API and check persistence and graph isolation.
 
 ## Runtime
 

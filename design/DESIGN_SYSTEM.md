@@ -1,14 +1,8 @@
-# Atlas interface guide
+# Explorer interface
 
-Use the existing React components and the CSS in [enterprise](../web/src/enterprise). Reuse Lucide for controls and the local AWS icons for technology. The shell defines ink, dim, line and accent as CSS variables. Navy identifies navigation, blue identifies actions and selection, and gold identifies information objects. Keep text or line weight alongside color cues.
+Reuse the [enterprise components and styles](../web/src/enterprise) and [AWS icons](../web/public/icons/ATTRIBUTION.md). Navy marks navigation, blue marks actions and selection, and gold marks Information. Pair color with text or line styles.
 
-| Region | Convention | Implementation |
-|---|---|---|
-| Rail | Group directories by business, architecture and technology. Search spans all groups. | Explorer, FindEntity |
-| Header | Breadcrumb, entity name, platform snapshot and actions, then perspectives. | Explorer, shell.css |
-| Directory | Search and filter above named columns. Keep history scoped to the list entry. | Directory |
-| Map | Active edges and immediate neighbors stay visible. Clear selection returns to the full graph. | Maps, maps.css |
-| Inspector | Start with YAML. Give evidence and effective values their own controls where available. Escape dismisses overlays. | Inspector, Workflow, Orders, BankingPreview |
-| Journey | Separate logical flow and technical binding. Scope enterprise results to selected pins. | ObjectDetail, Orders |
-
-At narrow widths the rail and inspector become overlays. Keep the snapshot beside the entity, show the immediate parent in breadcrumbs and stack dense rows. Exercise keyboard search, empty results, absent snapshots and Back at desktop and mobile sizes.
+- Start at an entity directory. Keep breadcrumbs, identity and perspective in the existing shell. Preserve meaningful selection through deep links, refresh and Back.
+- Separate functional exchanges from technical bindings and downstream impact from supporting dependencies. Label direction in words. Keep alternatives separate from sequential changes.
+- Select a node to inspect evidence. Select it again to restore the overview. Keep paths readable with the inspector open.
+- Check keyboard navigation, empty results and narrow layouts. The rail and inspector become overlays. Preserve labels and paths.

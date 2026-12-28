@@ -1,10 +1,10 @@
 # Architecture catalog
 
-See the [architecture implementation plan](PLAN.md) for the approved relationship model and the required end-to-end Orders example.
+See the architecture implementation plan for the approved relationship model and the required end-to-end Orders example.
 
 Run `just up` with Docker Compose v2+ and just. Open [the workbench](http://localhost:8080). An optional local `.env` setting such as `PORT=18081` selects another loopback port if 8080 is occupied. Only nginx publishes a port. The first build downloads container images and locked Go and npm dependencies. No host SDK, AWS identity or Terraform installation is needed.
 
-The catalog describes intended architecture using synthetic data. It has no authentication and is meant for local use. References are opaque. The catalog makes no decision about the suitability of a change. See [AWS sources and modeling notes](AWS.md).
+The catalog describes intended architecture using synthetic data. It has no authentication and is meant for local use. References are opaque. The catalog makes no decision about the suitability of a change. See AWS sources and modeling notes.
 
 ## Walkthrough
 
@@ -28,7 +28,7 @@ Select Ecommerce, Commercial Banking or Data Transfer Hub. Choose a numbered arr
 
 Under **All entities**, Graph shows the entire projection. Relationships groups direct neighbors by verb with forward and reverse labels. Layers arranges the same context by domain. Use Relationships to follow one exchange and Layers to discover adjacent offerings or owners. Switch between the two while keeping the selected entity and architecture state. Select History and All states to cross revision boundaries.
 
-[Platform records](api/platforms.json) declare the resources, layers and directed flows. Coordinates live in [PlatformMap](web/src/PlatformMap.tsx). These are curated views of the seeded designs. Branching a snapshot does not rewrite the diagrams. The [AWS SVGs](web/public/icons/ATTRIBUTION.md) are served locally. [Additional revisions](api/versions.json) illustrate independent versioning. Existing pins remain unchanged. The Compare tab is hidden and the editor retains preview diffs.
+[Platform records](api/platforms.json) declare the resources, layers and directed flows. Coordinates live in [PlatformMap](web/src/PlatformMap.tsx). These are curated views of the seeded designs. Branching a snapshot does not rewrite the diagrams. The AWS SVGs are served locally. [Additional revisions](api/versions.json) illustrate independent versioning. Existing pins remain unchanged. The Compare tab is hidden and the editor retains preview diffs.
 
 For an existing catalog choose unused revisions. Startup inserts missing fixture IDs, including the [banking contracts](api/banking.json) and [banking map](api/bankplatform.json), and upgrades the projection without overwriting saved definitions. To try edited [fixtures](api/demo.json) without changing existing records use a new Compose project and port, e.g. `COMPOSE_PROJECT_NAME=another-catalog PORT=18082 just up`.
 
@@ -70,7 +70,7 @@ erDiagram
                bigint checkpoint }
 ```
 
-[001.sql](api/001.sql) runs idempotently. Identity is logical@version. A Snapshot's logical key is its durable application contract, and derivedFrom points to its predecessor. Branches record the new exact pins and bindings. Optional external work links belong in references. Compare by logical instance keys. Inputs resolve in blueprint, variant, instance order, with symbolic output bindings for provisioning values. The [export schema](export.schema.json) and [hybrid example](export.example.json) describe the read-only exchange format.
+[001.sql](api/001.sql) runs idempotently. Identity is logical@version. A Snapshot's logical key is its durable application contract, and derivedFrom points to its predecessor. Branches record the new exact pins and bindings. Optional external work links belong in references. Compare by logical instance keys. Inputs resolve in blueprint, variant, instance order, with symbolic output bindings for provisioning values. The export schema and hybrid example describe the read-only exchange format.
 
 | Kind | Direction |
 | --- | --- |

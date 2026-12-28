@@ -4,13 +4,13 @@
 
 PostgreSQL stores a single JSONB document for each revision. Generated columns index kind, ID and version directly from the document. The API loads all records into one catalog in this small, single-process prototype. Read [Private API](http://localhost:18081/api/entities/Blueprint/private-api/1.0.0?format=yaml) for the full envelope. Identity, lifecycle, audit and provenance come from the fixture or the server. Editable descriptive metadata and append-only governance belong to that revision. Only the owner reference creates a graph link from metadata.
 
-[model.go](api/explorer/model.go) renders deterministic YAML and parses one JSON-compatible mapping. Mapping keys must be strings. Aliases, merge keys and custom tags are unsupported. The [typed projection validator](api/explorer/projection.go) checks the kind-specific fields, exact pins, embedded identities, specialization and binding constraints before any technical change reaches the store. Open configuration and architecture maps allow the definition to evolve.
+model.go renders deterministic YAML and parses one JSON-compatible mapping. Mapping keys must be strings. Aliases, merge keys and custom tags are unsupported. The typed projection validator checks the kind-specific fields, exact pins, embedded identities, specialization and binding constraints before any technical change reaches the store. Open configuration and architecture maps allow the definition to evolve.
 
 References use `Kind/id/version`. For example, `Subsystem/orders-application/1.0.0#api` names the embedded Orders API. Each technical revision can point back to this same logical component. Embedded nodes are addressable in relationships and edited within the parent specification. Only independently managed revisions have rows. The graph also derives one identity node per kind and ID.
 
 ## Bounded Orders agreement
 
-The [contract YAML](api/explorer/orders-data-modernization.yaml) initializes one JSONB record. Startup adds missing revisions transactionally and validates the resulting catalog. Existing edited records and legacy snapshot routes are preserved.
+The contract YAML initializes one JSONB record. Startup adds missing revisions transactionally and validates the resulting catalog. Existing edited records and legacy snapshot routes are preserved.
 
 A contract includes exact Architecture Snapshot revisions. Each inclusion has a local ID and role. Subjects come from each snapshot's specifies list. Full and partial snapshots share the same kind. An external binding may cross a partial boundary without including the connected implementation. A historical revision may document only a baseline. See the [contract walkthrough](ARCHITECTURE_CONTRACTS.md).
 
@@ -87,13 +87,12 @@ Each `hasRelationship` condition checks a direct edge on the candidate revision.
 
 Read `matches` as revision keys, `paths` as arrays of indices into `edges`, and `pathScopes` as evidence by path index. Check `truncated` before interpreting totals. Limits include a 64 KiB request, 16 direct conditions, six trace steps and 1,000 returned paths.
 
-`GET /api/data-explorer/schema` serializes the [relationship registry](api/explorer/data_schema.go) used by projection validation and search. Rules define endpoint kinds, verb, cardinality, field and explanatory condition. Counts apply to the source except for OWNS and PERFORMS, which constrain the target. Projection code also checks record-specific constraints such as valid pins and local step references. Descriptive property types are maintained separately. Observed counts come from the scoped result, including embedded-to-embedded edges in the unfiltered Schema.
+`GET /api/data-explorer/schema` serializes the relationship registry used by projection validation and search. Rules define endpoint kinds, verb, cardinality, field and explanatory condition. Counts apply to the source except for OWNS and PERFORMS, which constrain the target. Projection code also checks record-specific constraints such as valid pins and local step references. Descriptive property types are maintained separately. Observed counts come from the scoped result, including embedded-to-embedded edges in the unfiltered Schema.
 
 Default matches are stored revisions. Explicit `entities.kinds` or `entities.key` can also match Component, ComponentSpecification, WorkflowStep and Identity. Embedded nodes inherit the parent revision's metadata. Identities have no version or approval. For scoped queries, `edgeScopes[i]` lists the boundaries supporting `edges[i]`. Neighborhood traversal runs independently within each boundary before combining results.
-
 
 ## Current selection and capabilities
 
 Versions use major.minor.patch. At most one published revision per kind and ID is current for desired production. The History action verifies the target audit sequence and prior selection in one transaction. Support status and contract roles remain independent. Team and Business Unit owner references use Kind/id. Architectural dependencies stay pinned, including direct Product selections. Terraform module versions have their own lifecycle.
 
-Technical Capability metadata defines the stream and bucket from [streams.json](api/explorer/streams.json). Each Core explicitly declares exposed capabilities. Its Product declares vendor functionality independently. Auto Scaling Core omits predictive scaling even though its Product lists it. A Blueprint inherits composition from its pinned parent and collects capabilities from the selected implementations, retaining origins. Load balancer Core appears under both Networking and Security.
+Technical Capability metadata defines the stream and bucket from streams.json. Each Core explicitly declares exposed capabilities. Its Product declares vendor functionality independently. Auto Scaling Core omits predictive scaling even though its Product lists it. A Blueprint inherits composition from its pinned parent and collects capabilities from the selected implementations, retaining origins. Load balancer Core appears under both Networking and Security.
