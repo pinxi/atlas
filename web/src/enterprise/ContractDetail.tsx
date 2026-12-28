@@ -993,12 +993,20 @@ function Workspace({
   ) {
     if (!review || !c || !index) return;
     const originalHash = location.hash;
+    // Atlas leaves the decision with the team. Releasing a known conflict must
+    // be deliberate.
+    const conflicts = (review.impact || [])
+      .filter((row) => row.status === "Conflict")
+      .map((row) => "\n• " + label(review.target, row.subject) + ": " + row.reason);
     if (
       action === "release" &&
       !window.confirm(
         "Apply " +
           c.name +
-          " to the production selection? Future changes require a new Contract.",
+          " to the production selection? Future changes require a new Contract." +
+          (conflicts.length
+            ? "\n\nThis release conflicts with policy:" + conflicts.join("")
+            : ""),
       )
     )
       return;

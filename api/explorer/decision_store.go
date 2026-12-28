@@ -8,6 +8,7 @@ import (
 	"log"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -52,7 +53,12 @@ func decisionHistory(ctx context.Context) ([]decisionRevision, error) {
 			return nil, rows.Err()
 		}
 		if len(history) != 0 {
-			return history, projectDecision(ctx, history[len(history)-1])
+			// Every answer comes from the journal. An unavailable graph only
+			// delays its own rebuild until a later read.
+			if err := projectDecision(ctx, history[len(history)-1]); err != nil {
+				log.Printf("Graph projection unavailable; retrying on next read: %v", err)
+			}
+			return history, nil
 		}
 		// Install the synthetic journal atomically on an empty store. Never
 		// append seed releases to an existing production selection.
@@ -81,6 +87,9 @@ func decisionHistory(ctx context.Context) ([]decisionRevision, error) {
 
 // Project Current. Historical scopes are reconstructed from their frozen journal entry.
 func projectDecision(ctx context.Context, rev decisionRevision) error {
+	// Leave the caller time to answer when the graph does not respond.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
 	session := driver.NewSession(ctx, neo4j.SessionConfig{})
 	defer session.Close(ctx)
 	tx, err := session.BeginTransaction(ctx)

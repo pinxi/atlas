@@ -279,6 +279,40 @@ const base = process.env.BASE_URL || "http://web";
     await expect(edge(alert, review)).toBeVisible();
     await expect(edge(decision, api)).toBeVisible();
     await expect(page.locator(".mx-map")).not.toContainText("Fraud Detection");
+    const atlas = "Applications/atlas/current/api/";
+    const catalog = "Information/architecture-catalog";
+    const atlasAPI = "Application/atlas#api";
+    const journal = "Application/atlas#journal";
+    const projection = "Application/atlas#graph";
+    const explorer = "Application/atlas#web";
+    await go("Platforms/enterprise-architecture/current/architecture");
+    await panel.getByText("Open Atlas", { exact: true }).click();
+    await expect(page.locator(".page-title h1")).toHaveText("Atlas");
+    await checkGraph();
+    await expect(edge(explorer, atlasAPI)).toContainText(
+      "Architecture Management",
+    );
+    await expect(edge(atlasAPI, journal)).toContainText("Relational Database");
+    await expect(edge(atlasAPI, projection)).toContainText("Graph Database");
+    await tab("Information flow");
+    await checkGraph();
+    await expect(wires).toHaveCount(4);
+    await expect(edge(atlasAPI, catalog)).toHaveText("Provides");
+    await expect(edge(catalog, explorer)).toHaveText("Required by");
+    await expect(edge(journal, catalog)).toHaveText("Manages · authoritative");
+    await expect(edge(projection, catalog)).toHaveText("Manages · projection");
+    await edge(projection, catalog).click();
+    await panel.locator('a[href*="Contracts/atlas-foundation/1/"]').click();
+    await tab("Agreement");
+    await expect(page.locator(".dc-main")).toContainText(
+      "Rebuilding an empty projection",
+    );
+    await go(atlas + "connectivity");
+    await checkGraph();
+    await expect(wires).toHaveCount(3);
+    await expect(edge(explorer, atlasAPI)).toHaveText("Invoke");
+    await expect(edge(atlasAPI, journal)).toHaveText("Read-write");
+    await expect(edge(atlasAPI, projection)).toHaveText("Read-write");
     await go("Platforms/risk/current/information");
     await checkGraph();
     await expect(
@@ -398,6 +432,8 @@ const base = process.env.BASE_URL || "http://web";
     for (const width of [1024, 390]) {
       await page.setViewportSize({ width, height: 850 });
       for (const route of [
+        atlas + "information",
+        atlas + "connectivity",
         fraud + "information",
         fraud + "connectivity",
         "Information/fraud-alert/information",

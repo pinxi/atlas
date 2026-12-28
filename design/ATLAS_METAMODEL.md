@@ -31,6 +31,19 @@ An Application or Platform owns each Component and named binding. `Application/o
 
 The registry supplies the allowed endpoint types, fields and derivations for validation, projection and Data Explorer Schema. Component `performs`, `produces` and `manages` declarations project as `PROVIDES`. A `consumes` declaration projects as `REQUIRES`. Application and Platform summaries keep the contributing Components. Provider visibility is part of the offering. For example, Billing shares Payment Processing and Payment Decision across the enterprise and keeps Invoice private. Access, origins and paths explain the connections. No second relationship vocabulary is needed for the diagrams.
 
+### Atlas and the Architecture Catalog
+
+The [Atlas Foundation Contract](http://localhost:18081/#entities/Contracts/atlas-foundation/1/Architecture) adds Atlas to Enterprise Architecture. Its four Components share one private `Information/architecture-catalog`. The API publishes the catalog to Enterprise Explorer. The journal and graph represent the same information in different ways, so their responsibilities belong on the `manages` relationships.
+
+| Component | Information declaration | Blueprint | Product |
+|---|---|---|---|
+| Enterprise Explorer | `consumes` | Web Gateway | NGINX on Docker |
+| Atlas API | `produces` | Container Service | Docker |
+| Catalog Journal | `manages` with role `authoritative` | Decision Journal | PostgreSQL on Docker |
+| Relationship Graph | `manages` with role `projection` | Graph Projection | Memgraph on Docker |
+
+Only the API satisfies the Explorer's Information dependency. The Contract pins the four Blueprints. Atlas derives the Explorer's invocation of the API and the API's read-write access to each store from the Components' requirements. The API can rebuild the graph from the journal without changing the selected architecture.
+
 ### Fraud assessment and alert delivery
 
 Commercial Banking includes Fraud Detection. Ecommerce reaches it through Orders. A Contract grants neither ownership nor implicit access to every offering of the provider.
@@ -69,7 +82,7 @@ target:
 
 Resolve the baseline, live selection and proposal separately. A proposed path can never include an edge removed from that proposal. A component can satisfy an input directly through a selected Blueprint, or through a compatible provider. A provider's private implementation does not extend its advertised Capabilities. Composition can satisfy an internal prerequisite when one included part is compatible. A specialization can narrow valid options, retain fixed values and add requirements.
 
-**Impact** separates changed responsibilities from exposure to shared technology. **Dependencies** shows the supporting paths and changes to applicable conditions. Conditions have origins and can be unknown or conflicting. An absent credential lifetime is unknown. An explicit 24-hour lifetime conflicts with a one-hour rule. Neither result records an external assessment. Reassess the criteria of a Released Contract only when their subjects and dependencies are affected.
+**Impact** separates changed responsibilities from exposure to shared technology. **Dependencies** shows the supporting paths and changes to applicable conditions. Conditions have origins and can be unknown or conflicting. An absent credential lifetime is unknown. An explicit 24-hour lifetime conflicts with a one-hour rule. Neither result records an external assessment or blocks a release. The release confirmation names any conflict. Reassess the criteria of a Released Contract only when their subjects and dependencies are affected.
 
 For Information, follow a Component's `REQUIRES` to matching `PROVIDES` publications in each state. A private publication is visible inside the owning Application or Platform. A consumer in another owner needs an enterprise or external publication. Storage stewardship and membership summaries cannot satisfy that need. When a consumer names a delivery channel, check that channel too.
 

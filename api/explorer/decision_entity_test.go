@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -58,6 +59,14 @@ func TestDecisionDraftPolicy(t *testing.T) {
 		{"evidence": "external result"},
 	} {
 		request("PATCH", published+"/metadata", doc{"metadata": patch}, 400)
+	}
+	// A valid technical classification still breaks the consumers that rely on
+	// Billing to perform this business Capability.
+	reclassified := request("PATCH", "Capability/payment-processing/metadata", doc{"metadata": doc{
+		"domain": "technical", "stream": streams[0].Name, "bucket": streams[0].Buckets[0].Name,
+	}}, 400)
+	if !strings.Contains(str(reclassified["error"]), "payment-processing") {
+		t.Fatal("reclassification was not checked against production", reclassified["error"])
 	}
 	if !bytes.Equal(before, raw(seed)) {
 		t.Error("validation mutated production")

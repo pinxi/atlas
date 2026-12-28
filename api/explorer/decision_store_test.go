@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"reflect"
@@ -197,8 +198,7 @@ func TestDecisionStorage(t *testing.T) {
 		t.Fatalf("found %d roadmap entries for one version", count)
 	}
 	testUnifiedWrites(t)
-	// Adopt the independent application and each consumer on top of the
-	// previously upgraded MSK and Orders selections.
+	// Release the catalog examples on top of the upgraded MSK and Orders selections.
 	for _, c := range fixtureContracts(decisionFixtureData()["releases"], "Assess") {
 		before := call("", nil, 200)
 		req := doc{"sequence": before["sequence"], "contract": c}
@@ -222,6 +222,36 @@ func TestDecisionStorage(t *testing.T) {
 	}
 	if got := graph(`MATCH (a)-[r:REQUIRES]->(:AtlasDecision {id:'Information/fraud-alert'}) WHERE r.field='consumes' RETURN a.id ORDER BY a.id`); !slices.Equal(got, []string{"Application/operations#triage", "Application/orders#review"}) {
 		t.Fatal("incorrect alert subscriptions", got)
+	}
+	// Rebuild Atlas's own model from its journal. Both stores manage the
+	// same Information, but only the API publishes it to the Explorer.
+	before := call("", nil, 200)
+	graph(clear)
+	rebuilt := call("", nil, 200)
+	if before["sequence"] != rebuilt["sequence"] || !reflect.DeepEqual(before["current"], rebuilt["current"]) {
+		t.Fatal("projection recovery changed the authoritative catalog")
+	}
+	got := graph(`MATCH (c)-[r:PROVIDES]->(:AtlasDecision {id:'Information/architecture-catalog'})
+		WHERE r.field IN ['manages','produces']
+		RETURN c.id + ' ' + r.field + ' ' + coalesce(r.role, r.visibility) ORDER BY c.id`)
+	if !slices.Equal(got, []string{"Application/atlas#api produces private", "Application/atlas#graph manages projection", "Application/atlas#journal manages authoritative"}) {
+		t.Fatal("incorrect Architecture Catalog responsibilities after rebuild", got)
+	}
+	// The journal answers and accepts changes while the graph is unreachable.
+	// The next read with a working graph catches up.
+	graph(clear)
+	reachable := driver
+	driver, err = neo4j.NewDriverWithContext("bolt://127.0.0.1:1", neo4j.NoAuth())
+	check(err)
+	defer driver.Close(ctx)
+	if offline := call("", nil, 200); !reflect.DeepEqual(offline["current"], rebuilt["current"]) {
+		t.Fatal("a graph outage changed the catalog")
+	}
+	offline := call("save", doc{"sequence": rebuilt["sequence"], "contract": decisionExample("market-risk-gpu")}, 200)
+	driver = reachable
+	call("", nil, 200)
+	if got := graph("MATCH (n:AtlasDecision) RETURN DISTINCT toString(n.sequence)"); !slices.Equal(got, []string{fmt.Sprint(offline["sequence"])}) {
+		t.Fatal("the graph did not catch up after an outage", got)
 	}
 }
 

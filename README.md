@@ -30,13 +30,21 @@ Run `just up` with Docker Compose and just. Open [Explorer](http://localhost:180
 
 Run `go -C api test ./explorer -run '^TestDecisionFraudDetection$' -count=1` to check the architecture, including provider visibility and independent adoption. Atlas records checkout and replay criteria. External systems execute the payment, monitoring and review processes.
 
+## Explore Atlas itself
+
+Open [Enterprise Architecture](http://localhost:18081/#entities/Platforms/enterprise-architecture/current/architecture) and select [Atlas](http://localhost:18081/#entities/Applications/atlas/current/api/architecture). This example describes the local Docker Compose deployment.
+
+1. [Information flow](http://localhost:18081/#entities/Information/architecture-catalog/information) shows one Architecture Catalog. The API publishes it to Enterprise Explorer. Catalog Journal manages the authoritative copy and Relationship Graph holds a rebuildable projection.
+2. [Connectivity](http://localhost:18081/#entities/Applications/atlas/current/api/connectivity) shows the Explorer invoking the API. Only the API accesses both stores. [Bindings](http://localhost:18081/#entities/Applications/atlas/current/api/bindings) traces the four Components to their pinned Blueprints.
+3. [Atlas Foundation](http://localhost:18081/#entities/Contracts/atlas-foundation/1/Agreement) defines when a Contract can change the current architecture and how to verify a rebuilt graph.
+
 ## Model and storage
 
 [The metamodel](design/ATLAS_METAMODEL.md) documents eight record kinds, seven relationships and the binding format. [The implementation and verification notes](design/POLICY_IMPLEMENTATION_PLAN.md) cover the four phases and remaining gaps.
 
-The PostgreSQL JSONB journal `atlas_decisions` holds the authoritative catalog. The API initializes it once from the bundled definitions and [synthetic seed](api/explorer/decision_seed.yaml). The baseline is `Contract/initial-architecture/0`. Assess captures a baseline when saved, Build freezes the agreement, Validate checks the proposed state against current selections and Released updates desired production. Further changes use a new Contract revision. Atlas describes required approvals and evidence. Teams execute and record them externally.
+The PostgreSQL JSONB journal `atlas_decisions` holds the authoritative catalog. The API initializes it once from the bundled definitions and [synthetic seed](api/explorer/decision_seed.yaml). The baseline is `Contract/initial-architecture/0`. Assess captures a baseline when saved, Build freezes the agreement, Validate checks the proposed state against current selections and Released updates desired production. Further changes use a new Contract revision. Atlas describes required approvals and evidence. Teams execute and record them externally. A policy conflict is advisory. Release names it in the confirmation and leaves the decision to the team.
 
-Memgraph projects the current architecture. Contract previews resolve independently. A fresh journal includes the baseline and four released fraud agreements, each with a replayable comparison. This POC starts on fresh `fraud_detection_data` and `fraud_detection_graph` volumes. Previous development volumes remain intact. No old records are imported.
+Memgraph projects the current architecture. If it is unavailable, the API answers from the journal and rebuilds the graph on a later read. Contract previews resolve independently. A fresh journal includes the baseline, four released fraud agreements and Atlas Foundation, each with a replayable comparison. This POC starts on fresh `architecture_data` and `architecture_graph` volumes. Previous development volumes remain intact. No old records are imported.
 
 ## Checks
 

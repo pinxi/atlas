@@ -20,10 +20,14 @@ e2e:
     set -eu
     export COMPOSE_PROJECT_NAME=explorer-test-$$-$(date +%s) PORT=0
     trap 'docker compose down -v' EXIT
+    # The storage test projects its own journal. Run it before the API starts
+    # projecting the seeded one into the same graph.
+    docker compose up -d --wait db graph
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test -count=1 ./explorer -run '^TestDecisionStorage$'
     just up
     # The concurrency test promotes a partial Contract. Run it after the browser
     # journeys that verify the seeded production baseline.
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -skip '^TestProductionPromotionsHTTP$'
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -skip '^(TestDecisionStorage|TestProductionPromotionsHTTP)$'
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 browser sh -ec 'npm ci --no-audit && npm test'
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -run '^TestProductionPromotionsHTTP$'
 

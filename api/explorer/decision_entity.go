@@ -165,10 +165,12 @@ func decisionEntity(w http.ResponseWriter, r *http.Request, history []decisionRe
 			record["effective"] = effective
 			record["specificationDigest"] = specDigest(&Entity{Specification: spec})
 		}
-		if issues := append(validateLogicalRecords(next), validateSelection(next)...); len(issues) > 0 {
-			fail(400, strings.Join(issues, " · "))
-			return
-		}
+	}
+	// A Capability's domain decides who can provide it, so even a metadata
+	// edit can invalidate production. Only a Contract may change that.
+	if issues := append(validateLogicalRecords(next), validateSelection(next)...); len(issues) > 0 {
+		fail(400, strings.Join(issues, " · "))
+		return
 	}
 	if action != "validate" {
 		if err := appendDecision(r.Context(), head.Sequence, decisionRevision{Current: next, Edited: key}); err != nil {

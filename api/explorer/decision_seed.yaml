@@ -120,6 +120,81 @@ records:
       requirements:
         - id: protect-pii
           description: Keep employee information private and encrypted at rest.
+  Platform/enterprise-architecture:
+    name: Enterprise Architecture
+    metadata:
+      description: Manage the enterprise architecture catalog and assess proposed changes.
+  Application/atlas:
+    name: Atlas
+    metadata:
+      description: Explore the architecture catalog, compare Contracts with current selections and trace the impact of changes.
+  Information/architecture-catalog:
+    name: Architecture Catalog
+    metadata:
+      classification: Dataset
+      description: Architecture definitions, decisions and relationships shared by the Explorer and the Atlas API.
+  Capability/architecture-management:
+    name: Architecture Management
+    metadata:
+      domain: business
+      description: Explore architecture, assess the impact of proposed Contracts and release agreed changes.
+    operations:
+      explore: {name: Explore the catalog}
+      assess: {name: Assess Contract impact}
+      release: {name: Release a Contract}
+  Capability/web-delivery:
+    name: Web Delivery
+    bucket: Networking
+    metadata: {description: Serve a web client and proxy its API requests.}
+  Capability/graph-database:
+    name: Graph Database
+    bucket: Databases
+    metadata: {description: Store and query nodes, relationships and their properties.}
+  Product/docker:
+    name: Docker
+    provides: [Capability/application-compute]
+  Product/nginx:
+    name: NGINX
+    provides: [Capability/web-delivery]
+  Product/memgraph:
+    name: Memgraph
+    metadata: {icon: database}
+    provides: [Capability/graph-database]
+  Blueprint/container-service/1.0.0:
+    name: Container Service
+    metadata:
+      provider: Docker
+      hosting: Local
+      purpose: Run a long-lived application service on a private container network.
+    includes: [Product/docker]
+    provides: [Capability/application-compute]
+  Blueprint/web-gateway/1.0.0:
+    name: Web Gateway
+    metadata:
+      provider: NGINX
+      hosting: Local
+      purpose: Serve a static web client and forward API requests to an internal service.
+    specializes: Blueprint/container-service/1.0.0
+    includes: [Product/nginx]
+    provides: [Capability/web-delivery]
+  Blueprint/decision-journal/1.0.0:
+    name: Decision Journal
+    metadata:
+      provider: PostgreSQL
+      hosting: Local
+      purpose: Persist ordered decisions as append-only JSON records and replay earlier selections.
+    includes: [Product/postgresql, Product/docker]
+    provides: [Capability/relational-database]
+    interfaces: {access: [read-write]}
+  Blueprint/graph-projection/1.0.0:
+    name: Graph Projection
+    metadata:
+      provider: Memgraph
+      hosting: Local
+      purpose: Maintain a rebuildable relationship graph from authoritative records.
+    includes: [Product/memgraph, Product/docker]
+    provides: [Capability/graph-database]
+    interfaces: {access: [read-write]}
   Platform/banking:
     name: Commercial Banking
     includes: [Application/transaction, Application/settlement, Application/operations, Application/regulatory]
@@ -764,6 +839,55 @@ releases:
           consumes: [{information: Information/fraud-alert, via: Platform/enterprise-messaging#stream}]
       bindings:
         - {from: Application/operations#triage, to: Blueprint/private-worker/2.0.0}
+  - id: atlas-foundation
+    name: Atlas Foundation
+    scopes: [Platform/enterprise-architecture, Application/atlas]
+    scope:
+      objective: Let architects explore and change one catalog through the local Atlas workbench.
+    inputs:
+      requirements:
+        - id: release-boundary
+          appliesTo: [Application/atlas#api, Application/atlas#journal]
+          description: Preserve the current architecture until a Contract is released.
+          criteria:
+            - description: Preview, Build and Validate leave current selections unchanged. A released change can be replayed against its original baseline.
+              evidence: [Contract lifecycle and replay test]
+        - id: projection-recovery
+          appliesTo: [Application/atlas#journal, Application/atlas#graph]
+          description: Recover the relationship graph from the current journal entry.
+          criteria:
+            - description: Rebuilding an empty projection reproduces every current relationship and its properties without changing the journal.
+              evidence: [Graph rebuild comparison]
+    target:
+      logical:
+        Platform/enterprise-architecture:
+          includes: [Application/atlas]
+        Application/atlas#web:
+          name: Enterprise Explorer
+          description: Display the catalog and submit architecture changes through the API.
+          consumes: [Information/architecture-catalog]
+          requires: [{target: Application/atlas#api, access: invoke, capabilities: [Capability/architecture-management]}]
+        Application/atlas#api:
+          name: Atlas API
+          description: Resolve and validate Contracts, append decisions and refresh the relationship graph.
+          performs: [{capability: Capability/architecture-management, operations: [explore, assess, release]}]
+          produces: [Information/architecture-catalog]
+          requires:
+            - {target: Application/atlas#journal, access: read-write, capabilities: [Capability/relational-database]}
+            - {target: Application/atlas#graph, access: read-write, capabilities: [Capability/graph-database]}
+        Application/atlas#journal:
+          name: Catalog Journal
+          description: Keep the authoritative history of catalog records and architecture selections.
+          manages: [{information: Information/architecture-catalog, role: authoritative}]
+        Application/atlas#graph:
+          name: Relationship Graph
+          description: Project the current catalog identities and relationships for traversal.
+          manages: [{information: Information/architecture-catalog, role: projection}]
+      bindings:
+        - {from: Application/atlas#web, to: Blueprint/web-gateway/1.0.0}
+        - {from: Application/atlas#api, to: Blueprint/container-service/1.0.0}
+        - {from: Application/atlas#journal, to: Blueprint/decision-journal/1.0.0}
+        - {from: Application/atlas#graph, to: Blueprint/graph-projection/1.0.0}
 examples:
   - id: orders-reporting-isolation
     name: Orders Reporting Isolation

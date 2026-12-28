@@ -324,6 +324,33 @@ ${handoff ? `    Application/orders#reporting:
       await p.reload();
       await expect(editor).toBeEditable();
     }
+    if (write) {
+      // Releasing a known policy conflict must name it. Cancel the release.
+      await p.goto(base + "Contracts/orders-secrets/1/Agreement");
+      await expect(editor).toHaveValue(/kubernetes-workload\/1\.0\.1/);
+      await editor.fill(`baseline: {source: current}
+scope: {objective: Release a known conflict}
+scopes: [Application/orders#api]
+target:
+  bindings:
+    - from: Application/orders#api
+      to: Blueprint/kubernetes-workload/1.0.1
+      configuration: {secretLifetimeHours: 24}`);
+      await button("Preview").click();
+      await expect(p.getByRole("status")).toHaveText("Preview updated");
+      await button("Build").click();
+      await button("Validate").click();
+      await expect(button("Release")).toBeVisible();
+      let prompt = "";
+      p.once("dialog", (d) => {
+        prompt = d.message();
+        return d.dismiss();
+      });
+      await button("Release").click();
+      expect(prompt).toContain("conflicts with policy");
+      expect(prompt).toContain("The selected lifetime is 24 hours");
+      await expect(p.locator(".page-title")).toContainText("Validate");
+    }
     expect(errors).toEqual([]);
     console.log(
       "Orders decision review passed" +

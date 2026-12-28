@@ -15,6 +15,7 @@ import {
   Radio,
   FileBarChart,
   Monitor,
+  Network,
   Files,
   Check,
   ShieldCheck,
@@ -51,6 +52,8 @@ const symbols: Record<string, typeof Box> = {
   stream: Radio,
   gateway: Globe,
   ledger: Database,
+  journal: Database,
+  graph: Network,
   reporting: FileBarChart,
   simulation: Server,
   intake: Files,
@@ -451,6 +454,7 @@ export function Maps({ subject, view, selected, onSelect }: Props) {
     exchange.every((e) => e.to === exchange[0].to) &&
     exchange.filter((e) => e.type === "PROVIDES").length === 1;
   let height = 0;
+  let componentEdges: Link[] = [];
   if (banking) {
     const transaction = "Application/transaction",
       settlement = "Application/settlement",
@@ -607,24 +611,15 @@ export function Maps({ subject, view, selected, onSelect }: Props) {
       }
     });
   } else if (!platform) {
-    const deps = links.filter(
+    componentEdges = links.filter(
       (e) =>
         e.type === "REQUIRES" && parts.includes(e.from) && parts.includes(e.to),
     );
-    const hub = deps[0]?.to;
-    const sources = deps.filter((e) => e.to === hub && e.from !== hub);
-    if (
-      hub &&
-      sources.length &&
-      new Set(sources.map((e) => e.from)).size === sources.length
-    ) {
-      height = Math.max(220, 130 * sources.length);
-      at(hub, 645, height / 2, 270, 94);
-      sources.forEach((e, i) => {
-        const y = height / 2 + (i - (sources.length - 1) / 2) * 130;
-        at(e.from, 195, y, 270, 94);
-        path(e, "M330 " + y + " H430 V" + height / 2 + " H510", 385, y - 16);
-      });
+    // Keep the whole local dependency chain together, including branches.
+    for (const e of componentEdges) {
+      positioned.add(e.from);
+      positioned.add(e.to);
+      used.add(e);
     }
   }
   const structural = endpoints.filter((id) => !positioned.has(id));
@@ -705,30 +700,34 @@ export function Maps({ subject, view, selected, onSelect }: Props) {
       )}
       {selection}
       <div className="mx-stage">
-        {height > 0 && (
+        {(height > 0 || componentEdges.length > 0) && (
           <>
-            <div className="mx-map" style={{ height }}>
-              <svg viewBox={"0 0 860 " + height} preserveAspectRatio="none">
-                <defs>
-                  {["hot", "end"].map((id) => (
-                    <marker
-                      key={id}
-                      id={"mx-" + id}
-                      refX="8"
-                      refY="4"
-                      markerWidth="8"
-                      markerHeight="8"
-                      orient="auto"
-                    >
-                      <path
-                        d="M0 0 L8 4 L0 8Z"
-                        fill={id === "hot" ? "#2063ce" : "#7b92a7"}
-                      />
-                    </marker>
-                  ))}
-                </defs>
-                <g fill="none">{lines}</g>
-              </svg>
+            <div className="mx-map" style={{ height: height || undefined }}>
+              {componentEdges.length ? (
+                network(componentEdges, "Component dependencies")
+              ) : (
+                <svg viewBox={"0 0 860 " + height} preserveAspectRatio="none">
+                  <defs>
+                    {["hot", "end"].map((id) => (
+                      <marker
+                        key={id}
+                        id={"mx-" + id}
+                        refX="8"
+                        refY="4"
+                        markerWidth="8"
+                        markerHeight="8"
+                        orient="auto"
+                      >
+                        <path
+                          d="M0 0 L8 4 L0 8Z"
+                          fill={id === "hot" ? "#2063ce" : "#7b92a7"}
+                        />
+                      </marker>
+                    ))}
+                  </defs>
+                  <g fill="none">{lines}</g>
+                </svg>
+              )}
               {scene}
             </div>
             <div className="mx-small">
