@@ -72,3 +72,16 @@ func TestDecisionDeclaredSupport(t *testing.T) {
 		t.Fatal(statuses)
 	}
 }
+
+func TestDecisionImpactKeepsCapabilities(t *testing.T) {
+	const provider = "Platform/enterprise-database#relational"
+	a := decisionSeed(sample(t)).Current
+	want, err := selectionCaps(a, provider, map[string]bool{})
+	if err != nil || len(want) == 0 {
+		t.Fatalf("expected provider capabilities: %v %v", want, err)
+	}
+	slices.Sort(want)
+	if got := technicalDetail(a, provider)["capabilities"]; !reflect.DeepEqual(got, slices.Compact(want)) {
+		t.Fatalf("impact lost capabilities: %v, expected %v", got, want)
+	}
+}

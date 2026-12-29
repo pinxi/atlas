@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 import types
@@ -34,24 +35,31 @@ def execute(command, clone):
     return result.returncode, round(time.monotonic() - start, 1), (result.stdout + result.stderr)[-1500:]
 
 
-def attempt(fault, verify, folder):
+def clone_to(clone):
+    subprocess.run(["git", "clone", "-q", "--shared", str(ROOT), str(clone)], check=True)
+    modules = Path(git(ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir")).parent / "web/node_modules"
+    if modules.is_dir():
+        (clone / "web/node_modules").symlink_to(modules)
+    return clone
+
+
+def attempt(fault, verify, folder, clean):
     path = fault["file"]
     options = {"related": verify.history({path})} if "related" in inspect.signature(verify.select).parameters else {}
     checks, manual = verify.select({path}, **options)
     row = dict(id=fault["id"], expect=fault["expect"], checks=[" ".join(c) for c in checks], manual=manual)
     clone = Path(folder, fault["id"])
-    subprocess.run(["git", "clone", "-q", "--shared", str(ROOT), str(clone)], check=True)
-    modules = Path(git(ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir")).parent / "web/node_modules"
-    if modules.is_dir():
-        (clone / "web/node_modules").symlink_to(modules)
-    # A check that already fails cannot show that it found the fault.
-    broken = [" ".join(c) for c in checks if execute(c, clone)[0]]
+    clone_to(clone)
     target = clone / path
     text = target.read_text()
     if text.count(fault["find"]) != 1:
         raise ValueError(f"{fault['id']}: expected one place to plant the fault")
     target.write_text(text.replace(fault["find"], fault["replace"]))
-    results = [(" ".join(c), *execute(c, clone)) for c in checks if " ".join(c) not in broken]
+    controls = {c: clean(c) for c in checks}
+    results = [(c, *execute(c, clone)) for c in checks]
+    # A check that already fails without the fault cannot show that it found it.
+    broken = [" ".join(c) for c in checks if controls[c].result()[0]]
+    results = [(" ".join(c), *rest) for c, *rest in results if " ".join(c) not in broken]
     failed = [r for r in results if r[1]]
     named = fault.get("names")
     row.update(caughtBy=[r[0] for r in failed], brokenBefore=broken, seconds=round(sum(r[2] for r in results), 1),
@@ -71,8 +79,16 @@ def main():
     args = parser.parse_args()
     faults = [f for f in tomllib.loads(CASES.read_text())["fault"] if not args.only or f["id"] in args.only]
     verify = selector(args.selector)
-    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(4) as pool:
-        rows = list(pool.map(lambda f: attempt(f, verify, folder), faults))
+    controls, lock = {}, threading.Lock()
+    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(3) as pool, ThreadPoolExecutor(3) as spare:
+        def clean(command):
+            """Run each command once without a fault, in its own clone."""
+            with lock:
+                if command not in controls:
+                    target = Path(folder, f"clean-{len(controls)}")
+                    controls[command] = spare.submit(lambda: execute(command, clone_to(target)))
+                return controls[command]
+        rows = list(pool.map(lambda f: attempt(f, verify, folder, clean), faults))
     for row in rows:
         if not args.detail:
             row.pop("detail", None)

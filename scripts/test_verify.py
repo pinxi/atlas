@@ -13,13 +13,27 @@ import verify as v
 class Selection(unittest.TestCase):
     def test_expanding_and_sampled(self):
         paths = {"scripts/graph_clients.py"}
-        self.assertEqual(set(v.select(paths)[0]), {v.unit("graph_clients"), v.unit("graph_workflows")})
+        self.assertEqual(set(v.select(paths, related={})[0]), {v.unit("graph_clients"), v.unit("graph_workflows")})
         paths.update((".ai/routing.toml", "scripts/verify.py"))
         self.assertEqual(v.select(paths)[0], [v.AGENTS])
         self.assertEqual(set(v.select(paths, full=True)[0]), {v.INVENTORY, v.unit("*"), v.EVALUATION})
         self.assertNotIn(v.E2E, v.select({"api/explorer/decision_policy.go"})[0])
         for paths in ({"api/explorer/decision_store.go"}, {"api/a.go", "web/src/b.ts"}):
             self.assertEqual(v.select(paths)[0][-1], v.E2E)
+
+    def test_storage_and_graph_evidence_add_checks(self):
+        self.assertIn(v.STORAGE, v.select({"api/explorer/work.go"})[0])
+        self.assertNotIn(v.STORAGE, v.select({"api/explorer/decision_policy.go"})[0])
+        self.assertNotIn(v.STORAGE, v.select({"api/explorer/decision_store.go"})[0])
+        why = {}
+        related = {"scripts/atlas_status.py": {"scripts/test_dev_graph.py": "imports it"},
+                   "web/src/a.tsx": {"web/tasks-check.cjs": "changed with it in 2 of 3 commits"}}
+        checks, gaps = v.select(set(related), related=related, why=why)
+        self.assertIn(v.unit("dev_graph"), checks)
+        self.assertEqual(why[v.unit("dev_graph")], {"scripts/test_dev_graph.py imports it (scripts/atlas_status.py)"})
+        self.assertTrue(any("web/tasks-check.cjs" in gap for gap in gaps))
+        self.assertTrue(any("graph unavailable" in gap for gap in v.select({"scripts/verify.py"})[1]))
+        self.assertIn(v.CHAT, v.select({"scripts/atlas-chat"}, related={})[0])
 
     def test_untracked_and_staged_expand_scope(self):
         with patch("verify.git", side_effect=["old\0new\0", "staged\0", "new\0untracked\0"]):
@@ -41,6 +55,7 @@ class Evidence(unittest.TestCase):
         self.args = argparse.Namespace(base="HEAD", paths=[], full=False, run=True, evidence=tmp / "out.json")
         self.enterContext(patch.dict(os.environ, ATLAS_GRAPH_TEST="0"))
         self.git = self.enterContext(patch("verify.git", return_value="rev"))
+        self.enterContext(patch("verify.history", return_value={}))
         self.enterContext(patch("verify.changes", return_value={"scripts/verify.py"}))
         self.enterContext(patch("verify.subprocess.check_output", return_value=b"just"))
         self.command = self.enterContext(patch("verify.subprocess.run"))
@@ -96,7 +111,8 @@ class Evidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 v.run(self.args)
         self.source.with_name("test_verify.py").unlink()
-        self.assertEqual(v.run(self.args)[0]["status"], "failed")
+        report, code = v.run(self.args)
+        self.assertEqual((report["status"], code), ("unmapped", 1))
 
 
 if __name__ == "__main__":

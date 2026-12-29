@@ -164,6 +164,15 @@ e2e:
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 browser sh -ec 'npm ci --no-audit && node tasks-check.cjs && node --test okta.test.cjs && npm test'
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -run '^TestProductionPromotionsHTTP$'
 
+# Storage tests on a throwaway PostgreSQL and Memgraph. Much shorter than e2e.
+test-storage:
+    #!/bin/sh
+    set -eu
+    . scripts/disposable_stack.sh
+    disposable_stack storage-test
+    docker compose up -d --wait db graph
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test -count=1 ./explorer -run '^(TestWorkStorage|TestDecision(Storage|HTTPRegression|ConcurrentRelease)|TestTelemetry(CollectorOutage|DecisionCommit))$'
+
 benchmark-api:
     #!/bin/sh
     set -eu
