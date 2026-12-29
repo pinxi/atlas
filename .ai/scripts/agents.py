@@ -241,6 +241,31 @@ def transition(role, action, new=None, dry_run=False, approved=False):
         raise
 
 
+
+def active_capture(config):
+    """Review enabled capture settings and executable hooks in project configuration."""
+    if isinstance(config, list):
+        return any(active_capture(value) for value in config)
+    if not isinstance(config, dict) or config.get("enabled") is False:
+        return False
+    for key, value in config.items():
+        if not value or (isinstance(value, dict) and value.get("enabled") is False):
+            continue
+        key = key.lower().replace("-", "_")
+        if key in ("capture", "auto_capture", "autocapture", "automatic_capture"):
+            if isinstance(value, dict):
+                if value.get("enabled") or value.get("connectors"):
+                    return True
+            else:
+                return True
+        if key in ("command", "args", "url") and re.search(
+                r"\bcapture\b|context[-_]graph|sessions[-_]graph|bolt://", str(value), re.I):
+            return True
+        if active_capture(value):
+            return True
+    return False
+
+
 def check(selected):
     sys.path.insert(0, str(Path("scripts").resolve()))
     from graph_clients import CLAUDE, policies
@@ -267,8 +292,10 @@ def check(selected):
                     Path(".ai/skills", link.name, "SKILL.md")):
                 raise ValueError(f"Broken skill {link}")
     for path in map(Path, (".codex/config.toml", ".claude/settings.json", ".mcp.json")):
-        if path.exists() and re.search(r"capture|context.graph|sessions.graph", path.read_text(), re.I):
-            raise ValueError(f"Check for automatic capture in {path}")
+        if path.exists():
+            parse = tomllib.loads if path.suffix == ".toml" else json.loads
+            if active_capture(parse(path.read_text())):
+                raise ValueError(f"Check for automatic capture in {path}")
     # Enforce the same access matrix used by the native graph probes.
     for client, role, access in policies(Path.cwd()):
         if not selected or selected == role:

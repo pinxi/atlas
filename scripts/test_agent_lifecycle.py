@@ -1,5 +1,8 @@
 """Run lifecycle changes against disposable copies only."""
 import contextlib
+import io
+import json
+import tomllib
 from pathlib import Path
 import runpy
 from unittest.mock import patch
@@ -19,6 +22,8 @@ class Lifecycle(unittest.TestCase):
             shutil.copytree(ROOT / folder, self.root / folder, symlinks=True)
         for name in ("AGENTS.md", "CLAUDE.md", "justfile"):
             shutil.copy(ROOT / name, self.root)
+        self.baseline = self.state()
+        self.initial_roles = len(tomllib.loads((self.root / ".ai/routing.toml").read_text())["roles"])
         self.just("agent-create", "demo", "Verify synthetic data.")
 
     def just(self, *args, ok=True):
@@ -112,7 +117,8 @@ class Lifecycle(unittest.TestCase):
                 if path.name == "atlas_demo.md":
                     raise KeyboardInterrupt
             for action, new in (("rename", "trial"), ("retire", None)):
-                with self.assertRaises(KeyboardInterrupt), patch.object(Path, "unlink", interrupt):
+                with (self.assertRaises(KeyboardInterrupt), patch.object(Path, "unlink", interrupt),
+                      contextlib.redirect_stdout(io.StringIO())):
                     lifecycle["transition"]("demo", action, new)
                 self.assertEqual(initial, self.state())
 
@@ -142,7 +148,7 @@ class Lifecycle(unittest.TestCase):
 
     def test_access_checks(self):
         self.register_both()
-        self.assertIn("Validated 10 roles", self.run_check())
+        self.assertIn(f"Validated {self.initial_roles + 1} roles", self.run_check())
         for path, before, after in (
             (".codex/agents/atlas-demo.toml", "atlas_demo.md", "missing.md"),
             (".claude/agents/atlas-demo.md", "Glob", "Glob, Bash"),
@@ -162,7 +168,7 @@ class Lifecycle(unittest.TestCase):
         shutil.copy(self.root / ".codex/agents/atlas-product.toml", duplicate)
         self.run_check(ok=False)
         duplicate.unlink()
-        self.assertIn("Validated 10 roles", self.run_check())
+        self.assertIn(f"Validated {self.initial_roles + 1} roles", self.run_check())
         (self.root / ".agents/skills/atlas-graph").unlink()
         self.run_check(ok=False)
 
@@ -171,3 +177,45 @@ class Lifecycle(unittest.TestCase):
                            cwd=self.root, text=True, capture_output=True)
         self.assertEqual(p.returncode == 0, ok, p.stdout + p.stderr)
         return p.stdout
+
+    def test_capture_settings(self):
+        codex = self.root / ".codex/config.toml"
+        for value in ("capture = false", "[capture]\nconnectors = ''",
+                      "[capture]\nenabled = false\nconnectors = 'all'", "# capture = true"):
+            codex.write_text(value)
+            self.run_check()
+        for value in ("capture = true", "[capture]\nenabled = true", "auto_capture = true"):
+            codex.write_text(value)
+            self.run_check(ok=False)
+        codex.write_text("capture = false")
+        claude = self.root / ".claude/settings.json"
+        claude.write_text('{"hooks":[{"enabled": false, "command":"memgraph-context-graph capture"}]}')
+        self.run_check()
+        claude.write_text('{"hooks":[{"command":"memgraph-context-graph capture"}]}')
+        self.run_check(ok=False)
+
+    def test_both_clients_through_retirement(self):
+        def routes(role):
+            for client in ("codex", "claude"):
+                result = subprocess.check_output(
+                    ["scripts/atlas-agent", role, "--client", client, "--data", "synthetic", "--plan"],
+                    cwd=self.root, text=True)
+                self.assertEqual(json.loads(result)["eligible"][0]["provider"], client)
+        update = self.root / "revision.md"
+        update.write_text(self.just("agent-show", "demo") + "Check both endpoints.\n")
+        self.just("agent-update", "demo", str(update))
+        self.register_both()
+        routes("demo")
+        self.run_check()
+        self.just("agent-rename", "demo", "trial")
+        routes("trial")
+        self.run_check()
+        self.just("agent-retire", "trial")
+        self.just("agent-delete", "trial", "--approve-delete")
+        self.run_check()
+        for role in tomllib.loads((self.root / ".ai/routing.toml").read_text())["roles"]:
+            routes(role)
+        self.assertEqual(self.baseline, self.state())
+        for name in (".agents", ".claude"):
+            self.assertTrue((self.root / name / "skills/atlas-graph").samefile(
+                self.root / ".ai/skills/atlas-graph"))
