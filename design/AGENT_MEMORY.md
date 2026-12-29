@@ -29,6 +29,12 @@ python3 -m venv "$pilot/venv"
 
 The script uses an ephemeral loopback port on a disposable Memgraph 3.15.0 container. Memgraph 3.6.0 failed on the text_search.search_all signature. Each MCP process gets a fresh home and config with capture connectors empty. Text recall must return only the corrected version and a second identity must get empty rows. The question is echoed in the response, so the test queries a different word from the marker.
 
+## Recovery
+
+The same check creates a native snapshot of the disposable atlas_memory instance and copies it to a temporary directory. It removes that instance and its anonymous volumes before starting a second container. The target must have no nodes. Leave its schema empty too, because creating indexes first makes Memgraph reject recovery. Copy the original snapshot filename, give the container's database user ownership of that copy and recover without FORCE. A fresh MCP client must recall the correction and the prior version must remain available through the history API.
+
+For an independent check, compare the running Explorer's sorted `.current` JSON before and after the run. Also compare the file names, sizes and modification times under the native Codex memories and Claude project memory directories without reading their content. The fixture needs no connection to Atlas and no native client settings. Only its own Docker container IDs and temporary files are used for recovery and cleanup.
+
 ## Isolation still to verify
 
 The MCP recall tool takes a question and uses the configured user across projects. Anyone with the same connection and identity can attempt the same operations. Loopback binding does not restrict local worktrees. Test an unrelated working directory with that identity and attempt both operations before accepting T-23. A successful unrelated read or write blocks live capture. A passing different-user check alone cannot establish project isolation, Codex and Claude interoperability, excluded marker containment or a blind first Challenger pass.

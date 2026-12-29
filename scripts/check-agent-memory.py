@@ -50,8 +50,7 @@ def instance():
         db = Memgraph(url=url, username="", password="", database="")
         try:
             graph = SessionsGraph(db)
-            graph.setup()
-            yield graph, url, db
+            yield graph, url, db, cid
         finally:
             db.close()
     finally:
@@ -74,8 +73,9 @@ async def recall(url, user):
             return result.content[0].text
 
 
-def check():
-    with instance() as (graph, url, db):
+def check(backup):
+    with instance() as (graph, url, db, cid):
+        graph.setup()
         graph.record_session_start("synthetic-1", user_id=USER, project_key="atlas")
         store = graph.memory_store(USER, session_id="synthetic-1")
         store.create(NOTE, BEFORE)
@@ -90,10 +90,30 @@ def check():
             print(other)
             raise RuntimeError("Cross-user recall")
         print("PASS session, lesson, correction history, MCP recall and user separation")
+        db.query("CREATE SNAPSHOT")
+        names = docker("exec", cid, "ls", "/var/lib/memgraph/snapshots").splitlines()
+        if len(names) != 1:
+            raise RuntimeError(names)
+        docker("cp", f"{cid}:/var/lib/memgraph/snapshots/{names[0]}", str(backup))
+
+    with instance() as (graph, url, db, cid):
+        if db.query("MATCH (n) RETURN n LIMIT 1"):
+            raise RuntimeError("Restore target is not empty")
+        docker("cp", str(backup), f"{cid}:/tmp/{names[0]}")
+        docker("exec", "-u", "root", cid, "chown", "memgraph", f"/tmp/{names[0]}")
+        db.query(f"RECOVER SNAPSHOT '/tmp/{names[0]}'")
+        store = graph.memory_store(USER, session_id="synthetic-2")
+        if [v.content for v in store.versions(NOTE)] != [BEFORE]:
+            raise RuntimeError("Lost correction history")
+        answer = asyncio.run(recall(url, USER))
+        if AFTER not in answer or BEFORE in answer:
+            raise RuntimeError(answer)
+        print("PASS snapshot recovery, correction history and fresh MCP recall")
 
 
 if __name__ == "__main__":
     for key in list(os.environ):
         if key.startswith(("MEMGRAPH_", "CONTEXT_GRAPH_")):
             del os.environ[key]
-    check()
+    with tempfile.TemporaryDirectory() as tmp:
+        check(Path(tmp, "pilot.snapshot"))
