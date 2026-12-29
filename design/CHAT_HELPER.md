@@ -2,7 +2,8 @@
 
 The Atlas web chat needs Claude Code's sign-in, which lives on the operator's machine and not in
 Docker. [`scripts/atlas-chat`](../scripts/atlas-chat) is a small local program that starts read-only
-runs for the page. It is for one operator on a trusted desktop.
+runs for the page and records them in Atlas. When the operator asks for work, it can also save new
+Backlog tasks and objectives. It is for one operator on a trusted desktop.
 
 ## Start and stop
 
@@ -23,23 +24,25 @@ Every request sends `Authorization: Bearer TOKEN`. POST bodies are `application/
 
 | Request | Answer |
 |---|---|
-| `GET /status` | `{dataClass, clients: {claude, codex: {available, version, reportsSpecialists, reason}}}` |
-| `POST /runs` `{chatId, scope, question, client}` | NDJSON events. Closing the connection stops the run |
+| `GET /status` | `{dataClass, clients: {claude, codex: {available, version, reportsSpecialists, reason}}, canCreateWork, workReason}` |
+| `POST /runs` `{chatId, requestId, scope, question, client}`, optional `continuesRunId` | NDJSON events. Closing the connection stops the run |
 | `POST /runs/{id}/stop` `{}` | `{id, status, result}`, returned after the processes are gone |
 
 The page must abort its request on `pagehide`. Otherwise the browser's back/forward cache keeps the
 run alive for about a minute.
 
-`chatId` is 8 to 64 letters, digits, `-` or `_`. `scope` is a record key in the current catalog.
-`question` is at most 4 KiB. A refusal is `{error}` with 400, 401, 403, 404, 409 (chat busy or client
-unavailable), 411, 413, 415, 429 (two runs active), 500 (end not confirmed), 502 (Atlas unavailable)
-or 503.
+`chatId` and `requestId` are 8 to 64 letters, digits, `-` or `_`. `requestId` is new for each question
+and the same on Retry. It cannot start with `evidence-`. `scope` is a record key in the current
+catalog or a saved `T-n` or `OBJ-n`. `question` is at most 4 KiB. A refusal is `{error}` with 400, 401,
+403, 404, 409 (chat busy or client unavailable), 411, 413, 415, 429 (two runs active), 500 (end not
+confirmed), 502 (Atlas unavailable or did not record the run) or 503.
 
 | Event `type` | Fields |
 |---|---|
-| `run` | `id, parentRunId, continuesRunId, client, agent, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`. Sent again on each change. Replace by `id` |
+| `run` | `id, version, parentRunId, continuesRunId, client, agent, workedOn, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`, and `resumed` once known. Sent again on each change. Replace by `id` |
 | `activity` | `runId, text`. Written by the helper from the tool and record names |
 | `answer` | `runId, sequence, summary, known: [{text, refs, supported}], unknown: [string]`. Only for a Finished run |
+| `work` | `runId, items: [{id, kind, title, status, version, created}], error`. After `answer`, when there are items or an error to show. `created: false` means an earlier attempt at this request saved it |
 | `heartbeat` | none. Ignore |
 | `end` | `runId, status, result`. Always last |
 
@@ -47,24 +50,50 @@ Names and status follow the [run record](AGENT_RUN_RECORD.md). A run with a `par
 specialist. An empty `agent` means the client did not identify it: show attribution as unknown.
 `result` is a short helper-written reason. Render every string as text, including record names and
 keys, and build links from `refs` with the page's own routes. `supported: false` means no ref
-survived: each must be a catalog record that a tool returned during that run.
+survived: each must be a catalog record, task or objective that a tool returned during that run, or
+the task or objective in `scope`.
 
 A follow-up in the same `chatId` resumes the Claude session if the previous run Finished. After a
-Stopped run it resumes the last Finished one. After a Failed run it starts fresh, even though
-`continuesRunId` still names the earlier run.
+Stopped run it resumes the last Finished one. After a Failed run it starts fresh, or from the
+request's `continuesRunId`. That names any Finished top-level chat run and works after a restart, with
+any scope. A chat's own finished session comes first. `resumed` is `false` when the session could not
+be opened on this machine and the run started without it.
 
 Every role runs at medium effort, to keep answers quick, although routing lists high for some.
 
-**Interim until T-50:** the helper assigns run IDs and keeps chats and runs in memory. They are lost
-when it restarts, IDs start again at RUN-1, and the token changes.
+## Saved runs and work
+
+The helper creates a run in Atlas before it starts the CLI and does not start without one. It records
+specialists as the stream names them, and `sessionRef` once the CLI confirms it. `result` is written
+by the helper. No question or answer is saved. If Atlas misses a specialist, the page still shows it
+with an ID such as `RUN-5.2`.
+
+If Atlas is down when a run ends, the helper holds the end and resends it. Open runs and held writes
+are in `~/.local/state/atlas-chat/runs-HOST-PORT-HELPERPORT.json` (0600), without questions or answers.
+The next helper with the same Atlas and port sends what is held, then marks what is left `Failed`
+with `End not observed`. It checks the start time first, so another helper's run is never ended.
+
+The model has no write tool. It can add a proposal to its answer: one task, or one objective with up
+to six tasks. After a successful run has ended and its processes are gone, the helper keeps the
+allowed fields, sets the rest and saves to Backlog. A stop before then saves nothing. Request IDs are
+`chat-{requestId}/1` and so on, so Retry returns what exists and creates only what is missing.
+Within one helper session Retry completes the first proposal, whatever the model says the second time.
+
+With an Atlas that has no `/api/runs`, chat answers questions with runs in memory, as before, and
+`canCreateWork` is false. The helper asks once, so restart it after updating Atlas.
 
 ## Protections
 
 - **Web pages:** loopback only; exact `Host`, configured `Origin` and a new 256-bit token are checked
   before any body is read. Only configured origins pass a preflight.
-- **No write path:** the session has the Agent tool and three catalog tools that only GET
-  `/api/explorer`. Specialists have only the three tools. Command lines are fixed; the question
-  travels on stdin as data and there is no shell.
+- **No write path for the model:** the session has the Agent tool, three catalog tools that only GET
+  `/api/explorer`, and `find_work`, which only GETs `/api/work`. Specialists have only the three.
+  Command lines are fixed apart from the session ID; the question travels on stdin as data and there
+  is no shell.
+- **One write function:** it can only POST a run to `/api/runs` or a new Backlog item to `/api/work`,
+  with fixed fields, on the configured loopback Atlas. It cannot change, start or close an item.
+- **Own sessions only:** a saved reference must be a UUID with a directory the helper left under
+  `~/.local/state/atlas-chat/sessions`. The CLI must then report that same session.
 - **First event:** the run is killed unless its tools, agents, MCP server, permission mode and key
   source (`none`) are the expected ones, and on any other tool call later.
 - **Keys and settings:** the CLI gets only `HOME, USER, LOGNAME, PATH, LANG, TMPDIR` plus constants
@@ -84,16 +113,39 @@ approval setting. `codex exec --json` does not report specialists. The experimen
 does separate their threads and has not been evaluated. Codex is off because its tool set cannot be
 reduced to the allowed one. Probe again before turning it on.
 
+## Resuming sessions elsewhere
+
+Checked with claude 2.1.220 and codex-cli 0.153.4 on throwaway sessions. "Opened" means the CLI
+accepted the session without a model call.
+
+| From | To | Result |
+|---|---|---|
+| Claude CLI (`-p`) | Helper's kind of session | Resumed from the same directory. Recall was not shown: the model declined to repeat a code word. The helper allows only sessions it started |
+| Helper | Claude CLI (`-p --resume ID`) | Opened. A CLI-started session the helper had continued also resumed and recalled the helper's turn |
+| Claude CLI, another directory | Claude CLI | Refused by 2.1.220. [Newer versions](https://code.claude.com/docs/en/sessions.md) document searching all projects |
+| Claude CLI | Claude desktop | [Documented](https://code.claude.com/docs/en/desktop.md): `/resume`, or `claude --desktop --resume ID` from 2.1.285. Not tried. Unknown for `-p` sessions |
+| Claude desktop | Claude CLI | Documented for a session that began in the CLI. Unknown for one started in the desktop app |
+| Codex CLI (`exec`) | `codex exec resume ID` | Works, also from another directory |
+| Codex and ChatGPT desktop | Codex CLI, or the reverse | Unknown. The [documented](https://learn.chatgpt.com/docs/reference/commands.md) `codex://threads/ID` opens a local chat, but the pages checked do not say whether that covers CLI sessions |
+
+To open a chat in a terminal, run `claude --resume ID` in
+`~/.local/state/atlas-chat/sessions/ID`, where ID is the run's `sessionRef`. That session has the
+terminal's own tools and permissions, not the limits above. The interactive terminal was not tried.
+
 ## Known limits
 
 - Script running on the Atlas origin, or another program running as the operator, can use the helper
-  to start bounded read-only runs.
+  to start bounded runs, including ones that create Backlog items.
 - Other local accounts can see prompts, models and session IDs in the process list, but never the
   token or question.
 - Questions and catalog facts go to Anthropic. Claude Code keeps each chat's session under
   `~/.claude/` after the helper exits.
 - A process that leaves the group and loses its parent within a second of starting could be missed.
   Killing the helper and its guard with SIGKILL at the same instant leaves the CLI running. Killing
-  the helper alone can leave an empty directory in `$TMPDIR`.
+  the helper alone can leave an empty session directory.
+- Each finished chat keeps one empty directory under `sessions/`. Deleting it only prevents resuming.
+- After a restart, Retry no longer has the first proposal. It matches saved tasks by title, and if the
+  model proposes nothing it shows them without creating the rest.
+- Whether a request asked for work is the model's judgment. The helper limits what is saved, not why.
 - Refs are checked against the catalog as it was when the run started.
 - Wording in an answer is the model's. The helper checks refs, not whether the text is correct.
