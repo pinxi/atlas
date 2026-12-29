@@ -170,7 +170,7 @@ e2e:
     # The concurrency test promotes a partial Contract. Run it after the browser
     # journeys that verify the seeded production baseline.
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -skip '^(TestDecision(Storage|HTTPRegression)|TestProductionPromotionsHTTP)$'
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 browser sh -ec 'npm ci --no-audit && node tasks-check.cjs && node --test okta.test.cjs && npm test'
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 browser sh -ec 'npm ci --no-audit && node tasks-check.cjs && node overview-check.cjs && node --test okta.test.cjs && npm test'
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -run '^TestProductionPromotionsHTTP$'
 
 # Go tests with a throwaway PostgreSQL and Memgraph. New storage tests are included by default.
