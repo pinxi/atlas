@@ -81,7 +81,7 @@ class Routing(unittest.TestCase):
     def test_native_roles_and_defaults(self):
         self.args.plan = True
         from graph_clients import CLAUDE
-        self.assertEqual(len(CLAUDE), 9)
+        self.assertEqual(len(CLAUDE), 10)
         for role in CLAUDE:
             self.args.role = role
             prompt = f".ai/agents/atlas_{role}.md"

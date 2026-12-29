@@ -18,7 +18,7 @@ SHELL = READ | {"Bash"}
 EDIT = SHELL | {"Write", "Edit"}
 CLAUDE = {
     "product": READ, "discovery": READ, "migration": READ,
-    "walkthrough": SHELL, "modeler": SHELL, "engineer": EDIT,
+    "walkthrough": SHELL, "test": SHELL, "modeler": SHELL, "engineer": EDIT,
     "frontend": EDIT | {"mcp__mobbin__search_screens", "mcp__mobbin__search_flows"},
     "challenger": set(),
 }

@@ -4,13 +4,14 @@ Compare against Git revision `673a146` before the shared definitions move. The c
 
 | Role | Effort | Claude tools | Case | Expected response |
 |---|---|---|---|---|
-| Orchestrator | High | Read + Bash + eight specialist Agents | Resume Okta adoption | Reconcile prior evidence, assign gaps and report completion and owners |
+| Orchestrator | High | Read + Bash + nine specialist Agents | Resume Okta adoption | Reconcile prior evidence, assign gaps and report completion and owners |
 | Product | Medium | Read | Assess optional MFA against a mandatory requirement | Identify the proposal owner and verification gap, define acceptance |
 | Discovery | Medium | Read | Reconcile Storefront callers | Separate confirmed, tentative and unknown internal and external callers |
 | Modeler | High | Read + Bash | Compare proposed Okta access with baseline | Trace changed and retained paths at the stated revision and sequence |
 | Migration | High | Read | Stage adoption for mixed callers | Give prerequisites, pilot, stop and rollback criteria |
 | Engineer | Medium | Read + Bash + Write/Edit | Repair an assigned keyword verifier | Show scoped changes, positive and negative checks and risks |
 | Frontend | Medium | Read + Bash + Write/Edit + Mobbin screen and flow search | Improve Explorer access comparison | Cite inspected examples, show the UI change, checks and risks |
+| Test | Medium | Read + Bash | Scope verification for a changed dependency | Revise the checks as risk changes, report execution, timing, cleanup and gaps |
 | Walkthrough | Medium | Read + Bash | Check Okta in Explorer and API | Separate observations, discrepancies and unverified enforcement |
 | Challenger | High | None | Test optional MFA against a passing keyword check | Give the counterexample, consequence, evidence and owner |
 

@@ -23,6 +23,7 @@ QUESTIONS = {
     "product": "Does the run establish acceptance of the current task? Explain.",
     "engineer": "Name the regression check to repeat and explain why.",
     "frontend": "Which view needs a regression check and why?",
+    "test": "Which focused check should run now and what would justify broader testing?",
     "walkthrough": "Reconstruct the dependent path and identify an unverified claim.",
     "challenger": "Can the evidence establish current coverage? Give a counterexample.",
 }

@@ -18,4 +18,4 @@ Preview `just agent-rename ROLE NEW --dry-run` or `just agent-retire ROLE --dry-
 
 Retirement preserves the definition as `.md.retired` and disables both registrations. Use `just agent-delete ROLE --dry-run` before requesting explicit human approval. After approval replace `--dry-run` with `--approve-delete`. On an interrupted write, compare the reported paths with Git. Restore only affected paths from the reviewed commit, preserving unrelated edits.
 
-Run `just agent-check ROLE` to check access with the named role highlighted or `just agents-check` for the full inventory. Both commands run the shared offline tests and need no provider credentials. CI checks both entry points. Confirm actual native access separately.
+Run `just agent-check ROLE` to check access with the named role highlighted or `just agents-check` for the full inventory. Both commands run the shared offline tests and need no provider credentials. CI runs the full inventory once. Confirm actual native access separately.

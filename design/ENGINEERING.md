@@ -30,6 +30,12 @@ Run `go -C api test ./explorer -run '^TestTelemetry(OTLP|Disabled)$'` for the lo
 
 ## Select the smallest check
 
+Preview `just verify --base REV [planned paths...]` before editing. Use the commit before work began. Planned paths add to the Git diff, including local edits and untracked files. Check the [scope](TASKS_API.md#verification-scope) against graph callers and source. Add missing behavior checks from the table. Use `--run` to execute. A pass covers the listed commands only. Review manual gaps. Unmapped paths and failures return nonzero.
+
+Run broader checks when risk increases, callers change, an assumption fails or the user asks. Investigate failures before rerunning. `--full` samples all offline Python suites, role inventory and evaluation, plus isolated integration for application edits. CI samples offline coverage weekly. If a sample catches a miss, fix the selection rule and repeat the failing case.
+
+To share a successful offline result, agree on the same behavior and dependencies and pass `--run --evidence /absolute/temp/path.json` to both runs. Use a new path per scope outside the checkout. The owner removes the report after handoff. Changes to HEAD, base, local files, commands or runtime invalidate reuse. Use fresh evidence after a merge, environment or intent change, for independent acceptance and for full runs. Docker, browser and Go checks always run fresh.
+
 | Change | Check |
 |---|---|
 | Native roles and [routing](../.ai/policies/ATLAS_ROUTING.md) | Run `just agent-check ROLE` or `just agents-check` with Python 3.11+. Both run the offline checks. Use [agent management](../.ai/skills/agent-management/SKILL.md) for lifecycle changes. |
@@ -42,3 +48,9 @@ Run `go -C api test ./explorer -run '^TestTelemetry(OTLP|Disabled)$'` for the lo
 | Cross-layer changes | Use `just e2e` for isolated storage, [navigation](../web/decision-catalog-check.cjs), [graph geometry](../web/relationship-check.cjs), [Contract release](../web/decision-check.cjs) and competing changes. |
 
 The [recipes](../justfile) create disposable projects for integration tests. Run storage checks before starting the API so two projections cannot race. Run competing releases after checks that depend on the initial selection.
+
+## Who cleans up
+
+- The creating command owns cleanup. `just e2e`, `just benchmark-api` and `just test-blueprints` use [one project per run](../scripts/disposable_stack.sh). Orders and recovery checks own separate projects. Disposable graph probes remove their container and anonymous volumes. Check teardown on success, failure and handled interruption with `ATLAS_GRAPH_TEST=1 python3 -B scripts/test_disposable.py`.
+- The development project keeps `architecture_data` and `architecture_graph` across `just down`. Shared tool runs use temporary containers and retain named dependency caches (`modules`, `build`, `packages`). Keep these and other projects intact.
+- After a hard kill or Docker outage, the runner reports the run ID and any leftovers. Inspect `docker compose ls -a` and `docker volume ls --filter label=com.docker.compose.project=PROJECT`. Confirm ownership against the printed disposable ID before retrying teardown for that project only. Never prune globally.

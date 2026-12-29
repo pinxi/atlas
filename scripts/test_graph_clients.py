@@ -12,7 +12,7 @@ import graph_clients as clients
 class Permissions(unittest.TestCase):
     def test_native_access(self):
         rows = list(clients.policies(clients.ROOT))
-        self.assertEqual(len(rows), 18)
+        self.assertEqual(len(rows), 20)
         for client in clients.CLIENTS:
             roles = {role: access for name, role, access in rows if name == client}
             self.assertEqual(roles.pop("challenger"), "tool-free packet, blind first pass")
@@ -21,7 +21,8 @@ class Permissions(unittest.TestCase):
             else:
                 self.assertEqual({k for k, v in roles.items() if v == "sanitized packet"},
                                  {"discovery", "migration", "product"})
-                self.assertEqual(list(roles.values()).count("Bash"), 5)
+                self.assertEqual(roles["test"], "Bash")
+                self.assertEqual(list(roles.values()).count("Bash"), 6)
 
     def test_rejects_role_expansion(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -31,6 +32,8 @@ class Permissions(unittest.TestCase):
             (".codex/agents/atlas-challenger.toml", "shell_tool = false", "shell_tool = true"),
             (".claude/agents/atlas-challenger.md", "tools: []", "tools: Bash"),
             (".claude/agents/atlas-product.md", "Glob", "Glob, Bash"),
+            (".claude/agents/atlas-test.md", "Bash", "Bash, Edit"),
+            (".claude/agents/atlas-orchestrator.md", "Agent(atlas-test), ", ""),
             (".claude/agents/atlas-engineer.md", "Write", "Write, mcp__other__run_query"),
         ):
             path = root / file
@@ -39,7 +42,7 @@ class Permissions(unittest.TestCase):
             with self.subTest(file=file), self.assertRaises(ValueError):
                 list(clients.policies(root))
             path.write_text(text)
-        self.assertEqual(len(list(clients.policies(root))), 18)
+        self.assertEqual(len(list(clients.policies(root))), 20)
 
 
 ARGS = {"query": "Cypher OPTIONAL MATCH", "limit": 1, "product": "database"}

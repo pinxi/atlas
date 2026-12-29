@@ -13,7 +13,7 @@ import uuid
 
 from dev_events import save_attempt, review_state
 from dev_graph import ROOT, history, sources, trace
-from disposable_memgraph import docker
+from disposable_memgraph import cleanup_on_exit, docker
 
 
 @contextmanager
@@ -30,7 +30,13 @@ def isolated_api(tmp):
             raise RuntimeError("Expected a disposable loopback binding")
         return call(f"http://{host}:{int(port)}/api/{path}", request)
 
-    try:
+    def cleanup():
+        docker(*args, "down", "--volumes", "--rmi", "local")
+        remaining = docker("volume", "ls", "-q", "--filter", "label=com.docker.compose.project=" + project)
+        if remaining:
+            raise RuntimeError(f"Recovery {project} left volumes {remaining}")
+
+    with cleanup_on_exit(cleanup):
         docker(*args, "up", "--build", "--wait", "-d", "api")
         for service, volume in (("api", None), ("graph", "architecture_graph"), ("db", "architecture_data")):
             info, = json.loads(docker("inspect", docker(*args, "ps", "-q", service)))
@@ -39,8 +45,6 @@ def isolated_api(tmp):
             if volume and project + "_" + volume not in [m.get("Name") for m in info["Mounts"]]:
                 raise RuntimeError("Unexpected volume")
         yield args, api
-    finally:
-        docker(*args, "down", "--volumes", "--rmi", "local")
 
 
 def call(url, request=None):

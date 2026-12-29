@@ -44,6 +44,7 @@ Check the [native tool limits](ATLAS_AGENT_PARITY.md) in the actual session. The
 | Product | Which acceptance criterion actually applies? |
 | Engineer | Which failing check reproduces the suspected fault? |
 | Frontend | Which UI behavior and regression check share the change? |
+| Test | Which focused check should run now and when should coverage expand? |
 | Walkthrough | Does an independent source trace reproduce the paths and gaps? |
 | Challenger | What counterexample would invalidate the supplied conclusion? |
 
@@ -51,7 +52,7 @@ Withhold lessons, expected results and earlier conclusions from blind review. Fo
 
 ## Check effective access
 
-Run `"$py" -B scripts/graph_workflows.py` to exercise all 18 combinations with signed-in clients. Narrow a retry with `--client codex --role engineer`. Each session receives the shared role and current principles. The check validates the registrations, then limits the CLI session to one read of a fresh synthetic graph extract or a supplied packet without tools. It checks actual tool events and citations. It does not grade the recommendation or test unrelated permissions.
+Run `"$py" -B scripts/graph_workflows.py` to exercise all 20 combinations with signed-in clients. Narrow a retry with `--client codex --role engineer`. Each session receives the shared role and current principles. The check validates the registrations, then limits the CLI session to one read of a fresh synthetic graph extract or a supplied packet without tools. It checks actual tool events and citations. It does not grade the recommendation or test unrelated permissions.
 
 For an existing native session, give the role its question above and have an authorized reader run `"$py" -B scripts/graph_workflows.py --fixture`. For packet roles the caller runs it and supplies the output. Require the first eight commit characters, both task IDs and the run ID. Record the client, role, revision, observed access, citations and gaps in Tasks. A rate limit leaves that client unverified until a successful retry or a witnessed native check.
 

@@ -1,5 +1,9 @@
 name: Atlas agent checks
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1'
 permissions:
   contents: read
 jobs:
@@ -13,5 +17,7 @@ jobs:
         with:
           python-version: '3.12'
       - uses: extractions/setup-just@v2
-      - run: just agent-check
-      - run: just agents-check
+      - if: github.event_name != 'schedule'
+        run: just agents-check
+      - if: github.event_name == 'schedule'
+        run: just verify --full --run
