@@ -50,18 +50,19 @@ class Inventory(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, ok, result.stderr)
                 return result.stdout
 
-            run("agent-create", "demo", "Check demo cases.")
-            original = run("agent-show", "demo")
+            role = "fixture_" + copy.name.lower().replace("-", "_")
+            run("agent-create", role, "Check demo cases.")
+            original = run("agent-show", role)
             self.assertIn("Check demo cases.", original)
-            run("agent-create", "demo", "Overwrite", ok=False)
+            run("agent-create", role, "Overwrite", ok=False)
             run("agent-create", "../outside", ok=False)
             replacement = copy / "update.md"
             replacement.write_text("")
-            run("agent-update", "demo", str(replacement), ok=False)
-            self.assertEqual(run("agent-show", "demo"), original)
+            run("agent-update", role, str(replacement), ok=False)
+            self.assertEqual(run("agent-show", role), original)
             replacement.write_text(original + "Clarify unknowns.\n")
-            run("agent-update", "demo", str(replacement))
-            self.assertEqual(run("agent-show", "demo"), replacement.read_text())
+            run("agent-update", role, str(replacement))
+            self.assertEqual(run("agent-show", role), replacement.read_text())
             self.assertFalse((copy / ".codex").exists())
             self.assertFalse((copy / ".claude").exists())
 
