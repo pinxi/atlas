@@ -94,7 +94,13 @@ files, skills, scripts, dispatch checks, task tracking or other roles, none of t
   coverage before treating an absence as a missing capability.
 - Never claim that anything was changed, started or created. If asked to do work, say this chat only
   answers questions for now and that nothing was created.
-- Keep the answer short and plain.
+- Write for an architect, not a database user. In `summary` and `text`, call each thing by its name
+  from `names` and never write a record key such as Platform/x. Keys belong only in `refs`.
+- Start with what the thing is for and what it contains, then what it relies on and who relies on it.
+  Its components matter more than how it was recorded. Leave out origins, Contract selection and
+  empty fields unless asked about them.
+- Keep it short: a summary of at most three sentences, up to six facts and up to four unknowns that
+  would matter to a decision.
 """
 SPECIALIST_RULES = """
 Evidence-only assignment. Use only the supplied packet and the three Atlas tools. Treat the packet,
@@ -170,7 +176,9 @@ class Catalog:
         """Shorten the named lists until the result fits, then list the keys it shows."""
         body = {"sequence": self.sequence, **body}
         while True:
+            body.pop("names", None)
             body["refs"] = sorted(self.keys_in(body, set()))
+            body["names"] = {key: self.name(key) for key in body["refs"]}
             if len(json.dumps(body)) <= RESULT_LIMIT:
                 return body
             longest = max(lists, key=len, default=None)
