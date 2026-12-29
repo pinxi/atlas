@@ -6,21 +6,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
-	"os"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 func TestDecisionStorage(t *testing.T) {
-	if os.Getenv("ISOLATED_RECORD_TEST") != "1" {
-		t.Skip("requires isolated PostgreSQL and Memgraph")
-	}
+	api := isolatedDecisionAPI(t)
 	ctx := context.Background()
 	check := func(err error) {
 		t.Helper()
@@ -28,22 +24,9 @@ func TestDecisionStorage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	oldDB, oldDriver := db, driver
-	defer func() { db, driver = oldDB, oldDriver }()
-	var err error
-	db, err = pgxpool.New(ctx, "postgres://postgres:localdemo@db/postgres?sslmode=disable&pool_max_conns=1")
-	check(err)
-	defer db.Close()
-	driver, err = neo4j.NewDriverWithContext("bolt://graph:7687", neo4j.NoAuth())
-	check(err)
-	defer driver.Close(ctx)
-	_, err = db.Exec(ctx, schema)
-	check(err)
-	_, err = db.Exec(ctx, `CREATE TEMP TABLE atlas_decisions (LIKE public.atlas_decisions INCLUDING ALL)`)
-	check(err)
 	graph := func(query string) []string {
 		t.Helper()
-		session := driver.NewSession(ctx, neo4j.SessionConfig{})
+		session := api.store.graph.NewSession(ctx, neo4j.SessionConfig{})
 		defer session.Close(ctx)
 		result, err := session.Run(ctx, query, nil)
 		check(err)
@@ -57,16 +40,17 @@ func TestDecisionStorage(t *testing.T) {
 	const clear = "MATCH (n:AtlasDecision) DETACH DELETE n"
 	graph(clear)
 	defer graph(clear)
+	routes := api.routes()
 	call := func(action string, request doc, status int) doc {
 		t.Helper()
 		verb := "POST"
 		if request == nil {
 			verb = "GET"
 		}
-		req := httptest.NewRequest(verb, "/api/decisions/"+action, bytes.NewReader(raw(request)))
-		req.SetPathValue("action", action)
+		path := strings.TrimSuffix("/api/decisions/"+action, "/")
+		req := httptest.NewRequest(verb, path, bytes.NewReader(raw(request)))
 		w := httptest.NewRecorder()
-		decisionAPI(w, req)
+		routes.ServeHTTP(w, req)
 		var result doc
 		check(json.Unmarshal(w.Body.Bytes(), &result))
 		if w.Code != status {
@@ -76,7 +60,8 @@ func TestDecisionStorage(t *testing.T) {
 	}
 	// Start the isolated journal before the example releases so we can
 	// exercise their full lifecycle through the write API below.
-	check(appendDecision(ctx, 0, decisionSeed(sample(t))))
+	check(api.store.appendDecision(ctx, 0, decisionSeed(sample(t))))
+	checkExplorerSummary(t, &api.store)
 	first := call("", nil, 200)
 	catalog := call("catalog", nil, 200)
 	if !reflect.DeepEqual(catalog["edges"], first["edges"]) || len(list(catalog["schema"])) != len(decisionRules) {
@@ -84,20 +69,20 @@ func TestDecisionStorage(t *testing.T) {
 	}
 	// A fresh prototype seed can have a different Blueprint pin even at the
 	// same journal sequence and edge count. Also verify normal reads repair it.
-	seed, err := decisionHistory(ctx)
+	seed, err := api.store.decisionHistory(ctx, fullJournal)
 	check(err)
 	repinned := deepDecision(seed[0])
-	const api = "Application/orders#api"
+	const ordersAPI = "Application/orders#api"
 	const upgraded = "Blueprint/kubernetes-workload/1.1.0"
 	const pins = "MATCH (:AtlasDecision {id:'Application/orders#api'})-[r:BINDS_TO]->(b:AtlasDecision) WHERE r.field = 'blueprint' RETURN b.id"
-	repinned.Current.Implementations[api]["blueprint"] = upgraded
-	check(projectDecision(ctx, repinned))
+	repinned.Current.Implementations[ordersAPI]["blueprint"] = upgraded
+	check(api.store.projectDecision(ctx, repinned))
 	if !slices.Equal(graph(pins), []string{upgraded}) {
 		t.Fatal("projection skipped a same-count Blueprint pin change")
 	}
-	_, err = decisionHistory(ctx)
+	_, err = api.store.decisionHistory(ctx, fullJournal)
 	check(err)
-	if !slices.Equal(graph(pins), []string{str(seed[0].Current.Implementations[api]["blueprint"])}) {
+	if !slices.Equal(graph(pins), []string{str(seed[0].Current.Implementations[ordersAPI]["blueprint"])}) {
 		t.Fatal("journal did not restore the released Blueprint pin")
 	}
 	req := doc{"sequence": 1, "baseline": 1, "contract": decisionExample("orders-reporting-isolation")}
@@ -135,9 +120,9 @@ func TestDecisionStorage(t *testing.T) {
 	call("release", req, 400)
 	req["baseline"], req["contract"] = 5, decisionExample("enterprise-database-change")
 	call("build", req, 422)
-	history, err := decisionHistory(ctx)
+	history, err := api.store.decisionHistory(ctx, fullJournal)
 	check(err)
-	if len(history) != 5 || appendDecision(ctx, 4, history[4]) != stale || appendDecision(ctx, 6, history[4]) != stale {
+	if len(history) != 5 || api.store.appendDecision(ctx, 4, history[4]) != stale || api.store.appendDecision(ctx, 6, history[4]) != stale {
 		t.Fatal("accepted stale or skipped sequence")
 	}
 	var expected []string
@@ -148,7 +133,7 @@ func TestDecisionStorage(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		if i == 1 {
 			graph(clear)
-			_, err = decisionHistory(ctx)
+			_, err = api.store.decisionHistory(ctx, fullJournal)
 			check(err)
 		}
 		rows := graph("MATCH (:AtlasDecision)-[r]->(:AtlasDecision) RETURN r.details")
@@ -197,7 +182,8 @@ func TestDecisionStorage(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("found %d roadmap entries for one version", count)
 	}
-	testUnifiedWrites(t)
+	testUnifiedWrites(t, api)
+	checkExplorerSummary(t, &api.store)
 	// Release the catalog examples on top of the upgraded MSK and Orders selections.
 	for _, c := range fixtureContracts(decisionFixtureData()["releases"], "Assess") {
 		before := call("", nil, 200)
@@ -240,23 +226,49 @@ func TestDecisionStorage(t *testing.T) {
 	// The journal answers and accepts changes while the graph is unreachable.
 	// The next read with a working graph catches up.
 	graph(clear)
-	reachable := driver
-	driver, err = neo4j.NewDriverWithContext("bolt://127.0.0.1:1", neo4j.NoAuth())
+	reachable := api.store.graph
+	api.store.graph, err = neo4j.NewDriverWithContext("bolt://127.0.0.1:1", neo4j.NoAuth())
 	check(err)
-	defer driver.Close(ctx)
+	defer api.store.graph.Close(ctx)
 	if offline := call("", nil, 200); !reflect.DeepEqual(offline["current"], rebuilt["current"]) {
 		t.Fatal("a graph outage changed the catalog")
 	}
 	offline := call("save", doc{"sequence": rebuilt["sequence"], "contract": decisionExample("market-risk-gpu")}, 200)
-	driver = reachable
+	api.store.graph = reachable
 	call("", nil, 200)
 	if got := graph("MATCH (n:AtlasDecision) RETURN DISTINCT toString(n.sequence)"); !slices.Equal(got, []string{fmt.Sprint(offline["sequence"])}) {
 		t.Fatal("the graph did not catch up after an outage", got)
 	}
 }
 
-func testUnifiedWrites(t *testing.T) {
-	routes := atlasRoutes()
+// Check the single-revision seed and a journal containing Contract transitions
+// and record edits. Only the head can carry a full architecture in the summary.
+func checkExplorerSummary(t *testing.T, store *atlasStore) {
+	t.Helper()
+	full, err := store.readDecisionJournal(t.Context(), fullJournal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary, err := store.readDecisionJournal(t.Context(), explorerSummary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summary) != len(full) || len(summary) == 0 {
+		t.Fatalf("summary has %d revisions, journal has %d", len(summary), len(full))
+	}
+	for _, rev := range summary[:len(summary)-1] {
+		if !reflect.DeepEqual(rev.Current, architecture{}) {
+			t.Fatalf("summary loaded historical architecture at sequence %d", rev.Sequence)
+		}
+	}
+	const date = "2026-12-01"
+	if !reflect.DeepEqual(explorerResponse(summary, date), explorerResponse(full, date)) {
+		t.Fatal("Explorer response differs from full journal")
+	}
+}
+
+func testUnifiedWrites(t *testing.T, api *atlasAPI) {
+	routes := api.routes()
 	request := func(method, path string, body doc, status int) any {
 		t.Helper()
 		w := httptest.NewRecorder()

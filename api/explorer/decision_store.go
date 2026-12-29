@@ -2,62 +2,115 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
-	"log"
-	"maps"
-	"slices"
-	"time"
+	"sync"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
-// The primary key arbitrates simultaneous writes against the same base.
-// The head check also rejects skipped revisions.
-func appendDecision(ctx context.Context, expected int, next decisionRevision) error {
-	next.Sequence = expected + 1
-	tag, err := db.Exec(ctx, `INSERT INTO atlas_decisions(body)
-        SELECT $1 WHERE (SELECT COALESCE(MAX(sequence), 0) FROM atlas_decisions) = $2
-        ON CONFLICT (sequence) DO NOTHING`, raw(next), expected)
+type atlasStore struct {
+	db           *pgxpool.Pool
+	graph        neo4j.DriverWithContext
+	decisionLock sync.Mutex
+}
+
+// Serialize each journal operation with its projection so an older snapshot
+// cannot rebuild the graph after a later commit. Tasks use independent tables.
+func (s *atlasStore) lockDecisions(ctx context.Context) {
+	_, finish := startPhase(ctx, "decision.lock.wait")
+	s.decisionLock.Lock()
+	finish(nil)
+}
+
+type journalView int
+
+const (
+	fullJournal journalView = iota
+	explorerSummary
+)
+
+// Rows decode into request-owned maps. Callers can compare and encode this
+// snapshot after unlocking, even while another request commits a new head.
+func (s *atlasStore) decisionHistory(ctx context.Context, view journalView) ([]decisionRevision, error) {
+	s.lockDecisions(ctx)
+	defer s.decisionLock.Unlock()
+	history, err := s.loadDecisionJournal(ctx, view)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.projectDecision(ctx, history[len(history)-1]); err != nil {
+		telemetryLogger(ctx).WarnContext(ctx, "Graph projection unavailable, serving journal and retrying on next read")
+	}
+	return history, nil
+}
+
+func (s *atlasStore) appendDecision(ctx context.Context, expected int, next decisionRevision) error {
+	// Another request may have committed during preparation. insertDecision
+	// checks the original sequence atomically before we touch the graph.
+	s.lockDecisions(ctx)
+	defer s.decisionLock.Unlock()
+	next.Sequence = expected + 1
+	if err := s.insertDecision(ctx, expected, next); err != nil {
 		return err
 	}
-	if tag.RowsAffected() != 1 {
-		return stale
-	}
-	// Do not report a committed write as failed when only the rebuildable
-	// projection is unavailable. The next read repairs any missing projection.
-	if err := projectDecision(ctx, next); err != nil {
-		log.Printf("Decision %d saved; retrying graph on next read: %v", next.Sequence, err)
+	if err := s.projectDecision(ctx, next); err != nil {
+		telemetryLogger(ctx).WarnContext(ctx, "Graph projection unavailable after journal commit, retrying on next read", "committed", true)
 	}
 	return nil
 }
 
-func decisionHistory(ctx context.Context) ([]decisionRevision, error) {
+// The primary key arbitrates simultaneous writes against the same base.
+// The head check also rejects skipped revisions.
+func (s *atlasStore) insertDecision(ctx context.Context, expected int, next decisionRevision) error {
+	writeCtx, finish := startPhase(ctx, "decision.journal.append")
+	tag, err := s.db.Exec(writeCtx, `INSERT INTO atlas_decisions(body)
+        SELECT $1 WHERE (SELECT COALESCE(MAX(sequence), 0) FROM atlas_decisions) = $2
+        ON CONFLICT (sequence) DO NOTHING`, raw(next), expected)
+	if err == nil && tag.RowsAffected() != 1 {
+		err = stale
+	}
+	finish(err)
+	return err
+}
+
+func (s *atlasStore) readDecisionJournal(ctx context.Context, view journalView) (history []decisionRevision, err error) {
+	ctx, finish := startPhase(ctx, "decision.journal.read")
+	defer func() { finish(err) }()
+	query := `SELECT body FROM atlas_decisions ORDER BY sequence`
+	if view == explorerSummary {
+		// One statement gives the head and summaries the same PostgreSQL snapshot.
+		// Only the head needs an architecture for catalog assembly and projection.
+		query = `SELECT CASE WHEN sequence = (SELECT max(sequence) FROM atlas_decisions)
+    THEN body
+    ELSE jsonb_build_object(
+      'sequence', sequence,
+      'contract', body->'contract',
+      'examples', CASE WHEN sequence = 1 THEN body->'examples' END)
+    END FROM atlas_decisions ORDER BY sequence`
+	}
+	rows, err := s.db.Query(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var rev decisionRevision
+		if err := rows.Scan(&rev); err != nil {
+			return nil, err
+		}
+		history = append(history, rev)
+	}
+	return history, rows.Err()
+}
+
+func (s *atlasStore) loadDecisionJournal(ctx context.Context, view journalView) ([]decisionRevision, error) {
 	for {
-		rows, err := db.Query(ctx, `SELECT body FROM atlas_decisions ORDER BY sequence`)
+		history, err := s.readDecisionJournal(ctx, view)
 		if err != nil {
 			return nil, err
 		}
-		var history []decisionRevision
-		for rows.Next() {
-			var rev decisionRevision
-			if err := rows.Scan(&rev); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			history = append(history, rev)
-		}
-		if rows.Err() != nil {
-			return nil, rows.Err()
-		}
 		if len(history) != 0 {
-			// Every answer comes from the journal. An unavailable graph only
-			// delays its own rebuild until a later read.
-			if err := projectDecision(ctx, history[len(history)-1]); err != nil {
-				log.Printf("Graph projection unavailable; retrying on next read: %v", err)
-			}
 			return history, nil
 		}
 		// Install the synthetic journal atomically on an empty store. Never
@@ -74,7 +127,7 @@ func decisionHistory(ctx context.Context) ([]decisionRevision, error) {
 		if err != nil {
 			return nil, err
 		}
-		_, err = db.Exec(ctx, `INSERT INTO atlas_decisions(body)
+		_, err = s.db.Exec(ctx, `INSERT INTO atlas_decisions(body)
 			SELECT value FROM jsonb_array_elements($1::jsonb)
 			WHERE NOT EXISTS (SELECT FROM atlas_decisions)
 			ON CONFLICT (sequence) DO NOTHING`, raw(initial))
@@ -83,86 +136,4 @@ func decisionHistory(ctx context.Context) ([]decisionRevision, error) {
 		}
 		// Re-read the winning seed using the same JSON normalization as later reads.
 	}
-}
-
-// Project Current. Historical scopes are reconstructed from their frozen journal entry.
-func projectDecision(ctx context.Context, rev decisionRevision) error {
-	// Leave the caller time to answer when the graph does not respond.
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	session := driver.NewSession(ctx, neo4j.SessionConfig{})
-	defer session.Close(ctx)
-	tx, err := session.BeginTransaction(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Close(ctx)
-	// A new prototype dataset may have the same sequence and number of
-	// relationships with entirely different pins, properties or origins.
-	const projectionVersion = 4
-	edges := decisionEdges(rev.Current)
-	fingerprint := fmt.Sprintf("%x", sha256.Sum256(raw(doc{
-		"records": slices.Sorted(maps.Keys(rev.Current.Records)), "edges": edges,
-	})))
-	head, err := tx.Run(ctx, `MATCH (n:AtlasDecision) OPTIONAL MATCH (n)-[r]->(:AtlasDecision)
-        RETURN max(n.sequence), count(r), min(coalesce(n.projection,0)), min(n.fingerprint)`, nil)
-	if err != nil {
-		return err
-	}
-	row, err := head.Single(ctx)
-	if err != nil {
-		return err
-	}
-	if seq, ok := row.Values[0].(int64); ok && (seq > int64(rev.Sequence) ||
-		seq == int64(rev.Sequence) && row.Values[1] == int64(len(edges)) && row.Values[2] == int64(projectionVersion) && row.Values[3] == fingerprint) {
-		return nil
-	}
-
-	run := func(q string, args doc) error {
-		result, e := tx.Run(ctx, q, args)
-		if e != nil {
-			return e
-		}
-		_, e = result.Consume(ctx)
-		return e
-	}
-	ids := map[string]bool{}
-	for id := range rev.Current.Records {
-		ids[id] = true
-	}
-	groups := map[string][]doc{}
-	for _, edge := range edges {
-		rel, src, dst := str(edge["type"]), str(edge["from"]), str(edge["to"])
-		// Only relationship names declared in the validated schema may enter
-		// the Cypher query. All identifiers and properties stay parameterized.
-		if !decisionRuleAllows(rev.Current.nodeKind(src), rel, rev.Current.nodeKind(dst), str(obj(edge["properties"])["field"])) {
-			return fmt.Errorf("unsupported decision relationship %s %s %s", src, rel, dst)
-		}
-		ids[src], ids[dst] = true, true
-		props := doc{"details": string(raw(edge))}
-		for k, v := range obj(edge["properties"]) {
-			if k == "details" {
-				continue
-			}
-			switch v.(type) {
-			case string, bool, float64:
-				props[k] = v
-			}
-		}
-		groups[rel] = append(groups[rel], doc{"src": src, "dst": dst, "props": props})
-	}
-	if err = run("MATCH (n:AtlasDecision) DETACH DELETE n", nil); err != nil {
-		return err
-	}
-	if err = run("UNWIND $ids AS id CREATE (:AtlasDecision {id:id,sequence:$seq,projection:$projection,fingerprint:$fingerprint})", doc{"ids": slices.Sorted(maps.Keys(ids)), "seq": rev.Sequence, "projection": projectionVersion, "fingerprint": fingerprint}); err != nil {
-		return err
-	}
-	for _, rel := range slices.Sorted(maps.Keys(groups)) {
-		q := `UNWIND $rows AS x MATCH (a:AtlasDecision {id:x.src}), (b:AtlasDecision {id:x.dst})
-              CREATE (a)-[r:` + rel + `]->(b) SET r += x.props`
-		if err = run(q, doc{"rows": groups[rel]}); err != nil {
-			return err
-		}
-	}
-	return tx.Commit(ctx)
 }

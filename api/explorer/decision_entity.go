@@ -38,7 +38,7 @@ func containsManagedFields(value any, metadata bool) bool {
 
 // All record writes share the journal's optimistic concurrency check. A
 // non-Contract edit advances the global sequence but never invents an agreement.
-func decisionEntity(w http.ResponseWriter, r *http.Request, history []decisionRevision, path string) {
+func (api *atlasAPI) decisionEntity(w http.ResponseWriter, r *http.Request, history []decisionRevision, path string) {
 	head := history[len(history)-1]
 	send := func(status int, body any) {
 		if status == 200 && r.Method == "GET" && r.URL.Query().Get("format") == "yaml" {
@@ -173,7 +173,7 @@ func decisionEntity(w http.ResponseWriter, r *http.Request, history []decisionRe
 		return
 	}
 	if action != "validate" {
-		if err := appendDecision(r.Context(), head.Sequence, decisionRevision{Current: next, Edited: key}); err != nil {
+		if err := api.store.appendDecision(r.Context(), head.Sequence, decisionRevision{Current: next, Edited: key}); err != nil {
 			if err == stale {
 				fail(409, stale.Error())
 			} else {

@@ -17,18 +17,18 @@ func TestPersistedGraph(t *testing.T) {
 		t.Skip("requires isolated restarted stack")
 	}
 	ctx := context.Background()
-	var err error
-	db, err = pgxpool.New(ctx, "postgres://postgres:localdemo@db/postgres?sslmode=disable")
+	db, err := pgxpool.New(ctx, "postgres://postgres:localdemo@db/postgres?sslmode=disable")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	driver, err = neo4j.NewDriverWithContext("bolt://graph:7687", neo4j.NoAuth())
+	driver, err := neo4j.NewDriverWithContext("bolt://graph:7687", neo4j.NoAuth())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer driver.Close(ctx)
-	history, err := decisionHistory(ctx)
+	store := atlasStore{db: db, graph: driver}
+	history, err := store.decisionHistory(ctx, fullJournal)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestPersistedGraph(t *testing.T) {
 	if _, err = reset.Consume(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err = projectDecision(ctx, head); err != nil {
+	if err = store.projectDecision(ctx, head); err != nil {
 		t.Fatal(err)
 	}
 	verify()

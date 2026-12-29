@@ -12,7 +12,7 @@ Expect Transaction Completed to reach Settlement Worker and Fraud Monitor throug
 
 Run `just walkthrough orders` with Python 3 and Docker Compose. The [runner](orders.py) creates a fresh stack, checks network identity and both data volumes, then opens Orders Secrets Rotation → Agreement. Never point the editor at the development stack. Stop on any isolation failure. Check guards with `python3 -B -m unittest discover -s walkthroughs`.
 
-Expect an unknown initial lifetime, a conflict at 24 hours and a one-hour setting without that conflict. Compare the selection after Save draft, Build, Validate and Release. Only release should select Kubernetes Workload v1.0.1. Check namespace hosting, reopen the revision and verify teardown. Compare [editor behavior](../web/decision-check.cjs) and [stage checks](../api/explorer/decision_http.go). A release records intent and cannot establish actual rotation.
+Expect an unknown initial lifetime, a conflict at 24 hours and a one-hour setting without that conflict. Compare the selection after Save draft, Build, Validate and Release. Only release should select Kubernetes Workload v1.0.1. Check namespace hosting, reopen the revision and verify teardown. Compare [editor behavior](../web/decision-check.cjs) and [stage checks](../api/explorer/decision_contract.go). A release records intent and cannot establish actual rotation.
 
 ## Market Risk
 

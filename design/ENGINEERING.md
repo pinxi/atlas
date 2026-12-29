@@ -1,8 +1,28 @@
 # Engineering and verification
 
-The [Go API](../api/explorer/main.go) initializes an empty PostgreSQL journal once. Seed changes affect fresh datasets. Preserve development volumes. The [store](../api/explorer/decision_store.go) serves journal data during a graph outage and retries projection on later reads. Memgraph can be rebuilt because decisions live in PostgreSQL.
+## Follow an Explorer request
 
-Follow a change from the [Agreement editor](../web/src/enterprise/ContractDetail.tsx) through [Contract preparation](../api/explorer/decision_http.go) and [impact analysis](../api/explorer/decision_impact.go). Check the live sequence before writing. Resolve each comparison independently so removed edges cannot leak into the target. The [model](ATLAS_METAMODEL.md) explains the rules.
+1. [Explorer startup](../web/src/enterprise/start.ts) calls GET /api/explorer. [atlasAPI.routes](../api/explorer/main.go) binds handlers to one API instance with a PostgreSQL pool and graph driver. [decisionAPI](../api/explorer/decision_http.go) owns parsing, status codes, headers and encoding. [HTTP regression tests](../api/explorer/decision_http_regression_test.go) check these responses and isolate a failed journal from a healthy instance.
+2. [atlasStore.decisionHistory](../api/explorer/decision_store.go) loads the ordered journal and then checks the [Memgraph projection](../api/explorer/decision_projection.go). GET /api/explorer and GET /api/decisions use `explorerSummary` to read the head, initial examples and Contract summaries in one PostgreSQL snapshot. Only the head has a complete architecture. Use `fullJournal` for replay, comparisons and writes. [TestDecisionStorage](../api/explorer/decision_store_test.go) covers response equivalence, replay, competing versions and recovery.
+3. [explorerResponse](../api/explorer/decision_response.go) combines the journal snapshot and UTC date into the response shared by GET /api/explorer and GET /api/decisions. Treat the shared records as read-only. Run `go -C api test ./explorer -run '^TestExplorerResponse' -count=1` to check [response fields and policy dates](../api/explorer/decision_response_test.go) without storage.
+
+The store holds its mutex across journal loading, initial seeding and projection repair. Each request owns its decoded snapshot. Release the mutex before comparisons, response construction or network writes. On commit, `appendDecision` takes the same mutex and PostgreSQL checks the original sequence before insertion. Only a successful insert proceeds to projection. A stale writer receives 409. [TestDecisionConcurrentRelease](../api/explorer/decision_concurrency_test.go) checks the paused response, competing releases and graph contents before any repair read.
+
+Seed changes affect empty journals only. Preserve development volumes. A projection failure leaves journal reads and committed writes valid. The next read retries projection. Projection ordering relies on one API process per graph. The mutex cannot coordinate separate processes.
+
+[Tasks](../api/explorer/work.go) uses the same pool independently of the decision mutex. A successful POST commits before the repeatable-read snapshot starts. [TestWorkStorage](../api/explorer/work_test.go) covers replay, conflicts and transaction rollback.
+
+Follow a change from the [Agreement editor](../web/src/enterprise/ContractDetail.tsx) through [Contract preparation and comparison](../api/explorer/decision_contract.go) and [impact analysis](../api/explorer/decision_impact.go). Resolve each comparison independently so removed edges cannot leak into the target. The [model](ATLAS_METAMODEL.md) explains the rules.
+
+## Export API telemetry
+
+The [Go API](../api/explorer/telemetry.go) exports OTLP over HTTP with protobuf when `OTEL_EXPORTER_OTLP_ENDPOINT` is set to a collector base URL reachable from the API container. For example, with a collector listening on the Docker Desktop host, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` in the Compose environment and recreate the API with the same project and overrides. The SDK appends `/v1/traces`, `/v1/metrics` and `/v1/logs`. Leave the endpoint empty or set `OTEL_SDK_DISABLED=true` to disable export. Atlas supplies no collector or dashboard.
+
+Filter on `service.name=atlas-api`. Compare `atlas.http.requests`, `atlas.http.errors` (400 and above) and `http.server.request.duration` (seconds) by method, route template and status. Follow a request log's trace ID to see lock wait, journal read, projection check or rebuild, catalog assembly, proposal, append, encoding and Tasks transactions where applicable. A projection warning with `committed=true` means PostgreSQL accepted the write. The next read retries projection.
+
+Requests do not wait for export. Trace and log batches each have a 2,048-item queue and export attempts have a two-second timeout. On termination the server allows five seconds to drain requests and four more to flush telemetry. Outages and queue saturation can drop signals. Request telemetry excludes raw paths, query values, bodies, authorization headers and driver error text.
+
+Run `go -C api test ./explorer -run '^TestTelemetry(OTLP|Disabled)$'` for the local OTLP receiver and configuration checks. The pre-API stage of `just e2e` checks a journal commit and read during an outage. See the [benchmark comparison](GO_API_REFACTOR.md#step-2-telemetry).
 
 ## Select the smallest check
 

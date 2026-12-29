@@ -30,7 +30,7 @@ The [Atlas metamodel](ATLAS_METAMODEL.md) already defines eight record kinds and
 |---|---|---|
 | Identity | [Logical changes](../api/explorer/decision_logical.go#L55) require a registered Platform or Application. | Retain an unresolved source record until its identity and kind are known. Support partial catalog entries before a Contract exists. |
 | Relationships | The graph derives paths from declared needs and offerings. | Qualify the precise statement or field that depends on an assumption. Show the effect of excluding it from analysis. |
-| Agreement | [Assess captures a baseline and Build freezes the terms](../api/explorer/decision_http.go#L33). | Freeze material assumptions, their consequences and relevant source revisions in those terms. |
+| Agreement | [Assess captures a baseline and Build freezes the terms](../api/explorer/decision_contract.go). | Freeze material assumptions, their consequences and relevant source revisions in those terms. |
 | Verification | [Agreement](../web/src/enterprise/ContractDetail.tsx#L567) displays gaps, requirements and criteria. | Link assumptions to the question or check that could resolve them. Distinguish required evidence from evidence received externally. |
 | Impact | [Reassessment](../api/explorer/decision_reviews.go#L58) identifies released requirements affected by proposed architectural changes. | Flag affected drafts and frozen revisions when their premises change, even when the architecture stays identical. |
 

@@ -2,42 +2,81 @@ package main
 
 import (
 	"context"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
+	"errors"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
 	"regexp"
 	"sync"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
+	"go.opentelemetry.io/otel"
 )
 
 var lock sync.Mutex
 var dirty = true
 var groupPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
-func atlasRoutes() http.Handler {
+type atlasAPI struct {
+	store atlasStore
+}
+
+func (api *atlasAPI) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/health", decisionAPI)
-	mux.HandleFunc("GET /api/explorer", decisionAPI)
-	mux.HandleFunc("GET /api/decisions", decisionAPI)
-	mux.HandleFunc("/api/decisions/{action}", decisionAPI)
-	mux.HandleFunc("GET /api/entities", decisionAPI)
-	mux.HandleFunc("/api/entities/{entity...}", decisionAPI)
+	mux.HandleFunc("GET /api/health", api.decisionAPI)
+	mux.HandleFunc("GET /api/explorer", api.decisionAPI)
+	mux.HandleFunc("GET /api/decisions", api.decisionAPI)
+	mux.HandleFunc("/api/decisions/{action}", api.decisionAPI)
+	mux.HandleFunc("GET /api/entities", api.decisionAPI)
+	mux.HandleFunc("/api/entities/{entity...}", api.decisionAPI)
+	mux.HandleFunc("GET /api/work", api.workAPI)
+	mux.HandleFunc("POST /api/work", api.workAPI)
 	return mux
 }
 
 func main() {
 	ctx := context.Background()
-	var err error
-	db, err = pgxpool.New(ctx, "postgres://postgres:localdemo@db/postgres?sslmode=disable")
+	db, err := pgxpool.New(ctx, "postgres://postgres:localdemo@db/postgres?sslmode=disable")
 	if err != nil {
 		log.Fatal(err)
 	}
-	driver, err = neo4j.NewDriverWithContext("bolt://graph:7687", neo4j.NoAuth())
+	driver, err := neo4j.NewDriverWithContext("bolt://graph:7687", neo4j.NoAuth())
 	if err != nil {
 		log.Fatal(err)
 	}
 	if _, err = db.Exec(ctx, schema); err != nil {
 		log.Fatal(err)
 	}
-	log.Fatal(http.ListenAndServe(":8000", atlasRoutes()))
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) { log.Print("OpenTelemetry export or processing failed") }))
+	signals, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	telemetry, err := newTelemetry(ctx)
+	if err != nil {
+		log.Print("OpenTelemetry initialization failed, continuing without export")
+	}
+	api := &atlasAPI{store: atlasStore{db: db, graph: driver}}
+	server := &http.Server{Addr: ":8000", Handler: telemetry.wrap(api.routes())}
+	done := make(chan error, 1)
+	go func() { done <- server.ListenAndServe() }()
+	select {
+	case err = <-done:
+	case <-signals.Done():
+		drain, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err = server.Shutdown(drain)
+		cancel()
+	}
+	if telemetry != nil {
+		flush, cancel := context.WithTimeout(ctx, 4*time.Second)
+		if telemetry.shutdown(flush) != nil {
+			log.Print("OpenTelemetry shutdown incomplete")
+		}
+		cancel()
+	}
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
 }

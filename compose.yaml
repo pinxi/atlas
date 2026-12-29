@@ -1,6 +1,9 @@
 services:
   api:
     build: api
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-false}
     depends_on:
       db: {condition: service_healthy}
       graph: {condition: service_started}

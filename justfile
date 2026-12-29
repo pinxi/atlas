@@ -23,13 +23,22 @@ e2e:
     # The storage test projects its own journal. Run it before the API starts
     # projecting the seeded one into the same graph.
     docker compose up -d --wait db graph
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test -count=1 ./explorer -run '^TestDecisionStorage$'
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test -count=1 ./explorer -run '^(TestDecision(Storage|HTTPRegression|ConcurrentRelease)|TestTelemetry(CollectorOutage|DecisionCommit))$'
     just up
     # The concurrency test promotes a partial Contract. Run it after the browser
     # journeys that verify the seeded production baseline.
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -skip '^(TestDecisionStorage|TestProductionPromotionsHTTP)$'
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -skip '^(TestDecision(Storage|HTTPRegression)|TestProductionPromotionsHTTP)$'
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 browser sh -ec 'npm ci --no-audit && npm test'
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -run '^TestProductionPromotionsHTTP$'
+
+benchmark-api:
+    #!/bin/sh
+    set -eu
+    export COMPOSE_PROJECT_NAME=atlas-benchmark-$$-$(date +%s)
+    trap 'docker compose --profile tools down -v' EXIT
+    docker compose up -d --wait db graph
+    docker compose run --rm -T tools go test ./explorer -run '^$' -bench '^BenchmarkDecision$' -benchmem -count=3
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test ./explorer -run '^TestDecisionHTTPRegression$' -bench '^BenchmarkExplorerHTTP$' -benchtime=80x -count=1 -v
 
 test-blueprints:
     #!/bin/sh

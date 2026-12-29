@@ -1,126 +1,31 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"log"
-	"maps"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 )
 
-type decisionRequest struct {
-	Sequence int `json:"sequence"`
-	Baseline int `json:"baseline"`
-	Contract doc `json:"contract"`
-}
-
-var decisionStages = map[string]string{
-	"preview": "Assess", "save": "Assess", "build": "Build", "validate": "Validate", "release": "Released",
-}
-
-// The journal stores numbers as JSON. An agreement prepared in memory can
-// also carry an integer before the next read normalizes it.
-func contractSequence(v any) int {
-	n, _ := strconv.Atoi(fmt.Sprint(v))
-	return n
-}
-
-// An Assess revision captures its baseline once. Build freezes the authored
-// terms and pin choices. Validate and Release re-evaluate the frozen agreement
-// against the latest production selection without rewriting its baseline.
-func (req *decisionRequest) prepare(history []decisionRevision, action string) error {
-	c := maps.Clone(req.Contract)
-	if hasExternalRecords(c) {
-		return errors.New("Specify required checks only. Record actual decisions and evidence outside Atlas.")
-	}
-	if c["kind"] != "Contract" || !groupPattern.MatchString(str(c["id"])) || strings.TrimSpace(str(c["name"])) == "" || obj(c["specification"]) == nil {
-		return errors.New("Expected a Contract with id, name and specification")
-	}
-	stage := decisionStages[action]
-	if stage == "" {
-		return errors.New("Unknown Contract stage")
-	}
-	version := "1"
-	if c["version"] != nil {
-		version = fmt.Sprint(c["version"])
-	}
-	c["version"] = version
-
-	var latest, matching doc
-	for _, rev := range history {
-		if rev.Contract["id"] != c["id"] {
-			continue
-		}
-		latest = rev.Contract
-		if version == fmt.Sprint(latest["version"]) {
-			matching = latest
-		}
-	}
-	baseline := history[len(history)-1].Sequence
-	if matching != nil {
-		baseline = contractSequence(matching["baselineSequence"])
-	}
-	if baseline < 1 || (req.Baseline != 0 && req.Baseline != baseline) {
-		return errors.New("Use the captured baseline for an existing Contract or the current selection for a new revision")
-	}
-	req.Baseline = baseline
-
-	status := str(obj(matching["lifecycle"])["status"])
-	if action == "validate" || action == "release" || action == "preview" && matching != nil && status != "Assess" {
-		if action != "preview" {
-			expected := "Build"
-			if action == "release" {
-				expected = "Validate"
-			}
-			if status != expected || latest["version"] != matching["version"] {
-				return errors.New("The latest Contract revision must be in " + expected)
-			}
-		}
-		// JSON comparison also handles int and float64 representations of
-		// the same sequence number in a round trip through the API.
-		if !bytes.Equal(raw(c), raw(matching)) {
-			return errors.New("The Contract differs from the frozen agreement. Create a new revision to change it.")
-		}
-		if action == "preview" {
-			stage = status
-		}
-	} else {
-		expected := contractSequence(latest["version"])
-		if obj(latest["lifecycle"])["status"] != "Assess" {
-			expected++
-		}
-		if version != strconv.Itoa(expected) {
-			return errors.New("Expected Contract version " + strconv.Itoa(expected))
-		}
-		delete(c, "comparisonDate")
-		if action == "build" {
-			c["comparisonDate"] = time.Now().UTC().Format(time.DateOnly)
-		}
-	}
-	c["baselineSequence"] = baseline
-	c["lifecycle"] = doc{"status": stage}
-	req.Contract = c
-	return nil
-}
-
-func decisionAPI(w http.ResponseWriter, r *http.Request) {
+func (api *atlasAPI) decisionAPI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	send := func(code int, value doc) { w.WriteHeader(code); _ = json.NewEncoder(w).Encode(value) }
+	send := func(code int, value any) {
+		_, finish := startPhase(r.Context(), "decision.encode")
+		w.WriteHeader(code)
+		finish(json.NewEncoder(w).Encode(value))
+	}
 	fail := func(code int, msg string) { send(code, doc{"error": msg}) }
 	unavailable := func(err error) {
 		if errors.Is(err, stale) {
 			fail(409, stale.Error())
 			return
 		}
-		log.Printf("decisions: %v", err)
+		telemetryLogger(r.Context()).ErrorContext(r.Context(), "Decision history unavailable")
 		fail(503, "Decision history unavailable")
 	}
 	action := r.PathValue("action")
@@ -139,31 +44,34 @@ func decisionAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	lock.Lock()
-	defer lock.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	history, err := decisionHistory(ctx)
+	view := fullJournal
+	if read && (r.URL.Path == "/api/explorer" || r.URL.Path == "/api/decisions") {
+		view = explorerSummary
+	}
+	history, err := api.store.decisionHistory(ctx, view)
 	if err != nil {
 		unavailable(err)
 		return
 	}
-	head := history[len(history)-1]
-	live := head.Current
 	if r.URL.Path == "/api/health" {
 		send(200, doc{"ready": true})
 		return
 	}
 	if entity != "" {
-		decisionEntity(w, r.WithContext(ctx), history, entity)
+		api.decisionEntity(w, r.WithContext(ctx), history, entity)
 		return
 	}
-	if r.URL.Path == "/api/entities" {
-		_ = json.NewEncoder(w).Encode(searchDecisionCatalog(history, r.URL.Query())["records"])
-		return
-	}
-	if read && action == "catalog" {
-		send(200, searchDecisionCatalog(history, r.URL.Query()))
+	if r.URL.Path == "/api/entities" || read && action == "catalog" {
+		_, finish := startPhase(ctx, "decision.catalog")
+		out := searchDecisionCatalog(history, r.URL.Query())
+		finish(nil)
+		if r.URL.Path == "/api/entities" {
+			send(200, out["records"])
+		} else {
+			send(200, out)
+		}
 		return
 	}
 	if read && action == "roadmap" {
@@ -171,20 +79,14 @@ func decisionAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if read && action == "" {
-		summaries := make([]doc, 0, len(history))
-		for _, rev := range history {
-			if rev.Contract == nil {
-				continue
-			}
-			summaries = append(summaries, doc{"sequence": rev.Sequence, "contract": rev.Contract})
-		}
-		out := searchDecisionCatalog(history, nil)
-		out["conditions"] = policyConditions(live, time.Now().UTC().Format(time.DateOnly))
-		_, out["coverage"] = selectionCoverage(live)
-		out["current"], out["history"], out["examples"], out["streams"] = live, summaries, history[0].Examples, streams
+		_, finish := startPhase(ctx, "decision.catalog")
+		out := explorerResponse(history, time.Now().UTC().Format(time.DateOnly))
+		finish(nil)
 		send(200, out)
 		return
 	}
+	head := history[len(history)-1]
+	live := head.Current
 	if read {
 		n, err := strconv.Atoi(action)
 		if err != nil || n < 1 || n > len(history) {
@@ -222,15 +124,9 @@ func decisionAPI(w http.ResponseWriter, r *http.Request) {
 		fail(400, "Unknown baseline")
 		return
 	}
-	next, changes, issues := proposal(history[req.Baseline-1].Current, live, req.Contract)
-	if changes == nil {
-		changes = []doc{}
-	}
-	if issues == nil {
-		issues = []string{}
-	}
-	out := doc{"baseline": req.Baseline, "contract": req.Contract, "target": next, "changes": changes, "issues": issues, "edges": decisionEdges(next)}
-	enrichDecision(out, history, live, next, req.Contract, read)
+	_, finishProposal := startPhase(ctx, "decision.proposal")
+	out, next, issues := req.compare(history, live, read)
+	finishProposal(nil)
 	if !read && action != "preview" {
 		if action != "save" && len(issues) > 0 {
 			fail(422, strings.Join(issues, " · "))
@@ -243,7 +139,7 @@ func decisionAPI(w http.ResponseWriter, r *http.Request) {
 		head.Examples = nil
 		head.Edited = ""
 		head.Sequence++
-		if err := appendDecision(ctx, req.Sequence, head); err != nil {
+		if err := api.store.appendDecision(ctx, req.Sequence, head); err != nil {
 			unavailable(err)
 			return
 		}

@@ -7,3 +7,21 @@ CREATE TABLE IF NOT EXISTS atlas_decisions (
  PRIMARY KEY (sequence),
  CHECK (sequence > 0)
 );
+
+-- Work has its own versions. A task update must never invalidate a Contract
+-- preview or write into the architecture journal.
+CREATE SEQUENCE IF NOT EXISTS atlas_work_number;
+CREATE TABLE IF NOT EXISTS atlas_work (
+ id text GENERATED ALWAYS AS (body->>'id') STORED PRIMARY KEY,
+ kind text NOT NULL CHECK (kind IN ('objective', 'task')),
+ body jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS atlas_work_activity (
+ event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ request_id text GENERATED ALWAYS AS (body->>'requestId') STORED UNIQUE NOT NULL,
+ item_id text GENERATED ALWAYS AS (body->'item'->>'id') STORED NOT NULL REFERENCES atlas_work(id),
+ version integer GENERATED ALWAYS AS ((body->'item'->>'version')::integer) STORED NOT NULL,
+ request jsonb NOT NULL,
+ body jsonb NOT NULL,
+ UNIQUE (item_id, version)
+);

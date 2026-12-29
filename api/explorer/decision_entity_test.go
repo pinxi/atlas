@@ -10,6 +10,7 @@ import (
 )
 
 func TestDecisionDraftPolicy(t *testing.T) {
+	api := &atlasAPI{}
 	seed := decisionSeed(sample(t))
 	const draft = "Policy/test-rule/2"
 	const published = "Policy/test-rule/1"
@@ -27,7 +28,7 @@ func TestDecisionDraftPolicy(t *testing.T) {
 		body["expected"] = seed.Sequence
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(method, "/api/entities/"+path, bytes.NewReader(raw(body)))
-		decisionEntity(w, req, []decisionRevision{seed}, path)
+		api.decisionEntity(w, req, []decisionRevision{seed}, path)
 		if w.Code != status {
 			t.Fatalf("%s %s returned %d, expected %d: %.120s", method, path, w.Code, status, w.Body.String())
 		}
