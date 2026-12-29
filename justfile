@@ -16,6 +16,10 @@ test:
     docker compose run --rm -T tools go vet ./explorer
     docker compose run --rm -T browser sh -ec 'npm ci --no-audit && npx tsc'
 
+# List local registrations for each routed role. Missing or invalid names fail the check.
+agent-list:
+    @python3 -B scripts/agent_list.py
+
 test-agents:
     python3 -B -m unittest discover -s scripts -p 'test_atlas_agent.py'
 

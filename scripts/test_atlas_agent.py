@@ -6,6 +6,10 @@ from io import StringIO
 import json
 from pathlib import Path
 import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
 import tomllib
 import unittest
 from unittest.mock import Mock, patch
@@ -13,6 +17,26 @@ from unittest.mock import Mock, patch
 
 agent = runpy.run_path(str(Path(__file__).with_name("atlas-agent")))
 root = agent["ROOT"]
+
+
+class Inventory(unittest.TestCase):
+    def test_native_inventory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory)
+            for folder in ("agents", ".codex/agents", ".claude/agents"):
+                shutil.copytree(root / folder, copy / folder, symlinks=True)
+            shutil.copy(root / "scripts/agent_list.py", copy)
+            cmd = [sys.executable, "agent_list.py"]
+            result = subprocess.run(cmd, cwd=copy, text=True, capture_output=True, check=True)
+            roles = tomllib.loads((copy / "agents/routing.toml").read_text())["roles"]
+            self.assertEqual(result.stdout.splitlines(), [
+                f"{role}  Codex: atlas_{role}  Claude: atlas-{role}" for role in roles
+            ])
+
+            (copy / ".claude/agents/atlas-product.md").unlink()
+            result = subprocess.run(cmd, cwd=copy, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("product  Codex: atlas_product  Claude: MISSING", result.stdout)
 
 
 class Routing(unittest.TestCase):
