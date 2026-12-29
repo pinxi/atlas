@@ -36,8 +36,29 @@ export type Workspace = {
     requestedProvider?: string;
     requestedModel?: string;
     requestedEffort?: string;
+    runId?: string;
   }[];
 };
+
+export const workId = /^(T|OBJ)-\d+$/;
+export const workPath = (id: string) => (id.startsWith("OBJ-") ? "#tasks/" : "#tasks/backlog/") + id;
+
+/** The task or objective a Tasks address opens. */
+export function openWork(hash: string, data?: Workspace) {
+  const [, scope, taskId] = hash.split("/");
+  const backlog = scope === "backlog";
+  const objective = data?.objectives.find((o) => o.id === scope);
+  const task = data?.tasks.find((t) => t.id === taskId);
+  const missing = !!((scope && !backlog && !objective) ||
+    (taskId && (!task || (objective && !objective.links.some((link) => link.taskId === taskId)))));
+  return { backlog, objective, task, missing };
+}
+
+/** Tell open task views that work was saved elsewhere on the page. Without a workspace they read it again. */
+export const workSaved = "atlas-work";
+export function announceWork(work?: Workspace) {
+  dispatchEvent(new CustomEvent(workSaved, { detail: work }));
+}
 
 export async function readWork(signal?: AbortSignal): Promise<Workspace> {
   const response = await fetch("/api/work", { cache: "no-store", signal });

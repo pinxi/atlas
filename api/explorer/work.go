@@ -54,6 +54,8 @@ type workEvent struct {
 	RequestedProvider string `json:"requestedProvider"`
 	RequestedModel    string `json:"requestedModel"`
 	RequestedEffort   string `json:"requestedEffort"`
+	// Omitted when empty, so requests saved before runs existed still replay.
+	RunID string `json:"runId,omitempty"`
 }
 
 type workRequest struct {
@@ -196,6 +198,13 @@ func saveWork(ctx context.Context, tx pgx.Tx, req workRequest) error {
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
+	if req.RunID != "" {
+		if _, err := readRun(ctx, tx, req.RunID); err == runMissing {
+			return &workInputError{errors.New("runId must name an existing run")}
+		} else if err != nil {
+			return err
+		}
+	}
 	items, err := readWork(ctx, tx)
 	if err != nil {
 		return err
@@ -270,7 +279,7 @@ func (s *atlasStore) commitWork(ctx context.Context, req workRequest) error {
 	ctx, finish := startPhase(ctx, "work.transaction")
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return saveWork(ctx, tx, req) })
 	finish(err)
-	return err
+	return textError(err)
 }
 
 func (s *atlasStore) workSnapshot(ctx context.Context, id string) (workBoard, error) {
@@ -287,19 +296,13 @@ func (s *atlasStore) workSnapshot(ctx context.Context, id string) (workBoard, er
 }
 
 func (api *atlasAPI) workAPI(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	fail := func(status int, message string) {
-		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(doc{"error": message})
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	var err error
 	id := r.URL.Query().Get("id")
 	if r.Method == "POST" {
 		if id != "" {
-			fail(400, "Set item.id in the body when updating work")
+			writeWork(ctx, w, nil, &workInputError{errors.New("Set item.id in the body when updating work")}, "")
 			return
 		}
 		var req workRequest
@@ -308,7 +311,7 @@ func (api *atlasAPI) workAPI(w http.ResponseWriter, r *http.Request) {
 		if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF || req.Expected == nil || *req.Expected < 0 ||
 			strings.TrimSpace(req.RequestID) == "" || len(req.RequestID) > 150 || strings.TrimSpace(req.Actor) == "" ||
 			(req.Kind != "task" && req.Kind != "objective") || len(req.Item) == 0 {
-			fail(400, "Expected requestId, actor, kind (task or objective), expected version and item")
+			writeWork(ctx, w, nil, &workInputError{errors.New("Expected requestId, actor, kind (task or objective), expected version and item")}, "")
 			return
 		}
 		err = api.store.commitWork(ctx, req)
@@ -317,22 +320,33 @@ func (api *atlasAPI) workAPI(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		board, err = api.store.workSnapshot(ctx, id)
 	}
+	writeWork(ctx, w, board, err, "Task workspace unavailable")
+}
+
+// Send the body, or a fixed message that never repeats stored content.
+func writeWork(ctx context.Context, w http.ResponseWriter, body any, err error, unavailable string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	fail := func(status int, message string) {
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(doc{"error": message})
+	}
 	var input *workInputError
 	if errors.As(err, &input) {
 		err = input.error
 	}
 	switch {
 	case err == nil:
-		_ = json.NewEncoder(w).Encode(board)
-	case err == workStale || err == workDuplicate:
+		_ = json.NewEncoder(w).Encode(body)
+	case err == workStale || err == runStale || err == workDuplicate:
 		fail(409, err.Error())
-	case err == workMissing:
+	case err == workMissing || err == runMissing:
 		fail(404, err.Error())
 	case input != nil:
 		fail(400, err.Error())
 	default:
-		telemetryLogger(ctx).ErrorContext(ctx, "Task workspace unavailable")
-		fail(503, "Task workspace unavailable")
+		telemetryLogger(ctx).ErrorContext(ctx, unavailable)
+		fail(503, unavailable)
 	}
 }
 

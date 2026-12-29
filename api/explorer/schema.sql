@@ -25,3 +25,21 @@ CREATE TABLE IF NOT EXISTS atlas_work_activity (
  body jsonb NOT NULL,
  UNIQUE (item_id, version)
 );
+
+-- Agent runs share the work items' backup and reset. They never enter the
+-- architecture journal or graph.
+CREATE SEQUENCE IF NOT EXISTS atlas_run_number;
+CREATE TABLE IF NOT EXISTS atlas_runs (
+ id text GENERATED ALWAYS AS (body->>'id') STORED PRIMARY KEY,
+ body jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS atlas_run_activity (
+ event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ request_id text GENERATED ALWAYS AS (request->>'requestId') STORED UNIQUE NOT NULL,
+ run_id text GENERATED ALWAYS AS (run->>'id') STORED NOT NULL REFERENCES atlas_runs(id),
+ version integer GENERATED ALWAYS AS ((run->>'version')::integer) STORED NOT NULL,
+ recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ request jsonb NOT NULL,
+ run jsonb NOT NULL,
+ UNIQUE (run_id, version)
+);

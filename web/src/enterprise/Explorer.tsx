@@ -33,7 +33,8 @@ import { EmbeddedRoadmap } from "./EmbeddedRoadmap";
 import { DataExplorer } from "./DataExplorer";
 import { TaskPanel, Tasks } from "./Tasks";
 import { ChatPanel, ChatToggle } from "./ChatPanel";
-import { linked, takeLink } from "./chat";
+import { continueChat, linked, takeLink } from "./chat";
+import { openWork, type Workspace } from "./work";
 import { Perspectives } from "./Perspectives";
 import { Maps, Inventory } from "./Maps";
 import { Inspector } from "./Inspector";
@@ -66,6 +67,7 @@ function Explorer() {
   const [directoryTasks, setDirectoryTasks] = useState(innerWidth > 980);
   const [recordTasks, setRecordTasks] = useState(false);
   const [chat, setChat] = useState(linked);
+  const [work, setWork] = useState<Workspace>();
   const [sidebar, expand] = useState(innerWidth > 1130);
   const [path, query] = hash.split("?");
   const [root, title, id, revision, part, view] = path.split("/");
@@ -77,9 +79,11 @@ function Explorer() {
   const tab = (platform || policy ? part : app ? view : revision) || "overview";
   const params = new URLSearchParams(query);
   const selection = params.get("select") || "";
-  const chatOpen = root === "#entities" && chat;
+  const chatOpen = (root === "#entities" || root === "#tasks") && chat;
   const tasksOpen = root === "#entities" && !chat && (id ? recordTasks : directoryTasks);
   const scope = title === "Contracts" || title === "Blueprints" ? key + "/" + revision : key;
+  const opened = root === "#tasks" ? openWork(hash, work) : undefined;
+  const item = opened && !opened.missing ? opened.task || opened.objective : undefined;
   const open = inspecting && !tasksOpen && !chatOpen;
   const show = (visible: boolean) => {
     if (visible) {
@@ -105,9 +109,10 @@ function Explorer() {
     if (visible) focusChat();
     else focusChatToggle();
   }
+  const chatToggle = !chatOpen && <ChatToggle open={() => toggleChat(true)} />;
   const taskToggle = (
     <>
-      {!chatOpen && <ChatToggle open={() => toggleChat(true)} />}
+      {chatToggle}
       {!tasksOpen && (
         <button className="task-toggle" aria-label="Open task manager" onClick={() => toggleTasks(true)}>
           <ListChecks />Tasks
@@ -325,7 +330,11 @@ function Explorer() {
       )}
       <div className="desk" inert={compact && (tasksOpen || chatOpen)}>
         {root === "#tasks" ? (
-          <Tasks hash={hash} expand={controls.expand} />
+          <Tasks hash={hash} expand={controls.expand} chatToggle={chatToggle} report={setWork}
+            resume={(item, run) => {
+              continueChat(item.id, run);
+              toggleChat(true);
+            }} />
         ) : root === "#data" ? (
           <DataExplorer hash={hash} expand={controls.expand} />
         ) : title === "Blueprints" ? (
@@ -478,7 +487,10 @@ function Explorer() {
         <>
           {compact && <button className="task-shade" aria-label="Dismiss chat"
             tabIndex={-1} onClick={() => toggleChat(false)} />}
-          <ChatPanel scope={Object.hasOwn(items, scope) ? scope : undefined} close={() => toggleChat(false)} />
+          <ChatPanel scope={item ? item.id : Object.hasOwn(items, scope) ? scope : undefined} item={item} work={work}
+            hint={root === "#tasks" ? "Open a task or objective to ask about it."
+              : "Open a record, such as a platform or application, to ask about it."}
+            close={() => toggleChat(false)} />
         </>
       )}
     </div>

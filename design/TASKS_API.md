@@ -107,6 +107,23 @@ The estimate keeps revision 2 even when another objective uses a later correctio
 | `refs` | Array of text references, such as a catalog subject, revision and sequence or a test artifact |
 | `dependsOn` | Tasks only. Distinct existing task IDs without cycles. Direct prerequisites must be Done when saving a Done task. |
 | `links` | Objectives only. One entry per linked task with `taskId` and numeric `version`. |
-| Optional request labels outside `item` | `summary`, `requestedProvider`, `requestedModel`, `requestedEffort`, observed `provider`, `model`, `effort` |
+| Optional request labels outside `item` | `summary`, `requestedProvider`, `requestedModel`, `requestedEffort`, observed `provider`, `model`, `effort`, and `runId` naming an existing [run](#agent-runs) |
 
 Each accepted edit atomically saves a new version and one activity entry. On an uncertain response, look up the request ID in activity or replay the identical request. A replay returns the latest workspace without another edit. Errors have an `error` string. HTTP 400 indicates invalid input, 404 an unknown item, 409 a stale version or a request ID reused for a different change, and 503 unavailable storage. On conflict, reread the item, reconcile edits and use a new request ID. Never overwrite fresh work by blindly advancing `expected`.
+
+## Agent runs
+
+`/api/runs` keeps one record for each agent run, with an append-only entry for every accepted write. The [run record](AGENT_RUN_RECORD.md) defines the fields, status rules and what must never be stored. Runs share the tasks' PostgreSQL backup and reset and never enter the catalog journal or graph.
+
+- **Created from** is the run whose `runId` is on the item's version 1 activity entry. It is empty when a person created the item or it predates runs. `runId` on later entries shows which run saved that version.
+- **Worked on in** lists the runs whose `workedOn` names the item, each with the version it started from. Creating an item does not count as working on it.
+
+| Request | Answer |
+|---|---|
+| `POST /api/runs` `{requestId, expected, run}` | `{run}` |
+| `GET /api/runs?id=RUN-1` | `{run}` |
+| `GET /api/runs?item=T-1` | `{createdFrom, runs}`. `createdFrom` is a run or `null`. `runs` is newest first: up to 50 top-level matches, plus the specialists they dispatched even if those name no item |
+
+Create with `expected: 0`, a `recorder` and a `client`. Atlas assigns the ID, version and times. Update with `run.id`, the version just read and changed fields only. `workedOn` replaces the whole list, so send its existing entries with any new ones. Set `status` to `Finished`, `Failed` or `Stopped` once to end the run, with any `result` in the same request. Until then `endedAt` is `""`.
+
+Replay and conflicts work as they do for items. A replay returns the current run. HTTP 400 indicates invalid input, including a change to a fixed, already filled or ended value, and 404 an unknown run or `item`.
