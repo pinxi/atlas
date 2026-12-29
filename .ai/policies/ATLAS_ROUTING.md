@@ -21,7 +21,7 @@ Supply reviewed repository files, one `--file` each, within 128 KiB including qu
 
 ## UI work
 
-Route how a workflow looks and behaves to Frontend. Route API, data and already-defined repairs to Engineer. When both are needed, Engineer finishes the API part first and only one of them edits a given file at a time. Walkthrough verifies.
+Route how a workflow looks and behaves to Frontend. Route API, data and already-defined repairs to Engineer. When both are needed, Engineer finishes the API part first and only one of them edits a given file at a time. Test verifies correctness and Walkthrough verifies the user's task.
 
 Use the starting client for reference-backed UI work. In Codex, dispatch the native `atlas_frontend` role with the Mobbin plugin connected. Check for screen and flow search in the specialist's own tool inventory. If a session predates the role, start a fresh project session. The evidence runner cannot search Mobbin. In Claude Code, use the operator's own sign-in.
 
