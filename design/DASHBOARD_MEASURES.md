@@ -40,7 +40,7 @@ Agents do not set this reference yet. Their instructions need wording the user h
 
 - `work` comes from Tasks. `states` splits open tasks once each. Backlog and Ready become Waiting or Not started. `completed` counts a reopened task once.
 - `sessions` comes from the [development graph](DEVELOPMENT_STACK.md) when `ATLAS_DEV_GRAPH` is set. Otherwise it is null and `sessionsGap` says `off` or `unavailable`. Tasks still answer.
-- `readAt` for sessions is the graph's last refresh. A `just dev` or `just trace` query refreshes it. Atlas does not.
+- `readAt` for sessions is the graph's last refresh. `just dev refresh` or `just trace` updates it. Atlas and `just dev sessions` do not.
 - A session that reported no request has unknown tokens. One known only from a task link or a graph query also has unknown time. `withTokens` and `withTime` count the measured sessions.
 - A session belongs to the period it started in.
 

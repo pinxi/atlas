@@ -68,7 +68,7 @@
   }
   function usage(d) {
     const u = d.sessions, title = `Usage, last ${d.days} days`;
-    if (!u) return card(title, "", none("Usage unavailable", "The development graph is not running. Start it with just dev-up. Usage is unknown, not zero."), true);
+    if (!u) return card(title, "", none("Usage unavailable", "The development graph is not running. Start it with just dev-graph-up. Usage is unknown, not zero."), true);
     const meta = read("Development graph", u.readAt, d.now);
     const scope = '<p class="note">Agents started through Atlas only. Chat and desktop sessions are not included yet.</p>';
     if (!u.recorded) return card(title, meta, none("No sessions recorded", "Usage appears after an agent is started through Atlas.") + scope, true);
