@@ -70,6 +70,8 @@ class Trial:
         if not latest or latest["decision"] != "accepted" or latest["applied"]:
             raise PermissionError("No unused acceptance for this exact change")
         path = self.root / proposal["file"]
+        if self.root.resolve() not in path.resolve().parents:
+            raise ValueError("Change a file inside the clone")
         text = path.read_text()
         if text.count(proposal["old"]) != 1:
             raise ValueError("Review the current wording")
@@ -219,8 +221,8 @@ def main():
     parser.add_argument("--note", default="Synthetic decision for the mechanism.")
     parser.add_argument("--keep", type=Path, metavar="DIR", help="Keep the clone in this new directory for inspection")
     args = parser.parse_args()
-    if args.keep and args.keep.exists():
-        parser.error("Choose a new directory")
+    if args.keep and (args.keep.exists() or args.keep.resolve().is_relative_to(ROOT.resolve())):
+        parser.error("Choose a new directory outside the checkout")
     before = snapshot(ROOT)
     with tempfile.TemporaryDirectory() as tmp:
         clone = args.keep or Path(tmp, "atlas")

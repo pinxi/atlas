@@ -48,7 +48,7 @@ For each rate report numerator / known eligible denominator, unknown count and r
 - No lesson condition shows a gain. The numbered cases already passed blind.
 - These runs used the combined scorer at 48ba5fc, which failed all three decisions on one format error. Since f828dc9 format, decision, evidence and owner are separate checks. Keep the two apart. The tool groups by commit.
 - The nine returned Codex calls predate the T-82 context fix, so their isolation is unverified. Their answers stand.
-- Tokens and cost are unknown (0/48). Stale recall was never exercised live.
+- Tokens and cost are unknown (0/48). Stale recall was never exercised live. Native fallbacks have no comparable receipts, so fallback quality is unknown. Source correctness is known only for the six desktop runs scored on quotes.
 
 Most groups hold one call, so these numbers can show a repeat failure but cannot rank clients, models or effort. The repeat also comes from one commit, day and prompt.
 

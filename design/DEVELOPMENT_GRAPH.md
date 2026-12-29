@@ -37,7 +37,7 @@ For a comparison, check `reviewPass`, `reviewContext`, `scopeHash`, `principleRe
 
 A repeat failure or a passing check approves nothing. Show the user the current wording, the exact proposed wording, the evidence, who is affected and a case whose verdict changes. An acceptance covers that wording only. Any edit needs a new decision. Commit an accepted change by itself so `git revert` restores the earlier behavior without losing the decision.
 
-Run `python3 -B scripts/check_improvement.py` to prove this on a disposable clone. It covers a role regression, a graph skill change, a corrected T-23 lesson and a principle revision. Record a person's trial decision with `--decision`, `--reviewer` and `--note`, or inspect the clone with `--keep NEW_DIR`. The checkout is only read.
+Run `python3 -B scripts/check_improvement.py` to prove this on a disposable clone. It covers a role regression, a graph skill change, a corrected T-23 lesson and a principle revision. Record a person's trial decision with `--decision`, `--reviewer` and `--note`, or inspect the clone with `--keep NEW_DIR`. The checkout is only read. The reviewer is a caller-supplied label, so keep the person's decision in Tasks.
 
 ## Dispatch
 

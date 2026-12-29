@@ -57,7 +57,12 @@ class Retrospective(unittest.TestCase):
         self.assertEqual(find(first, first)[0]["finding"], "single observation")
         # The same call filed twice is one piece of evidence.
         copied = dict(run(3, "1"), startedAt=first["startedAt"])
-        self.assertNotEqual(find(first, copied)[0]["finding"], "repeat failure")
+        for change in ({}, dict(startedAt="2026-12-29T21:00:01.000Z"), dict(startedAt="2026-12-29T16:00:01-05:00"),
+                       dict(startedAt="2026-12-29T21:00:01"), dict(startedAt=None), dict(agent=None)):
+            with self.subTest(change=change):
+                self.assertNotEqual(find(first, {**copied, **change})[0]["finding"], "repeat failure")
+        cited = [dict(run(n, "1", startedAt=None), workedOn=[{"id": "T-23", "version": 6}]) for n in (1, 2)]
+        self.assertIn("possible repeat", find(*cited)[0]["finding"])
         other = run(2, "2", checks=[{"id": "mixing", "outcome": "Failed", "cause": "owner-prose"}])
         self.assertEqual({c["finding"] for c in find(first, other)}, {"single observation"})
         unknown = [run(n, str(n), checks=[{"id": "mixing", "outcome": "Failed"}]) for n in (1, 2)]
@@ -111,7 +116,8 @@ class Retrospective(unittest.TestCase):
         item, = assumptions([row], runs, SCOPE_TEXT)
         self.assertIn("single trusted developer", item["currentWording"])
         self.assertIn("Human review", item["recommendation"])
-        self.assertEqual(assumptions([dict(row, correctedBy=["OBS-3"])], runs, SCOPE_TEXT), [])
+        later, = assumptions([dict(row, correctedBy=["OBS-3"])], runs, SCOPE_TEXT)
+        self.assertEqual((later["correctedBy"], later["recommendation"]), (["OBS-3"], item["recommendation"]))
         with self.assertRaises(ValueError):
             assumptions([dict(row, principle="No such rule")], runs, SCOPE_TEXT)
 
@@ -127,12 +133,14 @@ class Retrospective(unittest.TestCase):
         fix = dict(run(4, "4"), checks=[], workedOn=[{"id": "T-23", "version": 6}],
                    observations=[dict(id="OBS-4", summary="Deliberate reuse is a known limit.", corrects="OBS-1")])
         runs = unique_runs([run(1, "1"), run(2, "2"), old, fix, self.note(principle="Trusted desktop"),
-                            run(6, "6", status="Failed", checks=[])])
+                            run(6, "6", status="Failed", checks=[]), run(7, "7", checks=[])])
         report = analyze(runs, WORK, SCOPE_TEXT, {SHA: []})
         self.assertEqual({c["cause"]: c["finding"] for c in report["clusters"]},
                          {"fenced-json": "repeat failure", "direct-reuse": "single observation"})
         self.assertEqual([h["observation"] for h in report["humanReview"]], ["OBS-2"])
-        self.assertIn("RUN-6", report["unscoredRuns"])
+        self.assertEqual(report["incompleteRuns"], ["RUN-6"])
+        # The fixture verdict is failed, so a run without checks must not vanish.
+        self.assertEqual(report["failedWithoutChecks"], ["RUN-4", "RUN-5", "RUN-7"])
         self.assertEqual(report["missingLinks"], [])
         lost = analyze(runs, WORK, SCOPE_TEXT, {})
         self.assertIn("RUN-1: commit not in Git", lost["missingLinks"])

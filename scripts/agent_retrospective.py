@@ -4,6 +4,7 @@ Preview by default. --record KEY writes a single task. It never edits roles,
 skills, routing, principles or lessons, and never starts work.
 """
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -60,9 +61,16 @@ def rows(db):
 
 
 def invocation(run):
-    """The same call filed under another run ID is still one piece of evidence."""
-    started, ev = run.get("startedAt"), run.get("evaluation", {})
-    return (run.get("client"), run.get("agent"), started, ev.get("input_sha256")) if started else run["id"]
+    """Identify the call itself, whatever ID, role or time format it was filed under.
+
+    Without a start time a run cannot be told apart from a copy, so it returns None.
+    """
+    if not run.get("startedAt"):
+        return None
+    started = datetime.fromisoformat(run["startedAt"])
+    if not started.tzinfo:
+        started = started.replace(tzinfo=timezone.utc)
+    return run.get("client"), started.timestamp(), run.get("evaluation", {}).get("input_sha256")
 
 
 def clusters(failed, runs):
@@ -85,7 +93,10 @@ def clusters(failed, runs):
             item["checks"].append(row["checkId"].split("/", 1)[1])
         missing = sorted(f"{rid}: no verified {name[:-1]}" for rid, item in evidence.items()
                          for name in ("tasks", "commits") if not item[name])
-        traced = len({invocation(runs[rid]) for rid, i in evidence.items() if i["tasks"] and i["commits"]})
+        missing += [f"{rid}: no start time, so it may be a copy" for rid in sorted(evidence)
+                    if not runs[rid].get("startedAt")]
+        traced = len({invocation(runs[rid]) for rid, i in evidence.items()
+                      if i["tasks"] and i["commits"]} - {None})
         reviewed = not cause.startswith("unreviewed:")
         key = hashlib.sha256(json.dumps([client, subject, case_hash, cause]).encode()).hexdigest()[:12]
         result.append(dict(
@@ -107,14 +118,14 @@ def assumptions(noted, runs, scope):
     """A changed assumption goes to a human on its first occurrence."""
     result = []
     for row in noted:
-        if row["correctedBy"]:
-            continue
         note = next(n for n in runs[row["run"]]["observations"] if n["id"] == row["observation"])
         result.append(dict(observation=row["observation"], change=note["summary"],
                            principle=row["principle"], currentWording=principle_text(row["principle"], scope),
                            source=runs[row["run"]].get("requestId") or row["run"],
                            tasks=sorted(row["tasks"]), commits=sorted(row["commits"]),
                            owner="Human product owner, with atlas_product preparing the review",
+                           # A later note is context for the reviewer. It cannot close the review.
+                           correctedBy=sorted(row["correctedBy"]),
                            recommendation="Human review. Keep the current rule until explicit approval."))
     return result
 
@@ -184,14 +195,22 @@ def analyze(runs, work, scope, commits):
         finally:
             db.close()
     # A run that never answered says nothing about the criterion.
-    unscored = sorted(r for r, row in runs.items()
-                      if row["status"] != "Finished" or not any(
-                          c["outcome"] in ("Passed", "Failed") for c in row.get("checks", [])))
+    incomplete, unreviewed, unexplained = [], [], []
+    for rid, row in runs.items():
+        outcomes = {c["outcome"] for c in row.get("checks", [])}
+        verdict = row.get("evaluation", {}).get("verdict", "unverified")
+        if row["status"] != "Finished":
+            incomplete.append(rid)
+        elif verdict == "failed" and "Failed" not in outcomes:
+            unexplained.append(rid)
+        elif verdict == "unverified" and not outcomes & {"Passed", "Failed"}:
+            unreviewed.append(rid)
     gaps = [g for g in evidence[2] if g.split(":")[0] in runs]
     gaps += [f"{rid}: commit not in Git" for rid, row in runs.items()
              if row.get("commit") and row["commit"] not in commits]
     return dict(runs=len(runs), clusters=clusters(failed, runs), humanReview=assumptions(noted, runs, scope),
-                unscoredRuns=unscored, missingLinks=sorted(gaps))
+                incompleteRuns=incomplete, unreviewedRuns=unreviewed, failedWithoutChecks=unexplained,
+                missingLinks=sorted(gaps))
 
 
 def request(url, body=None):
