@@ -47,7 +47,7 @@ def history(paths):
     if not paths or not python.is_file():
         return None if paths else {}
     try:
-        answer = subprocess.run([python, "-B", ROOT / "scripts/dev_stack.py", "related", "--", *sorted(paths)],
+        answer = subprocess.run([python, "-B", ROOT / "scripts/dev_stack.py", "related", *sorted(paths)],
                                 cwd=ROOT, capture_output=True, text=True, timeout=30, check=True)
         return json.loads(answer.stdout)["result"]
     except (OSError, ValueError, subprocess.SubprocessError):

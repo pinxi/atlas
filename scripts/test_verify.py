@@ -3,6 +3,7 @@ import argparse
 import io
 import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -34,6 +35,24 @@ class Selection(unittest.TestCase):
         self.assertTrue(any("web/tasks-check.cjs" in gap for gap in gaps))
         self.assertTrue(any("graph unavailable" in gap for gap in v.select({"scripts/verify.py"})[1]))
         self.assertIn(v.CHAT, v.select({"scripts/atlas-chat"}, related={})[0])
+
+    def test_graph_request_and_outage(self):
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, ATLAS_DEV_HOME=home):
+            self.assertIsNone(v.history({"a.py"}))
+            python = Path(home, "venv/bin/python")
+            python.parent.mkdir(parents=True)
+            # Parse the request with the real command line, then answer without a graph.
+            python.write_text(f"""#!/bin/sh
+exec {sys.executable} -c 'import sys; sys.path.insert(0, "scripts"); import dev_stack
+dev_stack.related = lambda db, paths: {{p: {{}} for p in paths}}
+dev_stack.use = lambda read: (read(None), [])
+sys.argv = sys.argv[2:]
+dev_stack.main()' "$@"
+""")
+            python.chmod(0o755)
+            self.assertEqual(v.history({"b.py", "a.py"}), {"a.py": {}, "b.py": {}})
+            python.write_text("#!/bin/sh\nexit 1\n")
+            self.assertIsNone(v.history({"a.py"}))
 
     def test_untracked_and_staged_expand_scope(self):
         with patch("verify.git", side_effect=["old\0new\0", "staged\0", "new\0untracked\0"]):
