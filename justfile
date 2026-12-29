@@ -37,6 +37,18 @@ agent-create role purpose='':
 agent-update role file:
     @python3 -B .ai/scripts/agents.py update "$@"
 
+[positional-arguments]
+agent-register role client:
+    @python3 -B .ai/scripts/agents.py register "$@"
+
+[positional-arguments]
+agent-unregister role client:
+    @python3 -B .ai/scripts/agents.py unregister "$@"
+
+[positional-arguments]
+agent-skill action client name:
+    @python3 -B .ai/scripts/agents.py skill "$@"
+
 # Inspect Tasks and local Git without starting or updating work.
 [positional-arguments]
 status *args:
