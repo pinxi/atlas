@@ -33,6 +33,12 @@ Use `dev_events.evaluated_run(run, result)` at the evaluation boundary to keep t
 
 For a comparison, check `reviewPass`, `reviewContext`, `scopeHash`, `principleRevision` and `inputHash` on the returned evidence. Each [lesson condition](../scripts/agent-evaluation/README.md#reading-the-output) has a distinct review history. A retry must preserve the original role, client, policy, case and task pins and the interrupted pass's context and input. Older evidence may lack hashes. Verify its sources before comparing.
 
+## Change shared behavior
+
+A repeat failure or a passing check approves nothing. Show the user the current wording, the exact proposed wording, the evidence, who is affected and a case whose verdict changes. An acceptance covers that wording only. Any edit needs a new decision. Commit an accepted change by itself so `git revert` restores the earlier behavior without losing the decision.
+
+Run `python3 -B scripts/check_improvement.py` to prove this on a disposable clone. It covers a role regression, a graph skill change, a corrected T-23 lesson and a principle revision. Record a person's trial decision with `--decision`, `--reviewer` and `--note`, or inspect the clone with `--keep NEW_DIR`. The checkout is only read.
+
 ## Dispatch
 
 Check the [native tool limits](ATLAS_AGENT_PARITY.md) in the actual session. The client script checks declarations only. Codex inherits its parent sandbox. Claude Product, Discovery and Migration receive reviewed extracts. Use extracts for any other role without authorized shell and Docker access. Challenger always receives a tool-free packet.

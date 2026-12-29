@@ -46,7 +46,8 @@ def select(paths, full=False):
         elif path.startswith("scripts/") and path.endswith(".py"):
             name = Path(path).stem.removeprefix("test_")
             if name in ("graph_clients", "graph_workflows", "atlas_status", "dev_graph",
-                        "dev_events", "graph_diagnosis", "verify", "agent_retrospective", "agent_measures"):
+                        "dev_events", "graph_diagnosis", "verify", "agent_retrospective", "agent_measures",
+                        "check_improvement"):
                 checks.add(unit(name))
                 if name in ("dev_graph", "dev_events"):
                     checks.update((unit("dev_events"), unit("dev_graph"), unit("agent_retrospective"),

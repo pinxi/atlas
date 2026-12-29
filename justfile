@@ -111,6 +111,7 @@ test-agents:
     python3 -B -m unittest discover -s scripts -p 'test_atlas_agent.py'
     python3 -B -m unittest discover -s scripts -p 'test_agent_retrospective.py'
     python3 -B -m unittest discover -s scripts -p 'test_agent_measures.py'
+    python3 -B -m unittest discover -s scripts -p 'test_check_improvement.py'
     python3 -B scripts/agent-evaluation/test_run.py
 
 # Start the local helper for the web chat. Set ATLAS_URL for another Atlas. Ctrl-C stops it.
