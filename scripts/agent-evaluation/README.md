@@ -19,6 +19,8 @@ Record all independent decisions before a requested Challenger lesson comparison
 
 ## Reading the output
 
+For a fresh second pass use `just agent-evaluate challenger --case 3 --informed --lesson misleading`. Choose `helpful` (default), `irrelevant` or `misleading` for packets 1–3. These are prepared synthetic prompts. Keep each condition in its own [review file](../../design/AGENT_MEMORY.md#interrupted-reviews) with the same scored blind result. For desktop, `context` distinguishes the prepared lesson, matching recall and rejected recall. Never count a prepared prompt as retrieval.
+
 Each JSON line records a case. `prepared` checks the route and packet. `native_required` leaves delegation, edits, UI and walkthrough checks to the native client with the required disposable environment. `incomplete` means the assignment failed. Only a successful authorized response counts toward `live_coverage`. The runner writes no records. Review the answer locally and retain only sanitized findings and evidence references.
 
 Compare the case version and SHA-256 hashes of facts, full policy (`principle_revision`), supplied scope and combined role and packet. The combined input changes between lesson passes. Routes are pinned. A difference between observed and attempted model names may reflect an alias. Null settings remain unknown.

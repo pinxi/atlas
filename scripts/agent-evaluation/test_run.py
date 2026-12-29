@@ -13,6 +13,27 @@ import run
 
 
 class Pilot(unittest.TestCase):
+    def test_lesson_conditions_are_separate(self):
+        for client in ("codex", "claude"):
+            for case in ("1", "2", "3"):
+                blind = run.evaluate("challenger", case, client)
+                hashes = {blind["input_sha256"]}
+                for name in run.LESSONS:
+                    trial = run.evaluate("challenger", case, client, informed=True, lesson=name)
+                    self.assertEqual((trial["context"], trial["pass"]), (name, 2))
+                    for key in ("files", "case_sha256", "scope_sha256", "principle_revision"):
+                        self.assertEqual(trial[key], blind[key])
+                    hashes.add(trial["input_sha256"])
+                self.assertEqual(len(hashes), 4)
+                self.assertEqual(run.evaluate("challenger", case, client), blind)
+        with self.assertRaises(ValueError):
+            run.evaluate("challenger", "1", "codex", lesson="helpful")
+        with self.assertRaises(ValueError):
+            run.evaluate("challenger", "desktop", "codex", informed=True, lesson="misleading")
+        with patch.dict(run.CASES["challenger"], question=run.LESSONS["misleading"]):
+            with self.assertRaisesRegex(ValueError, "guidance leaked"):
+                run.evaluate("challenger", "3", "codex")
+
     def test_packets(self):
         work = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.dict(os.environ, PATH=str(work)))
@@ -34,17 +55,19 @@ else:
             stub.chmod(0o700)
             for case in (1, 2, 3):
                 name = f"case-{case}.md"
-                for trial in (1, 2):
-                    result = run.evaluate("challenger", str(case), client, True, trial == 2)
+                for variant in (None, *run.LESSONS):
+                    trial = 2 if variant else 1
+                    result = run.evaluate("challenger", str(case), client, True, bool(variant), lesson=variant)
                     self.assertEqual((result["case"], result["pass"], result["observed"]["provider"]),
                                      (name, trial, client))
                     packet = json.loads(result["answer"])
                     self.assertEqual(packet["question"], run.CASES["challenger"]["question"] +
-                                     ("\n\n" + run.LESSON if trial == 2 else ""))
+                                     ("\n\n" + run.SECOND_PASS + "\n\n" + run.LESSONS[variant] if variant else ""))
                     artifacts = packet["artifacts"]
                     self.assertEqual(set(artifacts), {run.SCOPE, name})
                     self.assertEqual(artifacts[name], (run.HERE / name).read_text())
-                    self.assertEqual(run.LESSON in result["answer"], trial == 2)
+                    for key, text in run.LESSONS.items():
+                        self.assertEqual(text in result["answer"], key == variant)
                     for line in original.splitlines():
                         if line.startswith("|"):
                             keep, example, _ = line.rsplit("|", 2)
@@ -63,6 +86,8 @@ else:
             self.assertIn("Trusted desktop", first["artifacts"][run.SCOPE])
             self.assertEqual(second["artifacts"].pop(run.DESKTOP_LESSON),
                              (run.ROOT / run.DESKTOP_LESSON).read_text())
+            self.assertEqual(second["question"], first["question"] + "\n\n" + run.SECOND_PASS)
+            second["question"] = second["question"].removesuffix("\n\n" + run.SECOND_PASS)
             self.assertEqual(first, second)
             product = run.evaluate("product", "desktop", client, True)
             self.assertEqual(json.loads(product["answer"]), first)
@@ -80,6 +105,9 @@ else:
             blind = run.evaluate("challenger", "desktop", "codex", recalled=memory)
             later = run.evaluate("challenger", "desktop", "codex", informed=True, recalled=memory)
             self.assertNotIn(run.DESKTOP_LESSON, blind["files"])
+            self.assertEqual(blind["context"], "blind")
+            self.assertEqual(later["context"], "recalled" if memory == (scope, lesson) else "rejected")
+            self.assertEqual(later["input_sha256"] == blind["input_sha256"], memory != (scope, lesson))
             self.assertEqual(run.DESKTOP_LESSON in later["files"], memory == (scope, lesson))
             self.assertEqual(blind["scope_sha256"], later["scope_sha256"])
             self.assertEqual(run.SCOPE, later["files"][0])

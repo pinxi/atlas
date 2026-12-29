@@ -169,7 +169,9 @@ def query(db, path, evidence, observation=None):
                r.requestedModel AS requestedModel, r.requestedEffort AS requestedEffort,
                r.model AS model, r.effort AS effort, e.case AS evaluationCase,
                e.case_version AS caseVersion, e.case_sha256 AS caseHash,
-               e.pass AS reviewPass, e.verdict AS verdict, c.name AS checkId, c.outcome AS outcome,
+               e.pass AS reviewPass, e.context AS reviewContext, e.input_sha256 AS inputHash,
+               e.scope_sha256 AS scopeHash, e.principle_revision AS principleRevision,
+               e.verdict AS verdict, c.name AS checkId, c.outcome AS outcome,
                collect(distinct saved.version) AS savedVersions, collect(distinct o.name) AS observations
         ORDER BY task, run, checkId LIMIT 501
     """, {"tasks": affected})
