@@ -30,6 +30,18 @@ class Planning(unittest.TestCase):
         self.assertEqual(result[0]["version"], 3)
         self.assertEqual(result[3]["waitingOn"], ["T-6", "T-99"])
 
+    def test_explicit_task_classes(self):
+        tasks = [task(1),
+                 task(2, refs=["class:Agent", "branch:one", "class:Engineering",
+                               "class:Agent", "class:Agents", "Application/Architecture"]),
+                 task(3, refs=["class:" + name for name in status.CLASSES])]
+        tasks[0]["title"] = "Agent"
+        old, labeled, all_classes = status.reconcile(dict(tasks=tasks, objectives=[]), {}, None)["tasks"]
+        self.assertEqual(old["classes"], [])
+        self.assertEqual(labeled["classes"], ["Engineering", "Agent"])
+        self.assertEqual(labeled["branches"], ["one"])
+        self.assertEqual(all_classes["classes"], list(status.CLASSES))
+
     def test_missing_sources_are_not_empty_backlogs(self):
         with patch.object(status, "repository", return_value={"main": "abcd"}), \
                 patch("urllib.request.urlopen", side_effect=OSError):

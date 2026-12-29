@@ -1,0 +1,52 @@
+# Graph-assisted development
+
+Use the shared [atlas-graph skill](../.ai/skills/atlas-graph/SKILL.md) to investigate a change. Tasks, Git and original check results remain authoritative. Keep the disposable development projection, [reviewed memory](AGENT_MEMORY.md) and architecture catalog separate. No capture, client installation or catalog write is required.
+
+## Trace a file
+
+Use Git, Docker, Go and the Python 3.14 [pilot environment](AGENT_MEMORY.md#reproduce). Graph queries alone need only `memgraph-toolbox==0.2.4`. From the Atlas root run
+
+```sh
+py="$pilot/venv/bin/python"
+python3 -B scripts/graph_clients.py
+env -u GIT_CONFIG_COUNT "$py" -B scripts/dev_graph.py scripts/atlas_status.py
+ATLAS_GRAPH_TEST=1 env -u GIT_CONFIG_COUNT "$py" -B -m unittest discover -s scripts -p 'test_*graph*.py'
+just test-agents
+```
+
+The [query](../scripts/dev_graph.py) reads local `GET /api/work` on port 18081 or a loopback `ATLAS_URL`. Pass `--work work.json` to replay a saved snapshot at the same Git HEAD. Use reviewed synthetic data. The optional `--runs runs.json` takes a reviewed extract like this until the structured event source is integrated.
+
+```json
+[{"id":"RUN-8","agent":"atlas_engineer","client":"codex","status":"Finished",
+  "workedOn":[{"id":"T-1","version":1}],"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "checks":[{"id":"test_access","outcome":"Failed"}]}]
+```
+
+- **Impact.** Follow file → commit → task mentions or pinned run → dependent tasks. Check the diff. The same commit can cover unrelated work. Uncommitted edits and earlier names of renamed files are outside this trace.
+- **Routing.** Read dependent paths from prerequisite to dependent. Confirm current owners and blockers in Tasks. Breadth-first search returns shortest routes up to 12 hops and 200 paths. Check reported limits before claiming coverage.
+- **Retrospective.** Compare the run's input revision with the current task version. A finished run can contain a failed check. Check the original evidence before deciding acceptance. Record the HEAD and projection input digest when comparing rebuilds.
+
+## Dispatch
+
+Check the [native tool limits](ATLAS_AGENT_PARITY.md) in the actual session. The client script checks declarations only. Codex inherits its parent sandbox. Claude Product, Discovery and Migration receive reviewed extracts. Use extracts for any other role without authorized shell and Docker access. Challenger always receives a tool-free packet.
+
+| Role | Question to answer |
+|---|---|
+| Orchestrator | Which prerequisites are open and who should investigate? |
+| Discovery | Which commit and run links can the sources confirm? |
+| Modeler | Do the source and target agree with the projected direction? |
+| Migration | What must change first and what could prevent recovery? |
+| Product | Which acceptance criterion actually applies? |
+| Engineer | Which failing check reproduces the suspected fault? |
+| Frontend | Which UI behavior and regression check share the change? |
+| Walkthrough | Does an independent source trace reproduce the paths and gaps? |
+| Challenger | What counterexample would invalidate the supplied conclusion? |
+
+Withhold lessons, expected results and earlier conclusions from blind review. For pass two, check the lesson against current [product scope](../.ai/policies/ATLAS_PRODUCT_SCOPE.md). Run `"$py" scripts/check-agent-memory.py --lesson-desktop SECOND_WORKTREE` with signed-in clients for the reviewed T-23 case. Keep transcripts, credentials and native memory out of the graph.
+
+## Diagnosis and recovery
+
+- For public documentation run `python3 -B scripts/graph_clients.py docs codex` or replace `codex` with `claude`. These use temporary MCP settings and a fixed public query. If unavailable, use the [Memgraph manual](https://memgraph.com/docs/).
+- Run `python3 -B scripts/graph_diagnosis.py` for the deterministic regression. A temporary Go overlay reverses one synthetic INCLUDES edge. Check the physical endpoints against the Go edge even when serialized details match. The unmodified projection must pass on a fresh graph.
+- Only Orchestrator requests specialist advice. Add `--orchestrator diagnosis --llama-model qwen3-local` for a keyless local model via Docker Desktop. For the tested setup use `llama-server -m MODEL.gguf --host 127.0.0.1 --port 18097 --alias qwen3-local -c 16384 -np 1 --reasoning off --no-webui --jinja --temp 0.1` with Qwen3-0.6B Q8_0. Stop that process afterward. Use `--orchestrator optimization` for advice on the clean fixture. Never execute generated fixes. Exit 2 indicates incomplete or rejected specialist output even if the regression passed.
+- Each graph command creates fresh Memgraph 3.15.0 containers on loopback and removes them and their volumes on exit. After interruption, check the exact `atlas_pilot_` container ID against the interrupted run before removing it. Never redirect to a development service. Recover by replaying the same inputs. If Docker or Tasks is unavailable, compare Git and the last verified task snapshot directly and flag stale or unknown results.

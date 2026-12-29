@@ -33,6 +33,7 @@ Run `go -C api test ./explorer -run '^TestTelemetry(OTLP|Disabled)$'` for the lo
 | Change | Check |
 |---|---|
 | Native roles and [routing](../.ai/policies/ATLAS_ROUTING.md) | Run `just test-agents` with Python 3.11+. This checks configuration and simulated outages without invoking either provider. |
+| [Development graph](DEVELOPMENT_GRAPH.md) | Trace a changed file to affected work, check role access or reproduce a projection fault on a disposable graph. |
 | [Tasks](TASKS_API.md) | Run `go -C api test ./explorer -run TestWorkValidation` for input rules. `just e2e` includes isolated PostgreSQL and [browser checks](../web/tasks-check.cjs). |
 | Information paths | Run `go -C api test ./explorer -run TestDecisionFraudDetection -count=1` and relevant [Information impact cases](../api/explorer/decision_information_impact_test.go). Check preserved paths too. |
 | Record validation or lifecycle | Run matching Go tests. Check invalid metadata, stale changes and frozen terms. |

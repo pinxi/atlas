@@ -2,7 +2,7 @@
 
 Use the Tasks workspace or `/api/work` on the same Atlas instance. A person starts or resumes an objective in Codex or Claude Code. The orchestrator coordinates the work in that session. Saving a task does not launch an agent, approve a deployment or change the catalog.
 
-PostgreSQL stores current items and append-only activity separately from the architecture journal. They share the database's backup and reset lifecycle. No work records go to Memgraph. This workspace is for one operator and their agents. Identity and model details are caller-supplied. Use sanitized summaries and references. Never store credentials, raw imports or transcripts. Check [routing](../.ai/policies/ATLAS_ROUTING.md) before sharing context.
+PostgreSQL stores current items and append-only activity separately from the architecture journal. They share the database's backup and reset lifecycle. The API keeps work records out of the architecture graph. The optional [development graph](DEVELOPMENT_GRAPH.md) projects selected task identifiers, versions, owners, statuses and dependencies into a disposable instance. This workspace is for one operator and their agents. Identity and model details are caller-supplied. Use sanitized summaries and references. Never store credentials, raw imports or transcripts. Check [routing](../.ai/policies/ATLAS_ROUTING.md) before sharing context.
 
 ## Start and resume
 
@@ -11,6 +11,26 @@ PostgreSQL stores current items and append-only activity separately from the arc
 3. At handoffs save the owner, findings, evidence references, blockers and next action. Record review outcomes and any provider substitutions. Leave unknown settings blank.
 4. On resume, `GET /api/work?id=OBJ-2` returns that objective, its current linked tasks, their transitive prerequisites and all corresponding activity. `?id=T-1` starts from a task. Neither query follows links back to other objectives. This filter does not enforce access control.
 5. Compare each linked snapshot with current evidence. Recheck changed sources, revisions or environments. Before closing, the orchestrator verifies each criterion and records the appropriate independent review. The API checks that criteria and evidence are present. It cannot judge their adequacy.
+
+## Classify a task
+
+Classify the work by its intended outcome. Team and owner still describe who is responsible. A task can have several classes or none. An unclassified task stays usable. Never infer a class from the title, role or linked objective.
+
+| Reference | Use when the task concerns | Example |
+|---|---|---|
+| `class:Product` | Scope, priority, acceptance or measurement definitions | Define first-pass acceptance |
+| `class:Architecture` | A modeled dependency, design decision or Contract | Compare caller paths before migration |
+| `class:Engineering` | Implementation, tests or tooling | Build the local helper |
+| `class:Defect` | A demonstrated violation of a promised rule | Fix a retry that creates duplicate tasks |
+| `class:Agent` | Role behavior, permissions or registrations | Register a new specialist |
+| `class:Skill` | A reusable workflow for an agent | Add the retrospective skill |
+| `class:Orchestration` | Scheduling, delegation, handoffs or recovery | Reconcile an interrupted assignment |
+| `class:Evaluation` | Cases, coverage, verdicts or comparisons | Compare two Challenger passes |
+| `class:Memory` | Retention, recall, corrections or isolation of lessons | Verify recall across worktrees |
+
+In Tasks, add or remove classes when editing a task. Search the backlog for a reference such as `class:Evaluation`. For exact API matching, filter `GET /api/work` tasks by membership in `refs`. An agent updating a task reads its current version and sends the complete reference list, preserving catalog links, branch names and unrelated references. For example, a task with `["branch:eval-runner","class:Engineering","class:Evaluation"]` is retrievable under either class. Removing a class affects the current version only. Earlier activity and pinned evidence keep their original references.
+
+`just status --json` exposes `tasks[].classes` as names without the prefix, or `[]` when unclassified. Classification changes neither prerequisites nor authority to start work.
 
 ## Save one item
 

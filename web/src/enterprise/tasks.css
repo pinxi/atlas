@@ -332,6 +332,14 @@
   font-weight: 400;
   font-size: 13px;
 }
+.work-editor .work-classes {
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 4px 12px;
+  padding: 4px 0 0;
+}
+.work-classes legend { padding: 0; font-size: 12px; font-weight: 600; }
+.work-classes label { display: flex; align-items: center; gap: 6px; min-height: 26px; cursor: pointer; }
+.work-editor .work-classes input { width: 16px; height: 16px; margin: 0; padding: 0; }
 .work-editor textarea {
   display: block;
   font-family: inherit;

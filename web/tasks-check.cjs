@@ -199,6 +199,39 @@ async function verify() {
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
 
+    // Classify an existing unlabeled task. Keep the original task, pins and catalog link.
+    const labels = ["Product", "Architecture", "Engineering", "Defect", "Agent",
+                    "Skill", "Orchestration", "Evaluation", "Memory"];
+    const checkbox = (name) => dialog.getByRole("checkbox", { name, exact: true });
+    const existing = (await read("work")).tasks.find((t) => t.id === id);
+    expect(existing.refs).toHaveLength(1);
+    await button("Edit task").click();
+    for (const name of labels) await checkbox(name).check();
+    await save();
+    await page.reload();
+    await expect(view.getByRole("heading", { name: task, exact: true })).toBeVisible();
+    const tagged = (await read("work")).tasks.find((t) => t.id === id);
+    expect(tagged.refs).toEqual([...existing.refs, ...labels.map((name) => "class:" + name)]);
+    await tab("Backlog").click();
+    const lookup = page.getByLabel("Search work");
+    for (const name of labels) {
+      await lookup.fill("class:" + name);
+      await expect(rows.filter({ hasText: task })).toHaveCount(1);
+    }
+    await lookup.fill("class:Ag");
+    await expect(rows.filter({ hasText: task })).toHaveCount(0);
+    await lookup.fill("class:agent");
+    await rows.filter({ hasText: task }).click();
+    await button("Edit task").click();
+    for (const name of labels) await checkbox(name).uncheck();
+    await save();
+    const restored = (await read("work")).tasks.find((t) => t.id === id);
+    expect(restored.refs).toEqual(existing.refs);
+    expect(restored.team).toBe(existing.team);
+    await tab("Backlog").click();
+    await page.getByLabel("Search work").fill("class:Agent");
+    await expect(rows.filter({ hasText: task })).toHaveCount(0);
+
     // The right column shares the workspace, without navigating away on save.
     await page.setViewportSize({ width: 1380, height: 910 });
     await page.goto(base + "/#entities/Applications");
@@ -336,7 +369,7 @@ async function verify() {
 
     const data = await read("work");
     expect(data.tasks.find((t) => t.id === id)).toMatchObject({
-      owner: "Modeler", priority: "High", version: 4,
+      owner: "Modeler", priority: "High", version: 6,
     });
     for (const [objective, version] of [[originalId, 1], [revisedId, 2]]) {
       expect(data.objectives.find((o) => o.id === objective).links).toEqual([{ taskId: id, version }]);

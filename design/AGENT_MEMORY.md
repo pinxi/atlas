@@ -41,6 +41,8 @@ Run this check alone with the virtual environment above.
 
 Sessions Graph creates only the fixed T-23 note in a new disposable instance. A fresh MCP client queries `launcher` and checks the path and full text in the returned rows. This verifies retrieval only. The check neither tests an agent's verdict nor supplies the lesson to a blind review.
 
+For the [development graph workflow](DEVELOPMENT_GRAPH.md), replace `--lesson` with `--lesson-desktop /path/to/second/atlas-worktree`. It checks the path and full lesson in the MCP tool results from Codex in this worktree and Claude Code in the second worktree. Both clients must be signed in.
+
 ## Recovery
 
 The same check creates a native snapshot of the disposable atlas_memory instance and copies it to a temporary directory. It removes that instance and its anonymous volumes before starting a second container. The target must have no nodes. Leave its schema empty too, because creating indexes first makes Memgraph reject recovery. Copy the original snapshot filename, give the container's database user ownership of that copy and recover without FORCE. A fresh MCP client must recall the correction and the prior version must remain available through the history API.

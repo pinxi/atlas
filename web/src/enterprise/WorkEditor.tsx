@@ -3,11 +3,16 @@ import { X } from "lucide-react";
 import { items } from "./start";
 import { readWork, statuses, type Kind, type Work, type Workspace } from "./work";
 
+const classifications = [
+  "Product", "Architecture", "Engineering", "Defect", "Agent",
+  "Skill", "Orchestration", "Evaluation", "Memory",
+].map((name) => "class:" + name);
+
 const fields = {
   title: "Title", status: "Status", priority: "Priority", team: "Team",
   owner: "Owner", description: "Description", criteria: "Acceptance criteria",
   nextAction: "Next action", blocker: "Blocker", evidence: "Evidence",
-  refs: "Catalog references", dependsOn: "Depends on", links: "Linked tasks",
+  refs: "References", dependsOn: "Depends on", links: "Linked tasks",
 };
 
 export type Edit = { kind: Kind; item?: Work };
@@ -150,6 +155,16 @@ export function WorkEditor({
               <option>Low</option><option>Normal</option><option>High</option>
             </select>
           </label>
+          {!objective && <fieldset className="work-full work-classes">
+            <legend>Classifications</legend>
+            {classifications.map((key) =>
+              <label key={key}>
+                <input type="checkbox" checked={draft.refs.includes(key)}
+                  onChange={(e) => change("refs", e.target.checked
+                    ? [...draft.refs, key] : draft.refs.filter((ref) => ref !== key))} />
+                {key.slice("class:".length)}
+              </label>)}
+          </fieldset>}
           <label className="work-full">Description
             <textarea value={draft.description} onChange={(e) => change("description", e.target.value)} />
           </label>
@@ -197,7 +212,7 @@ export function WorkEditor({
                 <option key={r.key} value={r.key}>{r.name} · {r.key}</option>)}
             </select>
           </label>
-          {draft.refs.map((key) =>
+          {draft.refs.filter((key) => objective || !classifications.includes(key)).map((key) =>
             <div className="work-full work-tag" key={key}>{key}
               <button type="button" aria-label={"Remove " + key} onClick={() => change("refs", draft.refs.filter((k) => k !== key))}><X /></button>
             </div>)}
