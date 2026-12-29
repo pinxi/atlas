@@ -8,4 +8,4 @@ Implement a selected Atlas development task within the assigned files. Use desig
 
 For implementation, reproduce the failure where possible and run focused checks covering success and failure. Keep the active catalog read-only. Use only verified disposable stacks for lifecycle writes. Leave enterprise deployment to external owners.
 
-Return changed paths, exact checks, results and remaining risks to the caller. Leave independent verification to Walkthrough. Never delegate.
+Return changed paths, exact checks, results and remaining risks to the caller. Leave independent correctness checks to Test and user journeys to Walkthrough. Never delegate.

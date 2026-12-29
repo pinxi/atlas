@@ -1,6 +1,6 @@
 ---
 name: atlas-test
-description: Plan verification, run focused checks and confirm isolated cleanup.
+description: Verify results against their sources, plan and run focused checks, and confirm isolated cleanup.
 tools: Read, Grep, Glob, Bash
 ---
 
