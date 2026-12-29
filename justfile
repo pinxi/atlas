@@ -19,9 +19,23 @@ test:
     docker compose run --rm -T tools go vet ./explorer
     docker compose run --rm -T browser sh -ec 'npm ci --no-audit && npx tsc'
 
-# List local registrations for each routed role. Missing or invalid names fail the check.
+# Check native registrations, including roles missing from one client.
 agent-list:
-    @python3 -B scripts/agent_list.py
+    @python3 -B .ai/scripts/agents.py list
+
+[positional-arguments]
+agent-show role:
+    @python3 -B .ai/scripts/agents.py show "$@"
+
+# Scaffold a shared definition without registering it.
+[positional-arguments]
+agent-create role purpose='':
+    @python3 -B .ai/scripts/agents.py create "$@"
+
+# Replace the shared definition from a reviewed Markdown file.
+[positional-arguments]
+agent-update role file:
+    @python3 -B .ai/scripts/agents.py update "$@"
 
 # Inspect Tasks and local Git without starting or updating work.
 [positional-arguments]
