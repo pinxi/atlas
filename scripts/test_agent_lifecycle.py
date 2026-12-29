@@ -139,3 +139,35 @@ class Lifecycle(unittest.TestCase):
             ".codex/agents/atlas-demo.toml", ".claude/agents/atlas-demo.md")
         self.assertIn("demo  Codex: atlas_demo", self.just("agent-list"))
         self.assertEqual(unrelated.read_text(), "Preserve local edit")
+
+    def test_access_checks(self):
+        self.register_both()
+        self.assertIn("Validated 10 roles", self.run_check())
+        for path, before, after in (
+            (".codex/agents/atlas-demo.toml", "atlas_demo.md", "missing.md"),
+            (".claude/agents/atlas-demo.md", "Glob", "Glob, Bash"),
+            (".claude/agents/atlas-challenger.md", "tools: []", "tools: Bash"),
+            (".ai/agents/atlas_challenger.md", "# Challenger", "# Challenger\nRun dev_graph.py"),
+            (".ai/routing.toml", "demo =", "other ="),
+            (".codex/config.toml", "max_depth = 2", "max_depth = 2\n[capture]\nconnectors='all'"),
+        ):
+            file = self.root / path
+            content = file.read_text()
+            self.assertIn(before, content)
+            file.write_text(content.replace(before, after))
+            with self.subTest(path=path):
+                self.run_check(ok=False)
+            file.write_text(content)
+        duplicate = self.root / ".codex/agents/other.toml"
+        shutil.copy(self.root / ".codex/agents/atlas-product.toml", duplicate)
+        self.run_check(ok=False)
+        duplicate.unlink()
+        self.assertIn("Validated 10 roles", self.run_check())
+        (self.root / ".agents/skills/atlas-graph").unlink()
+        self.run_check(ok=False)
+
+    def run_check(self, ok=True):
+        p = subprocess.run(["python3", "-B", ".ai/scripts/agents.py", "check"],
+                           cwd=self.root, text=True, capture_output=True)
+        self.assertEqual(p.returncode == 0, ok, p.stdout + p.stderr)
+        return p.stdout

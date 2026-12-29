@@ -79,7 +79,17 @@ agent-evaluate role *args:
 agents-evaluate *args:
     @python3 -B scripts/agent-evaluation/run.py all "$@"
 
+[positional-arguments]
+agent-check role='':
+    @python3 -B .ai/scripts/agents.py check "$@"
+    @just test-agents
+
+agents-check:
+    @just agent-check
+
 test-agents:
+    python3 -B -m unittest discover -s scripts -p 'test_agent_lifecycle.py'
+    python3 -B -m unittest discover -s scripts -p 'test_graph_clients.py'
     python3 -B -m unittest discover -s scripts -p 'test_atlas_agent.py'
     python3 -B scripts/agent-evaluation/test_run.py
 
