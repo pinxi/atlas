@@ -41,17 +41,34 @@ def changes(base):
     return names
 
 
+TESTS = re.compile(r"scripts/(agent-evaluation/)?test_[a-z_]+\.py|api/explorer/[a-z0-9_]+_test\.go|web/[a-z-]+(-check|\.test)\.cjs")
+
+
 def history(paths):
-    """Ask the development graph which tests belong to these files. None when it cannot answer."""
-    python = Path(os.getenv("ATLAS_DEV_HOME") or Path.home() / ".atlas-dev", "venv/bin/python")
-    if not paths or not python.is_file():
-        return None if paths else {}
+    """Tests that import a file within three steps, or that usually change with it, from Git."""
+    callers, commits, found = {}, [], {}
     try:
-        answer = subprocess.run([python, "-B", ROOT / "scripts/dev_stack.py", "related", *sorted(paths)],
-                                cwd=ROOT, capture_output=True, text=True, timeout=30, check=True)
-        return json.loads(answer.stdout)["result"]
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
+        text = git(ROOT, "grep", "--untracked", "-E", r"^[[:space:]]*(from|import) +[a-z_]+", "--", "scripts")
+    except subprocess.CalledProcessError:
+        text = ""  # git grep fails when nothing matches.
+    for line in text.splitlines():
+        path, statement = line.split(":", 1)
+        callers.setdefault(f"scripts/{statement.split()[1].split('.')[0]}.py", set()).add(path)
+    for block in git(ROOT, "-c", "core.quotepath=false", "log", "--branches", "HEAD", "--name-only", "--format=%x01").split("\x01"):
+        commits.append(set(filter(None, block.splitlines())))
+    for path in paths:
+        tests, reached, step = {}, set(), {path}
+        for _ in range(3):
+            step = {c for p in step for c in callers.get(p, ())} - reached
+            reached |= step
+        tests.update(dict.fromkeys(reached - {path}, "imports it"))
+        shared = [c for c in commits if path in c]
+        for test in set().union(*shared) - {path}:
+            count = sum(test in c for c in shared)
+            if count >= 2 and count * 2 >= len(shared):
+                tests.setdefault(test, f"changed with it in {count} of {len(shared)} commits")
+        found[path] = {t: tests[t] for t in sorted(tests) if TESTS.fullmatch(t)}
+    return found
 
 
 def stored(path):
@@ -74,7 +91,7 @@ def check_for(test):
 
 
 def select(paths, full=False, related=None, why=None):
-    """Checks and manual gaps. File names decide first, then the graph can only add checks."""
+    """Checks and manual gaps. File names decide first, then imports and shared history can only add checks."""
     checks, gaps = set(), []
     why = {} if why is None else why
     api = web = integration = False
@@ -83,8 +100,6 @@ def select(paths, full=False, related=None, why=None):
         checks.add(command)
         why.setdefault(command, set()).add(reason)
 
-    if related is None:
-        gaps.append("Development graph unavailable. Callers and shared history are unchecked")
     for path in sorted(paths):
         linked = (related or {}).get(path, {})
         for test, reason in linked.items():

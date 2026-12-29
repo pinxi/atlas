@@ -1,5 +1,7 @@
 """Session summaries, attribution and launcher settings offline. Opt in to a real Memgraph refresh."""
+from contextlib import redirect_stdout
 import copy
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -63,6 +65,18 @@ class StackTests(unittest.TestCase):
         self.assertEqual((row["graphQueries"], row["work"], row["paths"]), (1, {"T-1@2"}, {"justfile"}))
         self.assertIsNone(row["inputTokens"])
         self.assertIsNone(row["toolCalls"])
+        with patch.object(dev_stack, "use", side_effect=OSError), patch("sys.argv", ["x", "sessions"]), redirect_stdout(StringIO()) as out:
+            dev_stack.main()  # The report works with the graph off.
+        self.assertEqual(json.loads(out.getvalue())["result"][0]["work"], ["T-1@2"])
+
+    def test_failed_query_is_not_recorded(self):
+        os.environ["CLAUDE_CODE_SESSION_ID"] = "abc"
+        with patch.object(dev_stack, "use", side_effect=OSError):
+            with self.assertRaises(OSError):
+                dev_graph.live("justfile", {}, {})
+            with patch("sys.argv", ["x", "recall", "launcher"]), self.assertRaises(SystemExit):
+                dev_stack.main()
+        self.assertEqual(dev_stack.sessions(), {})
 
     def test_nested_clients_are_not_guessed(self):
         os.environ.update(CLAUDE_CODE_SESSION_ID="abc", CODEX_THREAD_ID="def")
@@ -81,8 +95,7 @@ class StackTests(unittest.TestCase):
     def test_unknown_pin_is_not_linked(self):
         self.write(event("T-1@9", event__name="api_request", session__id="c", event__timestamp="2030-01-01T00:00:00Z"),
                    event("T-1@1", event__name="api_request", session__id="d", event__timestamp="2030-01-01T00:00:00Z"))
-        with (patch.object(dev_stack, "commits", return_value=({}, {})), patch.object(dev_stack, "lessons", return_value={}),
-              patch.object(dev_stack, "imports", return_value=set())):
+        with (patch.object(dev_stack, "commits", return_value=({}, {})), patch.object(dev_stack, "lessons", return_value={})):
             _, links, _ = dev_stack.evidence(copy.deepcopy(WORK))
         self.assertIn(("Session:claude/d", "WORKED_ON", "Revision:T-1@1"), links)
         self.assertFalse([l for l in links if l[0] == "Session:claude/c"])
@@ -134,11 +147,6 @@ class StackTests(unittest.TestCase):
                     answer = dev_graph.live("demo.py", changes, dev_graph.sources("demo.py", changes, WORK, []))
                 self.assertEqual([t["task"] for t in answer["directTasks"]], ["T-1"])
                 self.assertEqual(answer["openDependents"][0]["chain"], ["T-1", "T-2"])
-                history = {c * 40: [] for c in "abc"}
-                files = {"a" * 40: ["x.go", "web/x-check.cjs"], "b" * 40: ["x.go", "web/x-check.cjs"], "c" * 40: ["x.go", "web/y-check.cjs"]}
-                with patch.object(dev_stack, "commits", return_value=(history, files)):
-                    linked = dev_stack.use(lambda db: dev_stack.related(db, ["x.go"]))[0]
-                self.assertEqual(linked, {"x.go": {"web/x-check.cjs": "changed with it in 2 of 3 commits"}})
                 dev_stack.use(state)
                 other = self.home / "other"
                 subprocess.run(["git", "init", "-q", str(other)], check=True)

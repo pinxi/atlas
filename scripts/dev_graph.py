@@ -266,7 +266,6 @@ def summary(db, result, head):
 def live(path, changes, data, full=False):
     """Read the persistent graph. Its commits cover every local branch."""
     import dev_stack
-    recorded = dev_stack.record("query", path=path)
 
     def read(db):
         result = query(db, path, data)
@@ -274,8 +273,6 @@ def live(path, changes, data, full=False):
         away = sorted({a["sha"][:12] for a in result["anchors"] if a["sha"] not in changes})
         if away:
             result["gaps"].append("On another local branch, not in HEAD: " + ", ".join(away))
-        if not recorded:
-            result["gaps"].append("This query is not attributed to a client session")
         return dict(result if full else summary(db, result, git(ROOT, "rev-parse", "--short=12", "HEAD")),
                     lessons=[r["path"] for r in dev_stack.recall(db, path)],
                     sessions=db.query("""
@@ -285,6 +282,8 @@ def live(path, changes, data, full=False):
             ORDER BY session, work LIMIT 50""", {"tasks": direct}))
 
     result, gaps = dev_stack.use(read)
+    if not dev_stack.record("query", path=path):  # Count only queries that worked.
+        gaps.append("This query is not attributed to a client session")
     return dict(result, gaps=gaps + result["gaps"])
 
 

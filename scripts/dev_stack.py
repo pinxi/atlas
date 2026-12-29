@@ -193,16 +193,6 @@ def lessons():
     return found
 
 
-def imports():
-    """Local Python imports on main, so a shared module leads to its callers."""
-    found = set()
-    text = git(ROOT, "grep", "-E", r"^[[:space:]]*(from|import) +[a-z_]+", "main", "--", "scripts")
-    for line in text.splitlines():
-        _, path, statement = line.split(":", 2)
-        found.add((path, f"scripts/{statement.split()[1].split('.')[0]}.py"))
-    return found
-
-
 def evidence(work):
     changes, files = commits()
     runs = [r for p in sorted((ROOT / ".ai/evaluations").glob("runs-*.json")) for r in json.loads(p.read_text())]
@@ -222,9 +212,6 @@ def evidence(work):
     for sha, names in files.items():
         for name in names:
             links.add(("Commit:" + sha, "CHANGED", node("File", name)))
-    for path, module in imports():
-        if "File:" + path in nodes and "File:" + module in nodes:
-            links.add(("File:" + path, "IMPORTS", "File:" + module))
     for task in work["tasks"]:
         nodes["Task:" + task["id"]]["title"] = task["title"]
     for item in work["objectives"]:
@@ -322,37 +309,12 @@ def recall(db, topic):
     return [r for score, r in sorted(ranked, key=lambda x: -x[0]) if score]
 
 
-TESTS = r"(scripts/(agent-evaluation/)?test_[a-z_]+\.py|api/explorer/[a-z0-9_]+_test\.go|web/[a-z-]+(-check|\.test)\.cjs)"
-
-
-def related(db, paths):
-    """Tests that import a file, or that usually change with it."""
-    found = {}
-    for row in db.query("""
-            UNWIND $paths AS path MATCH (f:File {name:path})<-[:IMPORTS *1..3]-(t:File)
-            RETURN DISTINCT path, t.name AS test""", {"paths": paths}):
-        found.setdefault(row["path"], {})[row["test"]] = "imports it"
-    for row in db.query("""
-            UNWIND $paths AS path MATCH (f:File {name:path})<-[:CHANGED]-(c:Commit)
-            WITH path, collect(c) AS commits, count(c) AS total UNWIND commits AS c
-            MATCH (c)-[:CHANGED]->(t:File) WHERE t.name <> path
-            WITH path, total, t.name AS test, count(c) AS shared WHERE shared >= 2 AND shared * 2 >= total
-            RETURN path, test, shared, total""", {"paths": paths}):
-        found.setdefault(row["path"], {}).setdefault(row["test"], f"changed with it in {row['shared']} of {row['total']} commits")
-    return {path: {t: why for t, why in sorted(tests.items()) if re.fullmatch(TESTS, t)} for path, tests in found.items()}
-
-
-def report(db):
-    return db.query("""
-        MATCH (s:Session)
-        OPTIONAL MATCH (s)-[:WORKED_ON]->(v:Revision)
-        WITH s, collect(DISTINCT v.name) AS work
-        RETURN s.name AS session, s.role AS role, s.model AS model, s.effort AS effort, work,
-               s.seconds AS seconds, s.requests AS requests, s.inputTokens AS inputTokens,
-               s.cachedTokens AS cachedTokens, s.outputTokens AS outputTokens, s.costUsd AS costUsd,
-               s.toolCalls AS toolCalls, s.toolFailures AS toolFailures, s.errors AS errors,
-               s.graphQueries AS graphQueries
-        ORDER BY s.startedAt DESC LIMIT 100""")
+def report():
+    """Recorded sessions, newest first. Read from the files, so the graph can be off."""
+    rows = sorted(sessions().items(), key=lambda item: item[1]["startedAt"], reverse=True)[:100]
+    fields = ("role", "model", "effort", "work", "seconds", "requests", "inputTokens", "cachedTokens", "outputTokens",
+              "costUsd", "toolCalls", "toolFailures", "errors", "graphQueries")
+    return [dict(session=name, **{f: sorted(row[f]) if f == "work" else row[f] for f in fields}) for name, row in rows]
 
 
 def pinned(task):
@@ -368,7 +330,6 @@ def main():
     sub.add_parser("refresh", help="update the graph and show its counts")
     sub.add_parser("sessions", help="show recorded agent sessions")
     sub.add_parser("recall", help="find reviewed lessons").add_argument("topic", help="a file path or words")
-    sub.add_parser("related", help="show tests linked to files").add_argument("paths", nargs="+")
     work = sub.add_parser("work", help="link this client session to a task")
     work.add_argument("task")
     work.add_argument("--role", default="atlas_orchestrator")
@@ -396,16 +357,19 @@ def main():
             if rest[:1] == ["exec"]:  # Codex ignores these options before the subcommand.
                 extra, rest = ["exec", *extra], rest[1:]
             return os.execvpe(args.client, [args.client, *extra, *rest], {**inherited, **env})
-        if args.command == "recall":
-            record("query", path=args.topic[:200])
+        if args.command == "sessions":
+            print(json.dumps(dict(result=report(), gaps=[]), indent=2))
+            return
         read = {"refresh": lambda db: dict(
                     nodes={r["kind"]: r["n"] for r in db.query(
                         "MATCH (n:Dev) UNWIND labels(n) AS kind WITH kind, count(*) AS n WHERE kind <> 'Dev' "
                         "RETURN kind, n ORDER BY kind")},
                     links=db.query("MATCH (:Dev)-[r]->(:Dev) RETURN count(r) AS n")[0]["n"],
                     **db.query("MATCH (s:Dev:Sync) RETURN s.digest AS digest, s.at AS at")[0]),
-                "sessions": report, "related": lambda db: related(db, args.paths), "recall": lambda db: recall(db, args.topic)}[args.command]
+                "recall": lambda db: recall(db, args.topic)}[args.command]
         result, gaps = use(read)
+        if args.command == "recall":
+            record("query", path=args.topic[:200])
     except Exception as error:
         if type(error).__module__.split(".")[0] not in ("neo4j", "builtins", "urllib", "subprocess"):
             raise

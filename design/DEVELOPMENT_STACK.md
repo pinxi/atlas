@@ -1,16 +1,19 @@
 # Development stack
 
-A local graph and telemetry collector for work on Atlas itself. It runs beside Atlas as the Compose project `atlas-dev` and never touches the architecture graph or catalog. Data stays on this desktop.
+A local telemetry collector and an optional graph for work on Atlas itself. Agents need neither. In a [comparison](../.ai/evaluations/graph-comparison-result.json) they scored no better with the graph available. The stack runs beside Atlas as the Compose project `atlas-dev` and never touches the architecture graph or catalog. Data stays on this desktop.
 
 ```sh
-just dev-up                  # start both and refresh the graph
+just dev-up                  # start the collector
+just dev-graph-up            # also start the graph and refresh it
 just dev work T-1            # link this Claude Code or Codex session to a task
 just trace justfile          # tasks, open dependents, failed runs, lessons and sessions for a file
 just dev recall launcher     # reviewed lessons by topic or file
 just dev agent codex T-1 --role atlas_test -- exec "..."   # start a client with telemetry
-just dev sessions            # duration, tokens, cost and tool failures per session
+just dev sessions            # duration, tokens, cost and tool failures per session, no graph needed
 just dev-down                # stop both and keep the data
 ```
+
+To use other ports, set `ATLAS_DEV_BOLT` or `ATLAS_DEV_OTLP` before the first start. Changing one while the stack runs is refused, because it would replace the running container.
 
 ## What is in the graph
 

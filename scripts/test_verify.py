@@ -22,7 +22,7 @@ class Selection(unittest.TestCase):
         for paths in ({"api/explorer/decision_store.go"}, {"api/a.go", "web/src/b.ts"}):
             self.assertEqual(v.select(paths)[0][-1], v.E2E)
 
-    def test_storage_and_graph_evidence_add_checks(self):
+    def test_storage_and_history_add_checks(self):
         self.assertIn(v.STORAGE, v.select({"api/explorer/work.go"})[0])
         self.assertNotIn(v.STORAGE, v.select({"api/explorer/decision_policy.go"})[0])
         self.assertNotIn(v.STORAGE, v.select({"api/explorer/decision_store.go"})[0])
@@ -33,26 +33,14 @@ class Selection(unittest.TestCase):
         self.assertIn(v.unit("dev_graph"), checks)
         self.assertEqual(why[v.unit("dev_graph")], {"scripts/test_dev_graph.py imports it (scripts/atlas_status.py)"})
         self.assertTrue(any("web/tasks-check.cjs" in gap for gap in gaps))
-        self.assertTrue(any("graph unavailable" in gap for gap in v.select({"scripts/verify.py"})[1]))
         self.assertIn(v.CHAT, v.select({"scripts/atlas-chat"}, related={})[0])
 
-    def test_graph_request_and_outage(self):
-        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, ATLAS_DEV_HOME=home):
-            self.assertIsNone(v.history({"a.py"}))
-            python = Path(home, "venv/bin/python")
-            python.parent.mkdir(parents=True)
-            # Parse the request with the real command line, then answer without a graph.
-            python.write_text(f"""#!/bin/sh
-exec {sys.executable} -c 'import sys; sys.path.insert(0, "scripts"); import dev_stack
-dev_stack.related = lambda db, paths: {{p: {{}} for p in paths}}
-dev_stack.use = lambda read: (read(None), [])
-sys.argv = sys.argv[2:]
-dev_stack.main()' "$@"
-""")
-            python.chmod(0o755)
-            self.assertEqual(v.history({"b.py", "a.py"}), {"a.py": {}, "b.py": {}})
-            python.write_text("#!/bin/sh\nexit 1\n")
-            self.assertIsNone(v.history({"a.py"}))
+    def test_history_reads_imports_and_shared_commits(self):
+        grep = "scripts/b.py:from a import x\nscripts/test_b.py:import b\nscripts/test_c.py:import c"
+        log = "\x01\n\nscripts/a.py\nweb/x-check.cjs\n\x01\n\nscripts/a.py\nweb/x-check.cjs\nREADME.md\n\x01\n\nscripts/a.py\nweb/y-check.cjs\n"
+        with patch("verify.git", side_effect=[grep, log]):
+            self.assertEqual(v.history({"scripts/a.py"}), {"scripts/a.py": {
+                "scripts/test_b.py": "imports it", "web/x-check.cjs": "changed with it in 2 of 3 commits"}})
 
     def test_untracked_and_staged_expand_scope(self):
         with patch("verify.git", side_effect=["old\0new\0", "staged\0", "new\0untracked\0"]):
