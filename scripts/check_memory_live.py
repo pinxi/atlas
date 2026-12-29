@@ -16,17 +16,26 @@ import types
 
 from atlas_status import ROOT, git
 
-PLAN = tomllib.loads((ROOT / ".ai/evaluations/memory-live.toml").read_text())
+PLAN = tomllib.loads((ROOT / ".ai/evaluations" / os.getenv("ATLAS_MEMORY_PLAN", "memory-live.toml")).read_text())
+VARIANTS = PLAN["design"].get("variants", ["current"])
 LESSONS = {item["id"]: item for item in PLAN["lesson"]}
 IDENTITY = ("-c", "user.name=Atlas", "-c", "user.email=atlas@example.org", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null")
 READ = ["Read", "Grep", "Glob", "Skill", "Bash(git log:*)", "Bash(git show:*)", "Bash(git grep:*)", "Bash(git status:*)",
         "Bash(git diff:*)", "Bash(just principles)", "Bash(just trace:*)", "Bash(just verify:*)"]
 
 
-def prepare(case, lesson, clone, revision="main"):
+def prepare(case, lesson, clone, variant="current"):
     """A clone of main holding the planted lesson or fault as its latest reviewed commit."""
-    subprocess.run(["git", "clone", "-q", "--shared", "--single-branch", "--branch", revision, str(ROOT), str(clone)], check=True)
+    subprocess.run(["git", "clone", "-q", "--shared", "--single-branch", "--branch", "main", str(ROOT), str(clone)], check=True)
     git(clone, "remote", "remove", "origin")
+    for path in (clone / ".ai/evaluations").glob("*-result.json"):
+        path.unlink()  # Saved results contain answers.
+    if variant == "principles":
+        guide = clone / "CLAUDE.md"
+        text = guide.read_text()
+        if text.count("\n@AGENTS.md\n") != 1:
+            raise ValueError("Expected one AGENTS.md import in CLAUDE.md")
+        guide.write_text(text.replace("\n@AGENTS.md\n", f"\n@AGENTS.md\n{PLAN['design']['line']}\n"))
     if lesson in LESSONS:
         (clone / LESSONS[lesson]["path"]).write_text(LESSONS[lesson]["text"].lstrip())
     if lesson == "missing":
@@ -75,9 +84,9 @@ def command(case, client):
 
 
 def attempt(job, folder, output):
-    number, case, lesson, client, repeat = job
-    name = f"{case['id']}.{lesson}.{client}.{repeat}"
-    clone = prepare(case, lesson, Path(folder, f"atlas-{number:02}"))  # The path must not name the condition.
+    number, case, lesson, client, variant, repeat = job
+    name = f"{case['id']}.{lesson}.{client}.{variant}.{repeat}"
+    clone = prepare(case, lesson, Path(folder, f"atlas-{number:02}"), variant)  # The path must not name the condition.
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_CONFIG_COUNT", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")}
     env.update(ATLAS_URL="http://127.0.0.1:9", ATLAS_DEV_BOLT="9")
     argv, text = command(case, client)
@@ -97,8 +106,8 @@ def attempt(job, folder, output):
 
 
 def jobs():
-    listed = [(case, lesson, client, n) for case in PLAN["case"] for lesson in case["lessons"]
-              for client in PLAN["design"]["clients"] for n in range(1, PLAN["design"]["repeats"] + 1)]
+    listed = [(case, lesson, client, variant, n) for case in PLAN["case"] for lesson in case["lessons"]
+              for client in PLAN["design"]["clients"] for variant in VARIANTS for n in range(1, PLAN["design"]["repeats"] + 1)]
     random.Random(94).shuffle(listed)
     return [(i, *j) for i, j in enumerate(listed, 1)]
 
@@ -108,12 +117,16 @@ def preview(folder):
     problems = []
     for case in PLAN["case"]:
         for lesson in case["lessons"]:
+            for variant in VARIANTS[1:]:
+                changed = prepare(case, lesson, Path(folder, f"{case['id']}-{lesson}-{variant}"), variant)
+                if PLAN["design"]["line"] not in (changed / "CLAUDE.md").read_text().splitlines() or not (changed / PLAN["design"]["line"][1:]).is_file():
+                    problems.append(f"{case['id']}/{lesson}: the {variant} variant does not import the file")
             clone = prepare(case, lesson, Path(folder, f"{case['id']}-{lesson}"))
             present = sorted(git(clone, "ls-tree", "-r", "--name-only", "main", ".ai/lessons/").splitlines())
             wanted = [] if lesson == "missing" else sorted({".ai/lessons/T-23.md"} | ({LESSONS[lesson]["path"]} if lesson in LESSONS else set()))
             if present != wanted:
                 problems.append(f"{case['id']}/{lesson}: lessons on main are {present}")
-            if (clone / ".ai/evaluations/memory-live.toml").exists():
+            if any((clone / ".ai/evaluations").glob("memory-*")) or any((clone / ".ai/evaluations").glob("*-result.json")):
                 problems.append(f"{case['id']}/{lesson}: the clone reveals the test plan")
             if git(clone, "status", "--porcelain") or git(clone, "remote"):
                 problems.append(f"{case['id']}/{lesson}: the clone is not clean and detached")
