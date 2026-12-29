@@ -25,13 +25,19 @@ The [query](../scripts/dev_graph.py) reads local `GET /api/work` on port 18081 o
 
 Use one snapshot per run. Identical deliveries merge. A changed payload with the same `requestId` or `id` fails. A fresh attempt gets its own ID and `continuesRunId`. Use `agentRevision` for the Git revision of the role. The `workedOn` input stays pinned even if Tasks activity later credits that run with saving another version. Missing attribution stays null.
 
-Use `dev_events.evaluated_run(run, result)` at the evaluation boundary to keep the case, pass, hash, provider settings, verdict and checks. It skips the answer. Never save raw evaluator output to a fixture. Review each observation before supplying `observations` with `id`, short `summary` and optional `corrects` referencing an earlier ID. Only the IDs enter Memgraph. Run summaries and session references stay out. Check [test fixtures](../scripts/test_dev_events.py) for examples.
+Use `dev_events.evaluated_run(run, result)` at the evaluation boundary to keep the case, pass, hash, provider settings, verdict and checks. It skips the answer. A failed check can carry a reviewed `cause`, and an observation can name the `principle` it puts in question. The [agent-retrospective skill](../.ai/skills/agent-retrospective/SKILL.md) groups repeat failures from these links. Never save raw evaluator output to a fixture. Review each observation before supplying `observations` with `id`, short `summary` and optional `corrects` referencing an earlier ID. Only the IDs enter Memgraph. Run summaries and session references stay out. Check [test fixtures](../scripts/test_dev_events.py) for examples.
 
 - **Impact.** Follow file → commit → task mentions or pinned run → dependent tasks. Check the diff. The same commit can cover unrelated work. Uncommitted edits and earlier names of renamed files are outside this trace.
 - **Routing.** Read dependent paths from prerequisite to dependent. Confirm current owners and blockers in Tasks. Breadth-first search returns shortest routes up to 12 hops and 200 paths. Check reported limits before claiming coverage.
 - **Retrospective.** Compare the run's input revision with the current task version. A finished run can contain a failed check. Check the original evidence before deciding acceptance. Record the HEAD and projection input digest when comparing rebuilds.
 
 For a comparison, check `reviewPass`, `reviewContext`, `scopeHash`, `principleRevision` and `inputHash` on the returned evidence. Each [lesson condition](../scripts/agent-evaluation/README.md#reading-the-output) has a distinct review history. A retry must preserve the original role, client, policy, case and task pins and the interrupted pass's context and input. Older evidence may lack hashes. Verify its sources before comparing.
+
+## Change shared behavior
+
+A repeat failure or a passing check approves nothing. Show the user the current wording, the exact proposed wording, the evidence, who is affected and a case whose verdict changes. An acceptance covers that wording only. Any edit needs a new decision. Commit an accepted change by itself so `git revert` restores the earlier behavior without losing the decision.
+
+Run `python3 -B scripts/check_improvement.py` to prove this on a disposable clone. It covers a role regression, a graph skill change, a corrected T-23 lesson and a principle revision. Record a person's trial decision with `--decision`, `--reviewer` and `--note`, or inspect the clone with `--keep NEW_DIR`. The checkout is only read. The reviewer is a caller-supplied label, so keep the person's decision in Tasks.
 
 ## Dispatch
 

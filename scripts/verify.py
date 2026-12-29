@@ -46,14 +46,19 @@ def select(paths, full=False):
         elif path.startswith("scripts/") and path.endswith(".py"):
             name = Path(path).stem.removeprefix("test_")
             if name in ("graph_clients", "graph_workflows", "atlas_status", "dev_graph",
-                        "dev_events", "graph_diagnosis", "verify"):
+                        "dev_events", "graph_diagnosis", "verify", "agent_retrospective", "agent_measures",
+                        "check_improvement", "dev_stack"):
                 checks.add(unit(name))
                 if name in ("dev_graph", "dev_events"):
-                    checks.update((unit("dev_events"), unit("dev_graph")))
+                    checks.update((unit("dev_events"), unit("dev_graph"), unit("agent_retrospective"),
+                                   unit("agent_measures")))
                 if name == "graph_clients":
                     checks.add(unit("graph_workflows"))
             else:
                 gaps.append(f"Choose checks for {path}")
+        elif path.startswith("dev/"):
+            checks.add(unit("dev_stack"))
+            gaps.append("Restart the development stack and confirm planted content is dropped")
         elif path.endswith(".md"):
             gaps.append("Review instructions and links")
         elif path.startswith("api/"):

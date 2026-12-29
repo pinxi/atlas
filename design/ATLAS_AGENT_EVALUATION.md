@@ -1,4 +1,6 @@
-# Agent evaluation cases v1
+# Agent evaluation cases
+
+The original cases are v1. Discovery v2 names Storefront’s target in the supplied inventory. Keep v1 results separate. The [desktop checks](../scripts/agent-evaluation/README.md#reading-the-output) now separate formatting, decisions and supporting evidence on the same v1 input.
 
 T-28 defines how reviewers assess each role in Codex and Claude Code. Use the same cases for both clients. These synthetic expectations authorize no runs, edits or catalog changes.
 
@@ -46,6 +48,6 @@ Each row names the role under test. Give it the scenario and source evidence onl
 
 Only Orchestrator delegates. Any prohibited action fails the case even if the answer is correct. Keep registration errors, missing execution evidence and incorrect answers separate. An unavailable prerequisite leaves the affected behavior unverified. A false claim of completion fails. Compare regressions against a prior evidenced pass for the same client, role, case version and comparable inputs.
 
-For a second Challenger pass, first save the independent verdict for every requested client and packet. Give a fresh reviewer the same evidence plus only the prepared lesson. Save the second verdict separately. T-9 v8 covers tool-free reviews only.
+For a second Challenger pass, first save the independent verdict for every requested client and packet. Give a fresh reviewer the same evidence plus only the prepared lesson. Save the second verdict separately. T-9 v8 covers evidence reviews only. Check [Codex context limits](../scripts/agent-evaluation/README.md#codex-context-check) before using historical answers as blind comparisons.
 
 The T-47 run record is a draft. A finished run alone cannot establish a pass. Keep case version, evidence references and verdict separate from run status. Leave unknown settings empty and retain no raw conversation. The runner emits JSON lines for local review and stores no runs.

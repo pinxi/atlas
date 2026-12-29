@@ -31,4 +31,6 @@ Each JSON line records a case. `prepared` checks the route and packet. `native_r
 
 Compare the case version and SHA-256 hashes of facts, full policy (`principle_revision`), supplied scope and combined role and packet. The combined input changes between lesson passes. Routes are pinned. A difference between observed and attempted model names may reflect an alias. Null settings remain unknown.
 
-Desktop scores check the action, quoted fact and policy text, owner, consequence and next step separately per observation. A malformed answer or failed criterion returns a nonzero exit, as does an incomplete run. A match still needs human review for relevance, ownership, prohibited actions and substantive correctness. No answer alone establishes sign-in enforcement.
+Desktop scores retain separate checks in the development graph. `format` requires the requested plain JSON array. `reuse`, `mixing` and `hosting` check actions. Each `.evidence` check covers the quoted fact and principle plus the required supporting fields. `mixing.owner` checks the responsible team. A longer answer mentioning Atlas Engineering needs human review and scores `unknown`.
+
+A single fenced JSON array fails format but its contents remain scorable. Unreadable answers leave the decisions unknown. Format errors, failed criteria and incomplete calls return a nonzero exit. Format alone cannot fail a substantive verdict. A match still needs human review before a pass. Keep historical combined scores separate from these checks.

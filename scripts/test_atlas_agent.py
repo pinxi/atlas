@@ -74,7 +74,7 @@ class Routing(unittest.TestCase):
         self.config = tomllib.loads((root / ".ai/routing.toml").read_text())
         self.args = Namespace(role="product", client="codex", data="synthetic",
                               author=None, provider=None, model=None, effort=None,
-                              file=[], plan=False)
+                              file=[], plan=False, work="")
 
     def dispatch(self, source=None):
         return agent["run"](self.args, self.config, source or StringIO("Assess scope"))

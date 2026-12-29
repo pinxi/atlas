@@ -20,7 +20,7 @@ Follow a change from the [Agreement editor](../web/src/enterprise/ContractDetail
 
 ## Export API telemetry
 
-The [Go API](../api/explorer/telemetry.go) exports OTLP over HTTP with protobuf when `OTEL_EXPORTER_OTLP_ENDPOINT` is set to a collector base URL reachable from the API container. For example, with a collector listening on the Docker Desktop host, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` in the Compose environment and recreate the API with the same project and overrides. The SDK appends `/v1/traces`, `/v1/metrics` and `/v1/logs`. Leave the endpoint empty or set `OTEL_SDK_DISABLED=true` to disable export. Atlas supplies no collector or dashboard.
+The [Go API](../api/explorer/telemetry.go) exports OTLP over HTTP with protobuf when `OTEL_EXPORTER_OTLP_ENDPOINT` is set to a collector base URL reachable from the API container. For example, with a collector listening on the Docker Desktop host, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` in the Compose environment and recreate the API with the same project and overrides. The SDK appends `/v1/traces`, `/v1/metrics` and `/v1/logs`. Leave the endpoint empty or set `OTEL_SDK_DISABLED=true` to disable export. The [development stack](DEVELOPMENT_STACK.md) supplies a local collector. Atlas has no dashboard.
 
 Filter on `service.name=atlas-api`. Compare `atlas.http.requests`, `atlas.http.errors` (400 and above) and `http.server.request.duration` (seconds) by method, route template and status. Follow a request log's trace ID to see lock wait, journal read, projection check or rebuild, catalog assembly, proposal, append, encoding and Tasks transactions where applicable. A projection warning with `committed=true` means PostgreSQL accepted the write. The next read retries projection.
 
@@ -40,6 +40,7 @@ To share a successful offline result, agree on the same behavior and dependencie
 |---|---|
 | Native roles and [routing](../.ai/policies/ATLAS_ROUTING.md) | Run `just agent-check ROLE` or `just agents-check` with Python 3.11+. Both run the offline checks. Use [agent management](../.ai/skills/agent-management/SKILL.md) for lifecycle changes. |
 | [Development graph](DEVELOPMENT_GRAPH.md) | Trace a changed file to affected work, check role access or reproduce a projection fault on a disposable graph. |
+| [Development stack](DEVELOPMENT_STACK.md) | Run `just verify`. Set `ATLAS_GRAPH_TEST=1` and use the `~/.atlas-dev/venv` Python to refresh, wipe and rebuild a real graph. |
 | [Chat helper](CHAT_HELPER.md) | Run `just test-chat`. It uses a fake CLI and a small catalog. Set `ATLAS_CHAT_REAL_CLI=1` to also check key handling with the installed Claude Code, still without a model call. |
 | Chat panel | Run `BASE_URL=http://127.0.0.1:PORT node chat-check.cjs` in `web/` on the machine serving that Atlas. It scripts the helper, uses no model and only reads Atlas. |
 | [Tasks](TASKS_API.md) | Run `go -C api test ./explorer -run TestWorkValidation` for input rules. `just e2e` includes isolated PostgreSQL and [browser checks](../web/tasks-check.cjs). |
