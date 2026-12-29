@@ -12,6 +12,14 @@ PostgreSQL stores current items and append-only activity separately from the arc
 4. On resume, `GET /api/work?id=OBJ-2` returns that objective, its current linked tasks, their transitive prerequisites and all corresponding activity. `?id=T-1` starts from a task. Neither query follows links back to other objectives. This filter does not enforce access control.
 5. Compare each linked snapshot with current evidence. Recheck changed sources, revisions or environments. Before closing, the orchestrator verifies each criterion and records the appropriate independent review. The API checks that criteria and evidence are present. It cannot judge their adequacy.
 
+## Verification scope
+
+Before work, put a short plan in the task's `nextAction` or in the working plan for an untracked edit. For example, “Engineer checks client permission mapping with test_graph_clients.py. Defer the role suite while registrations stay unchanged. Run it if routing changes.” Include affected callers, the criterion at risk and who cleans up any fixtures.
+
+Use [development graph paths](DEVELOPMENT_GRAPH.md) to find callers and prior runs. Confirm coverage in Git, Tasks, source and tests. Treat missing links as unknown. Revise the plan when intent, diff or risk changes, a check fails or branches integrate. Record material changes at handoff. A routing edit in this example replaces the narrow check with one full agent check.
+
+Before closure, compare the actual final diff with the plan. In `evidence`, identify the tested revision and any local edits, owner, commands, outcomes, elapsed time, reused or deferred checks and reasons, cleanup and residual risk. Recheck on the merged revision. [Test selection and cleanup](ENGINEERING.md#select-the-smallest-check) cover runner responsibilities.
+
 ## Classify a task
 
 Classify the work by its intended outcome. Team and owner still describe who is responsible. A task can have several classes or none. An unclassified task stays usable. Never infer a class from the title, role or linked objective.

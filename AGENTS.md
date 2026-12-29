@@ -30,6 +30,7 @@ Read [routing guidance](.ai/policies/ATLAS_ROUTING.md) before dispatch. Prefer t
 | Atlas Development | Scope, priorities, acceptance or a disputed failure | [`atlas_product`](.ai/agents/atlas_product.md) | Decision criteria and owner under [product scope](.ai/policies/ATLAS_PRODUCT_SCOPE.md) |
 | Atlas Development | An Atlas API, data, tooling or documentation change, or a defined repair | [`atlas_engineer`](.ai/agents/atlas_engineer.md) | Scoped changes, checks and remaining risks |
 | Atlas Development | A usability change to how an Explorer or Tasks workflow looks or behaves | [`atlas_frontend`](.ai/agents/atlas_frontend.md) | Cited references, scoped changes, checks and remaining risks |
+| Atlas Development | Costly or uncertain test selection and execution | [`atlas_test`](.ai/agents/atlas_test.md) | Focused checks, escalation triggers, timings and cleanup |
 | Atlas Development | Independent verification of an agreed case | [`atlas_walkthrough`](.ai/agents/atlas_walkthrough.md) | Observations, discrepancies and unverified claims |
 | Shared | An antagonistic review of Atlas, its knowledge or a proposal | [`atlas_challenger`](.ai/agents/atlas_challenger.md) | Counterexamples, consequences and evidence |
 
@@ -38,6 +39,8 @@ For an explicit challenge, give the reviewer the original question and relevant 
 For a tool-free evidence review, use `scripts/atlas-agent challenger` as described in [the review guide](.ai/policies/ATLAS_ANTAGONISTIC_REVIEW.md). Supply the role text and product scope when invoking a native Challenger without file access. Never share credentials or unrelated session material. Specialists return to the caller without delegating. Never claim an unrun check.
 
 ## Develop and verify
+
+Before each update, name the behavior at risk and the smallest credible check. Keep the [verification scope](design/TASKS_API.md#verification-scope) current as the diff changes. Run it on the final revision. Keep simple checks with the implementer. The runner cleans up its own disposable resources.
 
 For development impact, use [atlas-graph](.ai/skills/atlas-graph/SKILL.md) to trace a file to Tasks, runs and checks. Verify the source revisions before routing work. Use [reviewed memory](design/AGENT_MEMORY.md) only after the blind pass. Current product principles take precedence.
 
