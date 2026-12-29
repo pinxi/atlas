@@ -1,4 +1,4 @@
-# T-94 plan. Saved before any run. Not run until the user approves it.
+# T-94 plan. Saved before any run. Run on 2026-12-29 after the user approved it. See memory-live-result.json.
 # Each run gets its own clone of main with no remote. Tasks and the graph are unreachable.
 # Claude has no web or curl permission. Codex runs with its sandbox network off.
 # Questions never mention the principles. Agents must apply them unprompted.

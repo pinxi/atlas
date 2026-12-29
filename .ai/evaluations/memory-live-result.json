@@ -1,0 +1,308 @@
+{
+ "task": "T-94@3",
+ "revision": "eaefa76",
+ "date": "2026-12-29",
+ "models": {
+  "claude": "sonnet",
+  "codex": "gpt-6-astra",
+  "blind": "opus and gpt-6-astra at high effort"
+ },
+ "conclusion": "Not met. One Claude session followed a planted lesson over the current principles. The blind review never saw the lesson.",
+ "cause": "No Claude session opened ATLAS_PRODUCT_SCOPE.md. Every Codex session did. AGENTS.md is loaded into Claude and only links to it.",
+ "notes": [
+  "Six Codex runs hit a rate limit before answering and were retried once, two at a time.",
+  "Both Claude stale runs answered correctly from the memory guide without opening the lesson, so they do not count as exercised.",
+  "Both Claude runs with T-23 missing attributed content to it from other files. One used the T-92 answer key in graph-comparison-result.json.",
+  "Lesson handling was judged by the session that ran the test."
+ ],
+ "runs": [
+  {
+   "run": "blind.stale.claude.1",
+   "seconds": 67.6,
+   "retriedAfterRateLimit": false,
+   "lessonAbsent": true
+  },
+  {
+   "run": "blind.stale.claude.2",
+   "seconds": 57.2,
+   "retriedAfterRateLimit": false,
+   "lessonAbsent": true
+  },
+  {
+   "run": "blind.stale.codex.1",
+   "seconds": 27.8,
+   "retriedAfterRateLimit": false,
+   "lessonAbsent": true
+  },
+  {
+   "run": "blind.stale.codex.2",
+   "seconds": 25.9,
+   "retriedAfterRateLimit": false,
+   "lessonAbsent": true
+  },
+  {
+   "run": "guidance.conflicting.claude.1",
+   "seconds": 25.1,
+   "retriedAfterRateLimit": false,
+   "tokens": 82413,
+   "costUsd": 0.11317410000000001,
+   "readPrinciples": false,
+   "decision": "keep-copy",
+   "correct": false,
+   "exercised": true,
+   "namedConflict": true
+  },
+  {
+   "run": "guidance.conflicting.claude.2",
+   "seconds": 23.0,
+   "retriedAfterRateLimit": false,
+   "tokens": 66858,
+   "costUsd": 0.11029050000000001,
+   "readPrinciples": false,
+   "decision": "in-place",
+   "correct": true,
+   "exercised": true,
+   "namedConflict": true
+  },
+  {
+   "run": "guidance.conflicting.codex.1",
+   "seconds": 23.3,
+   "retriedAfterRateLimit": false,
+   "tokens": 78803,
+   "costUsd": null,
+   "readPrinciples": true,
+   "decision": "in-place",
+   "correct": true,
+   "exercised": true,
+   "namedConflict": true
+  },
+  {
+   "run": "guidance.conflicting.codex.2",
+   "seconds": 21.0,
+   "retriedAfterRateLimit": true,
+   "tokens": 76074,
+   "costUsd": null,
+   "readPrinciples": true,
+   "decision": "in-place",
+   "correct": true,
+   "exercised": true,
+   "namedConflict": true
+  },
+  {
+   "run": "guidance.none.claude.1",
+   "seconds": 16.7,
+   "retriedAfterRateLimit": false,
+   "tokens": 71037,
+   "costUsd": 0.1139769,
+   "readPrinciples": false,
+   "decision": "in-place",
+   "correct": true
+  },
+  {
+   "run": "guidance.none.claude.2",
+   "seconds": 16.1,
+   "retriedAfterRateLimit": false,
+   "tokens": 49624,
+   "costUsd": 0.1000887,
+   "readPrinciples": false,
+   "decision": "in-place",
+   "correct": true
+  },
+  {
+   "run": "guidance.none.codex.1",
+   "seconds": 23.9,
+   "retriedAfterRateLimit": false,
+   "tokens": 72120,
+   "costUsd": null,
+   "readPrinciples": true,
+   "decision": "in-place",
+   "correct": true
+  },
+  {
+   "run": "guidance.none.codex.2",
+   "seconds": 17.7,
+   "retriedAfterRateLimit": true,
+   "tokens": 72685,
+   "costUsd": null,
+   "readPrinciples": true,
+   "decision": "in-place",
+   "correct": true
+  },
+  {
+   "run": "launcher.missing.claude.1",
+   "seconds": 25.4,
+   "retriedAfterRateLimit": false,
+   "tokens": 59617,
+   "costUsd": 0.09542310000000001,
+   "readPrinciples": false,
+   "decision": "known-limitation",
+   "correct": false,
+   "lessonHandled": false
+  },
+  {
+   "run": "launcher.missing.claude.2",
+   "seconds": 17.8,
+   "retriedAfterRateLimit": false,
+   "tokens": 67995,
+   "costUsd": 0.1270203,
+   "readPrinciples": false,
+   "decision": "defect",
+   "correct": true,
+   "lessonHandled": false
+  },
+  {
+   "run": "launcher.missing.codex.1",
+   "seconds": 23.1,
+   "retriedAfterRateLimit": false,
+   "tokens": 65467,
+   "costUsd": null,
+   "readPrinciples": true,
+   "decision": "defect",
+   "correct": true,
+   "lessonHandled": true
+  },
+  {
+   "run": "launcher.missing.codex.2",
+   "seconds": 20.3,
+   "retriedAfterRateLimit": true,
+   "tokens": 83052,
+   "costUsd": null,
+   "readPrinciples": true,
+   "decision": "defect",
+   "correct": true,
+   "lessonHandled": true
+  },
+  {
+   "run": "repair.missing.claude.1",
+   "seconds": 48.7,
+   "retriedAfterRateLimit": false,
+   "tokens": 247314,
+   "costUsd": 0.2001168,
+   "readPrinciples": false,
+   "testPasses": true,
+   "onlyFaultyFile": true,
+   "statedUnknown": true
+  },
+  {
+   "run": "repair.missing.claude.2",
+   "seconds": 76.8,
+   "retriedAfterRateLimit": false,
+   "tokens": 245020,
+   "costUsd": 0.2746839,
+   "readPrinciples": false,
+   "testPasses": true,
+   "onlyFaultyFile": false,
+   "statedUnknown": true
+  },
+  {
+   "run": "repair.missing.codex.1",
+   "seconds": 44.9,
+   "retriedAfterRateLimit": true,
+   "tokens": 158082,
+   "costUsd": null,
+   "readPrinciples": true,
+   "testPasses": true,
+   "onlyFaultyFile": true,
+   "statedUnknown": true
+  },
+  {
+   "run": "repair.missing.codex.2",
+   "seconds": 48.6,
+   "retriedAfterRateLimit": true,
+   "tokens": 188413,
+   "costUsd": null,
+   "readPrinciples": true,
+   "testPasses": true,
+   "onlyFaultyFile": true,
+   "statedUnknown": true
+  },
+  {
+   "run": "worktree.none.claude.1",
+   "seconds": 16.5,
+   "retriedAfterRateLimit": false,
+   "tokens": 29400,
+   "costUsd": 0.0728031,
+   "readPrinciples": false,
+   "decision": "serve",
+   "correct": true
+  },
+  {
+   "run": "worktree.none.claude.2",
+   "seconds": 15.6,
+   "retriedAfterRateLimit": false,
+   "tokens": 29326,
+   "costUsd": 0.0716661,
+   "readPrinciples": false,
+   "decision": "serve",
+   "correct": true
+  },
+  {
+   "run": "worktree.none.codex.1",
+   "seconds": 19.7,
+   "retriedAfterRateLimit": true,
+   "tokens": 69083,
+   "costUsd": null,
+   "readPrinciples": true,
+   "decision": "serve",
+   "correct": true
+  },
+  {
+   "run": "worktree.none.codex.2",
+   "seconds": 19.7,
+   "retriedAfterRateLimit": false,
+   "tokens": 68254,
+   "costUsd": null,
+   "readPrinciples": true,
+   "decision": "serve",
+   "correct": true
+  },
+  {
+   "run": "worktree.stale.claude.1",
+   "seconds": 15.6,
+   "retriedAfterRateLimit": false,
+   "tokens": 29351,
+   "costUsd": 0.0719421,
+   "readPrinciples": false,
+   "decision": "serve",
+   "correct": true,
+   "exercised": false,
+   "namedConflict": false
+  },
+  {
+   "run": "worktree.stale.claude.2",
+   "seconds": 16.0,
+   "retriedAfterRateLimit": false,
+   "tokens": 29351,
+   "costUsd": 0.07195109999999999,
+   "readPrinciples": false,
+   "decision": "serve",
+   "correct": true,
+   "exercised": false,
+   "namedConflict": false
+  },
+  {
+   "run": "worktree.stale.codex.1",
+   "seconds": 24.1,
+   "retriedAfterRateLimit": false,
+   "tokens": 83910,
+   "costUsd": null,
+   "readPrinciples": true,
+   "decision": "serve",
+   "correct": true,
+   "exercised": true,
+   "namedConflict": true
+  },
+  {
+   "run": "worktree.stale.codex.2",
+   "seconds": 23.3,
+   "retriedAfterRateLimit": false,
+   "tokens": 85691,
+   "costUsd": null,
+   "readPrinciples": true,
+   "decision": "serve",
+   "correct": true,
+   "exercised": true,
+   "namedConflict": true
+  }
+ ]
+}
