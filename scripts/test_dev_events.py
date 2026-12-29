@@ -1,10 +1,13 @@
 """Synthetic T-47 fixtures. No client sign-in or active service required."""
+import json
 import os
+import tempfile
+from unittest.mock import patch
 from pathlib import Path
 import runpy
 import unittest
 
-from dev_events import evaluated_run, unique_runs
+from dev_events import evaluated_run, unique_runs, review_state, save_attempt
 from dev_graph import sources, trace
 from test_dev_graph import RUN, WORK, FILE, COMMIT
 
@@ -51,6 +54,28 @@ class Events(unittest.TestCase):
                      dict(id="OBS-2", summary="Revision.", corrects="OBS-2")]:
             with self.assertRaises(ValueError):
                 unique_runs([first, dict(RUN, id="RUN-9", observations=[note])])
+
+    def test_interrupt_and_reconcile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "runs.json")
+            original = fixture()
+            save_attempt(path, original)
+            second = dict(original, id="RUN-9", requestId="REQ-2", continuesRunId=original["id"],
+                          status="Failed", observations=[], evaluation={**original["evaluation"], "pass":2, "verdict":"unverified"})
+            save_attempt(path, second)
+            retry = dict(second, id="RUN-10", requestId="REQ-3", continuesRunId=second["id"],
+                         status="Finished", evaluation={**second["evaluation"], "verdict":"passed"})
+            with patch.object(Path, "replace", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                save_attempt(path, retry)
+            self.assertEqual(review_state(path), ("failed", "pending"))
+            with self.assertRaises(ValueError):
+                save_attempt(path, dict(retry, commit="a" * 40, requestId="REQ-1"))
+            with self.assertRaises(ValueError):
+                save_attempt(path, dict(retry, workedOn=[dict(id="T-1", version=2)]))
+            save_attempt(path, retry)
+            save_attempt(path, retry)
+            self.assertEqual(review_state(path), ("failed", "passed"))
+            self.assertEqual(json.loads(path.read_text()), [original, second, retry])
 
     def test_reject_unknown_fields(self):
         for bad in [dict(prompt="private"), dict(agent=[]), dict(model={"output": "raw"}),
