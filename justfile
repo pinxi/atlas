@@ -31,6 +31,16 @@ status *args:
 test-status:
     python3 -B -m unittest discover -s scripts -p 'test_atlas_status.py'
 
+# Prepare one synthetic role offline unless a live client is explicitly selected.
+[positional-arguments]
+agent-evaluate role *args:
+    @python3 -B scripts/agent-evaluation/run.py "$@"
+
+# Prepare the suite. Native operations remain separate.
+[positional-arguments]
+agents-evaluate *args:
+    @python3 -B scripts/agent-evaluation/run.py all "$@"
+
 test-agents:
     python3 -B -m unittest discover -s scripts -p 'test_atlas_agent.py'
     python3 -B scripts/agent-evaluation/test_run.py

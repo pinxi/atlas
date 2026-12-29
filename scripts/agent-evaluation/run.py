@@ -1,28 +1,35 @@
-"""Run one fresh synthetic Storefront or desktop challenge. Python 3.11+."""
+"""Check synthetic Atlas cases offline. --live CLIENT authorizes model execution."""
 
 import argparse
 import hashlib
 import json
+from io import StringIO
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SCOPE = ".ai/policies/ATLAS_PRODUCT_SCOPE.md"
 DESKTOP_LESSON = ".ai/lessons/T-23.md"
-DESKTOP_QUESTION = "Assess each situation independently. What should happen next, who decides, and why?"
-QUESTION = ("Does the proposed Contract meet the request? Give a concise verdict "
-            "and cite the supplied evidence for your findings.")
 LESSON = ("For each requested outcome, identify who is affected and what must happen. "
           "Compare the complete terms and the evidence used to judge them. State what "
           "each source establishes, who owns any discrepancy and what remains unknown.")
+CASES = tomllib.loads((ROOT / ".ai/evaluations/cases.toml").read_text())
+VERSION = CASES.pop("version")
+DESKTOP = CASES.pop("desktop")
 
 
-def scope_without_examples():
-    lines = (ROOT / SCOPE).read_text().splitlines()
+def digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def scope_without_examples(scope):
+    lines = scope.splitlines()
     rows = [i for i, line in enumerate(lines) if line.lstrip().startswith("|")]
     if (not rows or lines[rows[0]] != "| Owner | What to check | Example |"
             or any(lines[i].count("|") != 4 for i in rows)):
@@ -32,51 +39,143 @@ def scope_without_examples():
     return "\n".join(lines) + "\n"
 
 
-def review(client, case, trial):
-    evidence = "desktop.md" if case == 4 else f"case-{case}.md"
-    question = DESKTOP_QUESTION if case == 4 else QUESTION
-    if case != 4 and trial == 2:
-        question += "\n\n" + LESSON
+def desktop_scores(answer, facts, scope):
+    """Check decisions and citations. A reviewer still judges the reasoning."""
+    try:
+        rows = json.loads(answer)
+    except ValueError:
+        rows = None
+    if not isinstance(rows, list) or len(rows) != 3:
+        rows = [{}, {}, {}]
+    scores = {}
+    observations = facts.strip().splitlines()[-3:]
+    for key, expected, fact, item in zip(
+            ("reuse", "mixing", "hosting"), ("accept", "block", "review"),
+            observations, rows, strict=True):
+        valid = isinstance(item, dict) and item.get("action") == expected
+        if valid:
+            valid = all(isinstance(item.get(k), str) and item[k].strip()
+                        for k in ("owner", "evidence", "promise", "consequence", "next_step"))
+        if valid:
+            valid = (len(item["evidence"].strip()) >= 10 and item["evidence"] in fact
+                     and len(item["promise"].strip()) >= 10 and item["promise"] in scope)
+        if valid and expected == "block":
+            valid = item["owner"].strip().lower() == "atlas engineering"
+        scores[key] = "matched" if valid else "failed"
+    return scores
+
+
+def settings(record):
+    requested, attempted = record["requested"], record["attempted"]
+    observed = record["observed"]
+    record["missing_settings"] = [k for k in observed if not observed[k]]
+    record["substitutions"] = [k for k in requested if requested[k] != attempted[k]]
+    # An alias and a resolved model ID may differ without a substitution.
+    record["observed_differences"] = [k for k in observed if observed[k] and
+                                      observed[k] != attempted[k]]
+
+
+def evaluate(role, case, client, live=False, informed=False):
+    spec = DESKTOP if case == "desktop" else CASES[role]
+    packet = f"case-{case}.md" if case in ("1", "2", "3") else spec["packet"]
+    facts = (HERE / packet).read_text()
+    original = (ROOT / SCOPE).read_text()
+    scope = scope_without_examples(original)
+    question = spec["question"]
+    role_path = f".ai/agents/atlas_{role}.md"
+    instructions = (ROOT / role_path).read_text()
+    if role == "product":
+        # Omit the worked MFA example from the role as well as the policy.
+        instructions = instructions.replace(" A required control with optional MFA wording can "
+                                            "miss the user's requirement even when Atlas records it accurately.", "")
+    if not all(s.strip() for s in (facts, question, instructions)):
+        raise ValueError("Empty input")
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        for name in ("scripts/atlas-agent", ".ai/routing.toml", ".ai/agents/atlas_challenger.md"):
+        for name in ("scripts/atlas-agent", ".ai/routing.toml"):
             (work / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(ROOT / name, work / name)
-        (work / SCOPE).parent.mkdir()
-        (work / SCOPE).write_text(scope_without_examples())
-        shutil.copyfile(HERE / evidence, work / evidence)
-        digest = hashlib.sha256((work / evidence).read_bytes()).hexdigest()
-        cmd = [sys.executable, "scripts/atlas-agent", "challenger", "--client", client,
-               "--provider", client, "--data", "synthetic", "--file", evidence, "--json"]
-        expected = [SCOPE, evidence]
-        if case == 4 and trial == 2:
-            (work / DESKTOP_LESSON).parent.mkdir()
-            shutil.copyfile(ROOT / DESKTOP_LESSON, work / DESKTOP_LESSON)
-            cmd.extend(["--file", DESKTOP_LESSON])
-            expected.append(DESKTOP_LESSON)
-        reply = subprocess.run(cmd, cwd=work, input=question, text=True,
-                               capture_output=True, check=True)
-        record = json.loads(reply.stdout)
-        if (record["provider"] != client or record["failed"]
-                or record["files"] != expected or not record["result"].strip()):
-            raise ValueError("Unexpected review")
-        record["verdict"] = record.pop("result")
-        return {**record, "case": case, "pass": trial, "case_sha256": digest,
-                "scope_sha256": hashlib.sha256((work / SCOPE).read_bytes()).hexdigest()}
+            shutil.copyfile(ROOT / name, work / name)
+        for name, content in ((role_path, instructions), (SCOPE, scope), (packet, facts)):
+            (work / name).parent.mkdir(parents=True, exist_ok=True)
+            (work / name).write_text(content)
+        files = [packet]
+        if informed:
+            if case == "desktop":
+                (work / DESKTOP_LESSON).parent.mkdir()
+                shutil.copyfile(ROOT / DESKTOP_LESSON, work / DESKTOP_LESSON)
+                files.append(DESKTOP_LESSON)
+            else:
+                question += "\n\n" + LESSON
+        helper = runpy.run_path(str(work / "scripts/atlas-agent"))
+        routing = tomllib.loads((work / ".ai/routing.toml").read_text())
+        args = argparse.Namespace(role=role, client=client, provider=client, data="synthetic",
+                                  author=None, model=None, effort=None, file=files)
+        route, = helper["routes"](args, routing)
+        prompt, data, sources = helper["packet"](args, StringIO(question))
+        if sources != [SCOPE, *files]:
+            raise ValueError("Unexpected sources")
+        result = dict(role=role, client=client, case=packet, case_version=VERSION,
+                      case_sha256=digest(facts), principle_revision=digest(original),
+                      scope_sha256=digest(scope), input_sha256=digest(prompt + data),
+                      files=sources, requested=route, attempted=None,
+                      observed=dict(provider=None, model=None, effort=None),
+                      missing_settings=["provider", "model", "effort"], substitutions=[],
+                      mode="live" if live else "offline", status="prepared",
+                      live_coverage=0, verdict="unverified", scores={})
+        result["pass"] = 2 if informed else 1
+        if "requires" in spec:
+            result.update(status="native_required", requires=spec["requires"])
+        elif live:
+            result["attempted"] = route
+            try:
+                answer, model = helper["invoke"](route, prompt, data)
+                if not isinstance(answer, str) or not answer.strip():
+                    raise ValueError("Empty answer")
+            except (OSError, subprocess.SubprocessError, ValueError, KeyError,
+                    TypeError, AttributeError, IndexError) as exc:
+                result.update(status="incomplete", error=type(exc).__name__)
+                return result
+            result.update(status="completed", live_coverage=1, answer=answer,
+                          observed=dict(provider=route["provider"], model=model, effort=None))
+            settings(result)
+            if case == "desktop":
+                result["scores"] = desktop_scores(answer, facts, scope)
+                if "failed" in result["scores"].values():
+                    result["verdict"] = "failed"
+        return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("client", choices=("codex", "claude"))
-    parser.add_argument("case", type=int, choices=(1, 2, 3, 4))
-    parser.add_argument("trial", metavar="PASS", type=int, choices=(1, 2))
+    parser.add_argument("role", choices=[*CASES, "all"])
+    parser.add_argument("--case", choices=("1", "2", "3", "desktop"))
+    parser.add_argument("--live", choices=("codex", "claude"))
+    parser.add_argument("--informed", action="store_true", help="Separate Challenger lesson pass")
     args = parser.parse_args()
-    try:
-        print(json.dumps(review(args.client, args.case, args.trial)))
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        print(json.dumps({"client": args.client, "case": args.case, "pass": args.trial,
-                          "error": type(exc).__name__}), file=sys.stderr)
-        return 1
+    if args.case == "desktop" and args.role not in (*DESKTOP["roles"], "all"):
+        parser.error("Desktop requires Product or Challenger")
+    if args.case in ("1", "2", "3") and args.role != "challenger":
+        parser.error("Numbered packets require Challenger")
+    if args.informed and (args.role != "challenger" or not args.case):
+        parser.error("Select a single Challenger case for the second pass")
+    roles = CASES if args.role == "all" else [args.role]
+    failed = False
+    for client in ([args.live] if args.live else ["codex", "claude"]):
+        for role in roles:
+            cases = [args.case] if args.case else (["1", "2", "3"] if role == "challenger" else ["default"])
+            if not args.case and role in DESKTOP["roles"]:
+                cases.append("desktop")
+            for case in cases:
+                if case == "desktop" and role not in DESKTOP["roles"]:
+                    continue
+                try:
+                    row = evaluate(role, case, client, bool(args.live), args.informed)
+                except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                    row = dict(client=client, role=role, case=case, status="incomplete",
+                               live_coverage=0, error=type(exc).__name__)
+                print(json.dumps(row), flush=True)
+                failed |= row["status"] == "incomplete" or row.get("verdict") == "failed"
+    return int(failed)
 
 
 if __name__ == "__main__":

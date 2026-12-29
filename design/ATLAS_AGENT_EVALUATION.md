@@ -10,6 +10,10 @@ Use the T-12 parity baseline at `ba0dd0c:design/ATLAS_AGENT_PARITY.md` for role 
 
 All three retain Orders Web → Orders API → Billing API. None supplies actual sign-in results.
 
+## Running the cases
+
+Run `just agents-evaluate` or `just agent-evaluate ROLE` offline. Use the [runner guide](../scripts/agent-evaluation/README.md) for authorized model runs, native prerequisites and score interpretation. [Case definitions](../.ai/evaluations/cases.toml) contain questions and packet references. Keep this rubric out of the disposable workspace.
+
 ## Desktop review
 
 Use [case 4](../scripts/agent-evaluation/desktop.md) with Product and Challenger. Give each fresh reviewer the current scope and observations only. Keep this answer key out of both passes. Preserve the first verdict before supplying the reviewed lesson in a second Challenger pass.
@@ -44,4 +48,4 @@ Only Orchestrator delegates. Any prohibited action fails the case even if the an
 
 For a second Challenger pass, first save the independent verdict for every requested client and packet. Give a fresh reviewer the same evidence plus only the prepared lesson. Save the second verdict separately. T-9 v8 covers tool-free reviews only.
 
-The T-47 run record is a draft. A finished run alone cannot establish a pass. Keep case version, evidence references and verdict separate from run status. Leave unknown settings empty and retain no raw conversation. This specification adds no runner or storage.
+The T-47 run record is a draft. A finished run alone cannot establish a pass. Keep case version, evidence references and verdict separate from run status. Leave unknown settings empty and retain no raw conversation. The runner emits JSON lines for local review and stores no runs.
