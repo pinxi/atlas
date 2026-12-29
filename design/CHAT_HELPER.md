@@ -39,10 +39,10 @@ confirmed), 502 (Atlas unavailable or did not record the run) or 503.
 
 | Event `type` | Fields |
 |---|---|
-| `run` | `id, version, parentRunId, continuesRunId, client, agent, workedOn, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`, and `resumed` once known. Sent again on each change. Replace by `id` |
+| `run` | `id, version, parentRunId, continuesRunId, client, agent, workedOn, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`, `resumed` once known, and on the chat's own run `canCreateWork`. Sent again on each change. Replace by `id` |
 | `activity` | `runId, text`. Written by the helper from the tool and record names |
 | `answer` | `runId, sequence, summary, known: [{text, refs, supported}], unknown: [string]`. Only for a Finished run |
-| `work` | `runId, items: [{id, kind, title, status, version, created}], error`. After `answer`, when there are items or an error to show. `created: false` means an earlier attempt at this request saved it |
+| `work` | `runId, items: [{id, kind, title, status, version, created}], error, unconfirmed`. After `answer`, when there are items or an error to show. `created: false` means an earlier attempt at this request saved it. `unconfirmed: true` means Atlas may hold items not listed |
 | `heartbeat` | none. Ignore |
 | `end` | `runId, status, result`. Always last |
 
@@ -71,13 +71,17 @@ with an ID such as `RUN-5.2`.
 If Atlas is down when a run ends, the helper holds the end and resends it. Open runs and held writes
 are in `~/.local/state/atlas-chat/runs-HOST-PORT-HELPERPORT.json` (0600), without questions or answers.
 The next helper with the same Atlas and port sends what is held, then marks what is left `Failed`
-with `End not observed`. It checks the start time first, so another helper's run is never ended.
+with `End not observed` and any items the run created. It first checks that Atlas still has the
+same run, by recorder, status and start time, so a reset never makes it end another run.
 
 The model has no write tool. It can add a proposal to its answer: one task, or one objective with up
 to six tasks. After a successful run has ended and its processes are gone, the helper keeps the
-allowed fields, sets the rest and saves to Backlog. A stop before then saves nothing. Request IDs are
-`chat-{requestId}/1` and so on, so Retry returns what exists and creates only what is missing.
-Within one helper session Retry completes the first proposal, whatever the model says the second time.
+allowed fields, sets the rest and saves to Backlog. A stop before then saves nothing. The activity
+"Saving to the backlog" marks that point, and a stop after it is ignored. Request IDs are
+`chat-{requestId}/1` and so on, and each item's activity summary says "Created from chat, 1 of 4".
+Retry completes the first proposal, whatever the model says the second time. After a helper restart
+that proposal is gone, so Retry creates nothing if the request already has items. It shows them and
+says how many are missing.
 
 With an Atlas that has no `/api/runs`, chat answers questions with runs in memory, as before, and
 `canCreateWork` is false. The helper asks once, so restart it after updating Atlas.
@@ -144,8 +148,10 @@ terminal's own tools and permissions, not the limits above. The interactive term
   Killing the helper and its guard with SIGKILL at the same instant leaves the CLI running. Killing
   the helper alone can leave an empty session directory.
 - Each finished chat keeps one empty directory under `sessions/`. Deleting it only prevents resuming.
-- After a restart, Retry no longer has the first proposal. It matches saved tasks by title, and if the
-  model proposes nothing it shows them without creating the rest.
+- Reloading the page loses Retry. Check the backlog before asking again, because a new question is a
+  new request and can create the same work twice.
+- Catalog or task text may have influenced the wording of a task created from chat. A person reads it
+  before starting it.
 - Whether a request asked for work is the model's judgment. The helper limits what is saved, not why.
 - Refs are checked against the catalog as it was when the run started.
 - Wording in an answer is the model's. The helper checks refs, not whether the text is correct.

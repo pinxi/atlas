@@ -749,7 +749,7 @@ class Events(Case):
             by_type.setdefault(event["type"], []).append(event)
         for event in by_type["run"]:
             self.assertEqual(set(event), {
-                "type", "id", "version", "workedOn", "parentRunId", "continuesRunId", "client",
+                *([] if event["parentRunId"] else ["canCreateWork"]), "type", "id", "version", "workedOn", "parentRunId", "continuesRunId", "client",
                 "agent", "status",
                 "startedAt", "endedAt", "model", "requestedModel", "requestedEffort", "result"})
         first = events[0]
@@ -1145,10 +1145,11 @@ class Work(Case):
                    "requestId": "x", "tasks": []}
         events = self.run_to_end(proposing(
             hostile, got("w0", returned("Application/risk#api"))))
-        self.assertEqual([e["type"] for e in events[-4:]], ["answer", "work", "run", "end"])
+        self.assertEqual([e["type"] for e in events[-4:]], ["activity", "work", "run", "end"])
         event = self.work(events)
         item, = self.atlas.items.values()
-        self.assertEqual(event, {"type": "work", "runId": "RUN-1", "error": "", "items": [{
+        self.assertEqual(event, {"type": "work", "runId": "RUN-1", "error": "", "unconfirmed": False,
+                                 "items": [{
             "id": "T-1", "kind": "task", "title": item["title"], "status": "Backlog",
             "version": 1, "created": True}]})
         self.assertLessEqual(len(item["title"]), 150)
@@ -1162,7 +1163,7 @@ class Work(Case):
         body, = [b for path, b in self.atlas.bodies if path == "/api/work"]
         self.assertEqual({k: v for k, v in body.items() if k != "item"}, {
             "requestId": "chat-request-1/1", "actor": "atlas_orchestrator", "kind": "task",
-            "expected": 0, "summary": "Created from chat", "provider": "claude",
+            "expected": 0, "summary": "Created from chat, 1 of 1", "provider": "claude",
             "model": "claude-fake", "runId": "RUN-1"})
         self.assertEqual(self.atlas.runs["RUN-1"]["result"], "Answered. Created T-1")
         # Creating an item is not working on it.
@@ -1235,34 +1236,129 @@ class Work(Case):
         self.assertEqual([i["created"] for i in event["items"]], [True] * 4)
         self.assertEqual((len(self.atlas.items), event["error"]), (4, ""))
 
-    def test_partial_save_is_reported_and_retry_completes_it(self):
-        for restarted in (False, True):
-            with self.subTest(restarted=restarted):
-                if not restarted:
-                    self.start(saving=1.0)
-                before = len(self.atlas.items)
-                rid = f"request-partial-{restarted}"
-                self.atlas.refuse = lambda path, body: (
-                    path == "/api/work" and body["requestId"].endswith("/3"))
-                self.plan(proposing(OBJECTIVE))
-                events = self.events(request_id=rid)
-                event = self.work(events)
-                self.assertEqual(len(event["items"]), 2)
-                self.assertRegex(event["error"], "Saved 2 of 4. Atlas did not confirm")
-                self.assertEqual(events[-1]["status"], "Finished")
-                self.assertIn("Some work was not saved", events[-1]["result"])
-                self.atlas.refuse = lambda path, body: False
-                if restarted:
-                    self.end_helper()
-                    self.restart()
-                    tasks = [OBJECTIVE["tasks"][1], TASK, OBJECTIVE["tasks"][0]]
-                    self.plan(proposing({**OBJECTIVE, "tasks": tasks}))
-                else:
-                    self.plan(ANSWER)  # The model sees the items and proposes nothing.
-                event = self.work(self.events(request_id=rid))
-                self.assertEqual([(i["created"], i["kind"]) for i in event["items"]], [
-                    (False, "task"), (False, "task"), (True, "task"), (True, "objective")])
-                self.assertEqual((event["error"], len(self.atlas.items)), ("", before + 4))
+    def interrupted(self, first, at):
+        """A run whose item number `at` Atlas never answers."""
+        self.start(saving=1.0)
+        self.atlas.refuse = lambda path, body: (
+            path == "/api/work" and body["requestId"].endswith(f"/{at}"))
+        self.plan(proposing(first))
+        events = self.events(request_id="request-A")
+        self.atlas.refuse = lambda path, body: False
+        return events
+
+    def test_retry_completes_the_first_proposal(self):
+        events = self.interrupted(OBJECTIVE, 3)
+        event = self.work(events)
+        self.assertEqual(([i["id"] for i in event["items"]], event["unconfirmed"]),
+                         (["T-1", "T-2"], True))
+        self.assertNotRegex(event["error"], "[0-9]")
+        self.assertEqual(events[-1]["result"],
+                         "Answered. Created T-1, T-2. Some work was not confirmed")
+        # The first proposal wins over a reworded one and over none.
+        self.plan(proposing({**OBJECTIVE, "tasks": [TASK, OBJECTIVE["tasks"][0]]}))
+        event = self.work(self.events(request_id="request-A"))
+        self.assertEqual([i["created"] for i in event["items"]], [False, False, True, True])
+        self.assertEqual([i["title"] for i in self.atlas.items.values()],
+                         ["Step one", "Step two", "Step three", OBJECTIVE["title"]])
+        self.assertEqual((event["error"], event["unconfirmed"]), ("", False))
+        self.assertEqual([a["summary"] for a in self.atlas.activity],
+                         [f"Created from chat, {n} of 4" for n in (1, 2, 3, 4)])
+
+    def test_after_a_restart_a_retry_creates_nothing_more(self):
+        self.interrupted(OBJECTIVE, 3)
+        self.end_helper()
+        self.restart()
+        steps = OBJECTIVE["tasks"]
+        for plan in (proposing({**OBJECTIVE, "tasks": [steps[1], steps[2], TASK]}),
+                     proposing(TASK), proposing({**TASK, "title": ""}), ANSWER):
+            self.plan(plan)
+            event = self.work(self.events(request_id="request-A"))
+            self.assertEqual([(i["id"], i["created"]) for i in event["items"]],
+                             [("T-1", False), ("T-2", False)])
+            self.assertEqual((event["error"], event["unconfirmed"]), (
+                "Saved 2 of 4 before the helper restarted. Ask for the missing ones by name.",
+                False))
+        self.assertEqual(len(self.atlas.activity), 2)
+
+    def test_unconfirmed_saves_state_no_count(self):
+        self.start(saving=1.0)
+        real = self.atlas.post_work
+
+        def post(body):  # Saved, but the answer is lost and Atlas goes away.
+            result = real(body)
+            self.atlas.down = True
+            return result
+
+        self.atlas.post_work, self.atlas.lose = post, ["/api/work"]
+        self.plan(proposing(TASK))
+        event = self.work(self.events(request_id="request-A"))
+        self.assertEqual((event["items"], event["unconfirmed"]), ([], True))
+        self.assertNotRegex(event["error"], "[0-9]|Nothing")
+        self.atlas.down = False
+        event = self.work(self.events(request_id="request-A"))
+        self.assertEqual(([i["created"] for i in event["items"]], event["unconfirmed"]),
+                         ([False], False))
+        self.assertEqual(len(self.atlas.items), 1)
+
+    def test_a_failed_lookup_is_unconfirmed(self):
+        self.interrupted(OBJECTIVE, 2)
+        self.end_helper()
+        self.restart(saving=1.0)
+        real, reads = self.atlas.get_work, []
+
+        def get(query):
+            reads.append(query)
+            return real(query) if len(reads) == 1 else (400, "Unreadable")
+
+        self.atlas.get_work = get
+        self.plan(proposing(TASK))
+        event = self.work(self.events(request_id="request-A"))
+        self.assertEqual((event["items"], event["unconfirmed"]), ([], True))
+        self.assertEqual(len(self.atlas.items), 1)
+        # A later Retry still knows that the first proposal is gone.
+        self.atlas.get_work = real
+        self.assertIn("Saved 1 of 4", self.work(self.events(request_id="request-A"))["error"])
+        self.assertEqual(len(self.atlas.items), 1)
+
+    def test_a_refused_item_has_a_count(self):
+        self.start()
+        real = self.atlas.post_work
+        self.atlas.post_work = lambda body: (
+            (400, "Invalid") if body["requestId"].endswith("/2") else real(body))
+        self.plan(proposing(OBJECTIVE))
+        event = self.work(self.events())
+        self.assertEqual(event["unconfirmed"], False)
+        self.assertIn("Saved 1 of 4. Atlas refused the rest (400)", event["error"])
+
+    def test_a_stop_while_saving_is_ignored(self):
+        self.start()
+        answers = []
+
+        def refuse(path, body):
+            if path == "/api/work" and body["requestId"].endswith("/2") and not answers:
+                answers.append(threading.Thread(target=lambda: answers.append(self.stop("RUN-1"))))
+                answers[0].start()
+                self.until(lambda: any(a["stop"].is_set() for a in self.helper.active.values()))
+            return False
+
+        self.atlas.refuse = refuse
+        self.plan(proposing(OBJECTIVE))
+        events = self.events()
+        answers[0].join(10)
+        self.assertEqual((answers[1][0], answers[1][1]["status"]), (200, "Finished"))
+        self.assertEqual((len(self.atlas.items), events[-1]["status"]), (4, "Finished"))
+        self.assertEqual([e.get("text", e["type"]) for e in events[-5:]],
+                         ["answer", "Saving to the backlog", "work", "run", "end"])
+
+    def test_run_events_say_whether_work_can_be_created(self):
+        self.start()
+        self.atlas.down = True
+        self.assertIs(self.helper.status()["canCreateWork"], False)  # What a page may have cached.
+        self.atlas.down = False
+        self.plan(ANSWER)
+        events = self.events()
+        self.assertEqual([e["canCreateWork"] for e in events if e["type"] == "run"], [True, True])
+        self.assertNotIn("Saving to the backlog", [e.get("text") for e in events])
 
     def test_work_item_scope(self):
         self.atlas.items["T-1"] = {**Atlas.ITEM, "id": "T-1", "version": 3, "title": "Old task",
@@ -1423,6 +1519,50 @@ class Recovery(Case):
         self.events()
         self.atlas.refuse = lambda path, body: False
         self.until(lambda: self.atlas.statuses() == ["Finished"])
+
+    def test_a_held_write_never_reaches_another_run(self):
+        for restarted in (True, False):
+            with self.subTest(restarted=restarted):
+                if hasattr(self, "helper"):
+                    self.end_helper()
+                self.start()
+                self.atlas.runs.clear()
+                self.atlas.run_requests.clear()
+                self.plan(ANSWER)
+                self.atlas.refuse = lambda path, body: "status" in body.get("run", {})
+                self.events()
+                version = self.atlas.runs["RUN-1"]["version"]
+                self.assertTrue(self.state().exists())
+                if restarted:
+                    self.end_helper()
+                # Atlas is reset and gives the ID to a run of another session.
+                with self.atlas.lock:
+                    self.atlas.runs["RUN-1"] = other = {
+                        **Atlas.RUN, "id": "RUN-1", "version": version, "recorder": "session",
+                        "client": "codex", "startedAt": "2020-01-01T00:00:00Z"}
+                    self.atlas.run_requests.clear()
+                expected = dict(other)
+                self.atlas.refuse = lambda path, body: False
+                if restarted:
+                    self.restart()
+                self.until(lambda: not self.helper.store.queue and not self.helper.store.runs)
+                self.assertEqual(self.atlas.runs, {"RUN-1": expected})
+
+    def test_a_leftover_run_names_what_it_saved(self):
+        self.start()
+        record = self.helper.can_save() and self.helper.new_run("atlas_orchestrator")
+        saver = chat.WorkSaver(self.atlas.url, "request-A", record, 5)
+        for number in (1, 2):
+            saver.create(number, 4, "task", {"title": f"Step {number}", "status": "Backlog"})
+        # Evidence the page saves later is not something the run created.
+        self.atlas.post_work({"requestId": "chat-evidence-RUN-1", "actor": "Explorer",
+                              "kind": "task", "expected": 1, "summary": "", "runId": "RUN-1",
+                              "item": {"id": "T-1", "evidence": "x"}})
+        self.end_helper(clean=False)
+        self.restart()
+        self.until(lambda: self.atlas.statuses() == ["Failed"])
+        self.assertEqual(self.atlas.runs["RUN-1"]["result"],
+                         "End not observed. Created T-1 and T-2, 2 of 4")
 
     def test_lost_answer_to_an_end(self):
         self.start()
@@ -1604,6 +1744,7 @@ class OlderAtlas(Case):
         events = self.events()
         self.assertEqual([e["type"] for e in events[-3:]], ["answer", "run", "end"])
         self.assertEqual((events[0]["id"], events[0]["version"]), ("RUN-1", 0))
+        self.assertIs(events[0]["canCreateWork"], False)
         seen = self.read("seen")
         self.assertNotIn(chat.FIND_WORK, seen["argv"])
         prompt = seen["argv"][seen["argv"].index("--system-prompt") + 1]
