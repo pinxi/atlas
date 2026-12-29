@@ -45,6 +45,14 @@ test-agents:
     python3 -B -m unittest discover -s scripts -p 'test_atlas_agent.py'
     python3 -B scripts/agent-evaluation/test_run.py
 
+# Start the local helper for the web chat. Set ATLAS_URL for another Atlas. Ctrl-C stops it.
+[positional-arguments]
+chat *args:
+    @python3 -B scripts/atlas-chat --data synthetic "$@"
+
+test-chat:
+    python3 -B scripts/test_atlas_chat.py
+
 e2e:
     #!/bin/sh
     set -eu

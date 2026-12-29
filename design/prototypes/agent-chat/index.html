@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas agent chat · Prototype</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../../web/src/style.css">
+  <link rel="stylesheet" href="../../../web/src/enterprise/tasks.css">
+  <link rel="stylesheet" href="../../../web/src/enterprise/explorer.css">
+  <link rel="stylesheet" href="../../../web/src/enterprise/shell.css">
+  <link rel="stylesheet" href="chat.css">
+</head>
+<body>
+  <div class="proto">
+    <span><strong>Prototype</strong> · Synthetic data, scripted replies. Nothing is saved: reloading resets chats and tasks.</span>
+    <details id="proto-menu">
+      <summary>Screens</summary>
+      <div class="proto-menu">
+        <a href="#entities/Platforms/enterprise-architecture/current/inventory">Enterprise Architecture</a>
+        <a href="#entities/Platforms/risk/current/inventory">Market Risk</a>
+        <a href="#tasks/backlog/T-205">Task, not started</a>
+        <a href="#tasks/backlog/T-204">Task with history</a>
+        <a href="#tasks/OBJ-21">Objective and shared notes</a>
+        <a href="#entities/Platforms/risk/current/inventory?chat=running">Running agents</a>
+        <a href="#entities/Platforms/risk/current/inventory?chat=failed">Failed run</a>
+        <a href="#entities/Platforms/risk/current/inventory?chat=stopped">Stopped run</a>
+        <a href="#entities/Platforms/risk/current/inventory?chat=codex">Codex, specialists not reported</a>
+        <a href="#entities/Platforms/risk/current/inventory?chat=request">Request becomes a task</a>
+        <a href="#entities/Platforms/enterprise-architecture/current/inventory?chat=question">Question creates no task</a>
+        <a href="#tasks/backlog?chat=filter">Backlog filter, proposed</a>
+        <a href="#tasks/backlog?chat=filter-failed">Backlog filter, failed</a>
+        <a href="#tasks/backlog?chat=filter-zero">Backlog filter, no matches</a>
+        <a href="#entities/Platforms/risk/current/inventory?helper=off">Local helper off</a>
+        <label><input type="checkbox" id="fail-next"> Make the next apply fail</label>
+      </div>
+    </details>
+    <span id="notice" role="status"></span>
+  </div>
+  <div class="ex atlas" id="app"></div>
+  <div class="sr-only" id="live" aria-live="polite"></div>
+  <noscript>This prototype needs JavaScript.</noscript>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
