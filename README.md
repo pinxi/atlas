@@ -10,6 +10,8 @@ Open **Contracts → Orders Secrets Rotation → Dependencies**. Follow the prop
 
 ## Work with the agent team
 
+Read the [shared product principles](.ai/policies/ATLAS_PRODUCT_SCOPE.md) or run `just principles`. Ask Codex or Claude, “Review Trusted desktop for a shared pilot and propose an adjustment.” Review the proposed wording and consequences before approving a change.
+
 In Codex ask `atlas_orchestrator` to assess Okta adoption, or start `claude --agent atlas-orchestrator` and give it the same objective. Resume by objective ID in either client. Saving work never starts a background run.
 
 Use **Task manager** on the right of any directory to create or edit tasks and objectives. On a record or small screen, select **Tasks** in the top bar. Open the full [Tasks workspace](http://localhost:8080/#tasks) for evidence, activity and the backlog.

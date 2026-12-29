@@ -50,6 +50,17 @@ else:
                                 self.assertNotIn(example.strip(), result["verdict"])
                         elif line:
                             self.assertIn(line, artifacts[run.SCOPE])
+            blind = run.review(client, 4, 1)
+            informed = run.review(client, 4, 2)
+            self.assertEqual(blind["case_sha256"], informed["case_sha256"])
+            self.assertEqual(blind["scope_sha256"], informed["scope_sha256"])
+            first = json.loads(blind["verdict"])
+            second = json.loads(informed["verdict"])
+            self.assertEqual(set(first["artifacts"]), {run.SCOPE, "desktop.md"})
+            self.assertIn("Trusted desktop", first["artifacts"][run.SCOPE])
+            self.assertEqual(second["artifacts"].pop(run.DESKTOP_LESSON),
+                             (run.ROOT / run.DESKTOP_LESSON).read_text())
+            self.assertEqual(first, second)
             stub.unlink()
 
     def test_sources(self):

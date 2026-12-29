@@ -60,6 +60,7 @@ class Routing(unittest.TestCase):
             codex = tomllib.loads((root / f".codex/agents/atlas-{role}.toml").read_text())
             claude = root / f".claude/agents/atlas-{role}.md"
             self.assertTrue((root / prompt).is_file())
+            self.assertIn(".ai/policies/ATLAS_PRODUCT_SCOPE.md", (root / prompt).read_text())
             self.assertEqual(codex["name"], "atlas_" + role)
             self.assertIn(prompt, codex["developer_instructions"])
             self.assertIn(f"name: atlas-{role}\n", claude.read_text())

@@ -29,6 +29,18 @@ python3 -m venv "$pilot/venv"
 
 The script uses an ephemeral loopback port on a disposable Memgraph 3.15.0 container. Memgraph 3.6.0 failed on the text_search.search_all signature. Each MCP process gets a fresh home and config with capture connectors empty. Text recall must return only the corrected version and a second identity must get empty rows. The question is echoed in the response, so the test queries a different word from the marker.
 
+## Reviewed lesson
+
+Always consult the mandatory, version-controlled [product scope](../.ai/policies/ATLAS_PRODUCT_SCOPE.md). The [T-23 lesson](../.ai/lessons/T-23.md) is optional synthetic evidence explaining an earlier decision. If recall is missing, stale or inconsistent, follow the current rule. Bring a hosting or multi-user proposal to a human for review. Recall cannot revise policy.
+
+Run this check alone with the virtual environment above.
+
+```sh
+"$pilot/venv/bin/python" scripts/check-agent-memory.py --lesson
+```
+
+Sessions Graph creates only the fixed T-23 note in a new disposable instance. A fresh MCP client queries `launcher` and checks the path and full text in the returned rows. This verifies retrieval only. The check neither tests an agent's verdict nor supplies the lesson to a blind review.
+
 ## Recovery
 
 The same check creates a native snapshot of the disposable atlas_memory instance and copies it to a temporary directory. It removes that instance and its anonymous volumes before starting a second container. The target must have no nodes. Leave its schema empty too, because creating indexes first makes Memgraph reject recovery. Copy the original snapshot filename, give the container's database user ownership of that copy and recover without FORCE. A fresh MCP client must recall the correction and the prior version must remain available through the history API.
@@ -46,7 +58,7 @@ Run the additional check with signed-in Codex and Claude Code clients. Pass a se
 - The launcher compares Git common directories before configuring either operation. A fresh unrelated repository must fail both read and write selection and leave the graph unchanged.
 - Codex in this worktree and Claude in the second each create a synthetic lesson through MCP. Each starts a fresh session to recall the other lesson by subject. A successful answer must contain the other writer's random token, withheld from the reader prompt.
 - Distinct fake markers accompany the approved fields in the eight excluded input categories above. The check scans outgoing prompts, captured client output including recall, graph node and relationship properties, container logs and all files under the disposable pilot directory, including any logs or retry files. It does not induce retries or inspect provider infrastructure or global client logs.
-- The first Challenger pass receives a synthetic question, routing guidance and product scope through the tool-free review helper. The result must contain neither excluded markers nor either stored token.
+- The first Challenger pass receives a synthetic question, the [Storefront case](../scripts/agent-evaluation/case-1.md) and product scope through the tool-free review helper. The result must contain neither excluded markers nor either stored token.
 
 ## Known limit
 

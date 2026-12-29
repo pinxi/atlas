@@ -2,7 +2,7 @@
 
 ## Desktop scope
 
-Atlas is a proof of concept for one trusted developer on a local desktop. The [development memory pilot](AGENT_MEMORY.md) checks accidental project mixing. Authentication, authorization and protection against deliberate access by the same user are outside this scope. Revisit those requirements before hosting Atlas or sharing it between users.
+Apply [Trusted desktop](../.ai/policies/ATLAS_PRODUCT_SCOPE.md#shared-principles) to the [development memory pilot](AGENT_MEMORY.md). Check accidental project mixing and preserve the deliberate reuse observation when reporting results.
 
 ## Follow an Explorer request
 

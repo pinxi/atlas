@@ -1,5 +1,7 @@
 # Working with Atlas
 
+Apply the [shared product principles](.ai/policies/ATLAS_PRODUCT_SCOPE.md) before planning, assigning, implementing or judging work. On resume, recheck the current text. Supply it to tool-free reviewers. Keep lessons and expected verdicts out of blind reviews. A request to review a principle authorizes a proposal only.
+
 Help architects decide what changes, who is affected and which graph paths support that conclusion. Use one Explorer and one catalog. Keep human guidance brief. Update rules in place and remove superseded guidance. Git keeps history.
 
 ## Model and review

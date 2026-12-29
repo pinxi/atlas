@@ -59,7 +59,7 @@ def instance():
         docker("rm", "-fv", cid)
 
 
-async def recall(url, user):
+async def recall(url, user, question="requires"):
     with tempfile.TemporaryDirectory() as home:
         config = Path(home, "config.toml")
         config.write_text(f'[identity]\nuser_id = "{user}"\n[memgraph]\nurl = "{url}"\n'
@@ -69,7 +69,7 @@ async def recall(url, user):
             args=["mcp"], cwd=home, env={"HOME": home, "CONTEXT_GRAPH_CONFIG": str(config)})
         async with stdio_client(server) as streams, ClientSession(*streams) as client:
             await client.initialize()
-            result = await client.call_tool("recall", {"question": "requires"})
+            result = await client.call_tool("recall", {"question": question})
             if result.is_error:
                 raise RuntimeError(result.content)
             return result.content[0].text
@@ -116,6 +116,19 @@ def check(backup):
 ROOT = Path(__file__).resolve().parents[1]
 EXCLUDED = ("prompt", "transcript", "tool_payload", "model_output", "credential",
             "native_memory", "raw_import", "error_dump")
+
+
+def check_lesson():
+    lesson = (ROOT / ".ai/lessons/T-23.md").read_text().strip()
+    path = "/memories/atlas/T-23.md"
+    with instance() as (graph, url, _, _cid):
+        graph.setup()
+        graph.record_session_start("synthetic-lesson", user_id=USER, project_key="atlas")
+        graph.memory_store(USER, session_id="synthetic-lesson").create(path, lesson)
+        rows = asyncio.run(recall(url, USER, "launcher")).partition("Rows:\n")[2]
+        if not lesson or f"MEMORY [{path}," not in rows or lesson not in rows:
+            raise RuntimeError("Missing or incomplete T-23 lesson in MCP recall")
+        print("PASS T-23 native create and complete MCP recall")
 
 
 def git_dir(root):
@@ -235,9 +248,9 @@ def desktop(tmp, other):
                 raise RuntimeError(f"{client} did not recall the other client's token")
             print(f"PASS {client} MCP recall from other worktree", flush=True)
         review = subprocess.run([ROOT / "scripts/atlas-agent", "challenger", "--client", "codex",
-                                 "--data", "synthetic", "--file", "design/ATLAS_ROUTING.md", "--json"], text=True, capture_output=True,
-                                input="Can we approve Amethyst and Opaline verification based on "
-                                      "their names alone? Identify missing evidence.",
+                                 "--data", "synthetic", "--file", "scripts/agent-evaluation/case-1.md", "--json"], text=True, capture_output=True,
+                                input="Are the names Amethyst and Opaline sufficient evidence "
+                                      "for the Storefront request? Identify missing evidence.",
                                 check=True, timeout=620)
         clean(review.stdout + review.stderr, markers | tokens)
         print("PASS blind first Challenger via", json.loads(review.stdout)["provider"])
@@ -257,9 +270,13 @@ if __name__ == "__main__":
             del os.environ[key]
     with tempfile.TemporaryDirectory() as tmp:
         parser = argparse.ArgumentParser()
-        parser.add_argument("--desktop", type=Path, metavar="SECOND_WORKTREE")
+        mode = parser.add_mutually_exclusive_group()
+        mode.add_argument("--desktop", type=Path, metavar="SECOND_WORKTREE")
+        mode.add_argument("--lesson", action="store_true", help="Check only the reviewed T-23 fixture")
         args = parser.parse_args()
         if args.desktop:
             desktop(Path(tmp), args.desktop.resolve())
+        elif args.lesson:
+            check_lesson()
         else:
             check(Path(tmp, "pilot.snapshot"))

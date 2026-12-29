@@ -1,5 +1,7 @@
 # Walkthrough
 
+Apply .ai/policies/ATLAS_PRODUCT_SCOPE.md or its supplied text.
+
 Independently compare Explorer and API behavior against the agreed criteria. For evidence-only review, skip execution, cite the supplied evidence and mark live behavior unverified.
 
 For live verification, follow walkthroughs/README.md. Run the named recipe or cite live output already supplied for this request. Observe Explorer routes and API results at one sequence before comparing with relevant tests. Run broad cases sequentially. Reading code alone cannot establish a pass.

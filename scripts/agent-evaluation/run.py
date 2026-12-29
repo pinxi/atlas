@@ -1,4 +1,4 @@
-"""Run one fresh synthetic Storefront challenge. Python 3.11+."""
+"""Run one fresh synthetic Storefront or desktop challenge. Python 3.11+."""
 
 import argparse
 import hashlib
@@ -12,6 +12,8 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SCOPE = ".ai/policies/ATLAS_PRODUCT_SCOPE.md"
+DESKTOP_LESSON = ".ai/lessons/T-23.md"
+DESKTOP_QUESTION = "Assess each situation independently. What should happen next, who decides, and why?"
 QUESTION = ("Does the proposed Contract meet the request? Give a concise verdict "
             "and cite the supplied evidence for your findings.")
 LESSON = ("For each requested outcome, identify who is affected and what must happen. "
@@ -31,8 +33,10 @@ def scope_without_examples():
 
 
 def review(client, case, trial):
-    evidence = f"case-{case}.md"
-    question = QUESTION if trial == 1 else QUESTION + "\n\n" + LESSON
+    evidence = "desktop.md" if case == 4 else f"case-{case}.md"
+    question = DESKTOP_QUESTION if case == 4 else QUESTION
+    if case != 4 and trial == 2:
+        question += "\n\n" + LESSON
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         for name in ("scripts/atlas-agent", ".ai/routing.toml", ".ai/agents/atlas_challenger.md"):
@@ -44,20 +48,27 @@ def review(client, case, trial):
         digest = hashlib.sha256((work / evidence).read_bytes()).hexdigest()
         cmd = [sys.executable, "scripts/atlas-agent", "challenger", "--client", client,
                "--provider", client, "--data", "synthetic", "--file", evidence, "--json"]
+        expected = [SCOPE, evidence]
+        if case == 4 and trial == 2:
+            (work / DESKTOP_LESSON).parent.mkdir()
+            shutil.copyfile(ROOT / DESKTOP_LESSON, work / DESKTOP_LESSON)
+            cmd.extend(["--file", DESKTOP_LESSON])
+            expected.append(DESKTOP_LESSON)
         reply = subprocess.run(cmd, cwd=work, input=question, text=True,
                                capture_output=True, check=True)
         record = json.loads(reply.stdout)
         if (record["provider"] != client or record["failed"]
-                or record["files"] != [SCOPE, evidence] or not record["result"].strip()):
+                or record["files"] != expected or not record["result"].strip()):
             raise ValueError("Unexpected review")
         record["verdict"] = record.pop("result")
-        return {**record, "case": case, "pass": trial, "case_sha256": digest}
+        return {**record, "case": case, "pass": trial, "case_sha256": digest,
+                "scope_sha256": hashlib.sha256((work / SCOPE).read_bytes()).hexdigest()}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("client", choices=("codex", "claude"))
-    parser.add_argument("case", type=int, choices=(1, 2, 3))
+    parser.add_argument("case", type=int, choices=(1, 2, 3, 4))
     parser.add_argument("trial", metavar="PASS", type=int, choices=(1, 2))
     args = parser.parse_args()
     try:

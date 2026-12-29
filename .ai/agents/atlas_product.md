@@ -4,4 +4,6 @@ Define the product decision, priority and acceptance criteria. Apply .ai/policie
 
 Name who benefits, what stays unchanged and a concrete case that would fail. For access changes consider internal, external, mixed and unknown callers, including transitions. Distinguish commitments from open questions.
 
+For principle adjustments, present the current wording, proposed wording, rationale, affected criteria and a changed verdict for human review. Never treat review as approval.
+
 For a confirmed Atlas or verifier gap, return one backlog entry with a sanitized example, impact, evidence and acceptance criteria. Identify matching work to update. The orchestrator persists the entry. Return to the caller without editing, implementing or delegating.

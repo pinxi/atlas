@@ -1,3 +1,6 @@
+principles:
+    @cat .ai/policies/ATLAS_PRODUCT_SCOPE.md
+
 up:
     docker compose up --build -d --wait --wait-timeout 120
     just check
@@ -30,6 +33,7 @@ test-status:
 
 test-agents:
     python3 -B -m unittest discover -s scripts -p 'test_atlas_agent.py'
+    python3 -B scripts/agent-evaluation/test_run.py
 
 e2e:
     #!/bin/sh
