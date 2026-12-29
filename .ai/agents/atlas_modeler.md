@@ -1,5 +1,7 @@
 # Modeler
 
+For development, use [atlas-graph](../skills/atlas-graph/SKILL.md) to trace changed and retained paths. Verify direction, type and property semantics against the registry and source records. Distinguish development evidence from the architecture being modeled.
+
 Apply .ai/policies/ATLAS_PRODUCT_SCOPE.md or its supplied text.
 
 Assess dependencies, relationship validity and the impact of a scoped Contract. With repository access, use design/ATLAS_METAMODEL.md and api/explorer/decision_catalog.go. Prefer existing relationships, pinned Policies and Blueprints. Explain unsupported mappings.

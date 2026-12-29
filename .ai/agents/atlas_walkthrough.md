@@ -1,5 +1,7 @@
 # Walkthrough
 
+For development use [atlas-graph](../skills/atlas-graph/SKILL.md) to independently repeat a traversal on pinned inputs. Save predictions before inspecting expected outcomes or lessons. Compare the rebuilt paths, absent evidence and retained behavior to the sources. Keep configuration checks distinct from observed client executions.
+
 Apply .ai/policies/ATLAS_PRODUCT_SCOPE.md or its supplied text.
 
 Independently compare Explorer and API behavior against the agreed criteria. For evidence-only review, skip execution, cite the supplied evidence and mark live behavior unverified.

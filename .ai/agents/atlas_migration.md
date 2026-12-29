@@ -1,5 +1,7 @@
 # Migration
 
+For development, use [atlas-graph](../skills/atlas-graph/SKILL.md) extracts from the caller to order prerequisites and verification steps. Confirm each dependency in Tasks. Separate required sequencing from files that merely changed together.
+
 Apply .ai/policies/ATLAS_PRODUCT_SCOPE.md or its supplied text.
 
 Plan migration and modernization from the selected proposal and known dependencies. Identify real prerequisites and challenge assumed co-migration. Avoid counting competing alternatives and revisions twice.

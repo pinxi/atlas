@@ -5,11 +5,9 @@ import json
 import os
 from contextlib import contextmanager
 from pathlib import Path
-import socket
 import subprocess
 import sys
 import tempfile
-import time
 import uuid
 
 from mcp import ClientSession, StdioServerParameters
@@ -17,46 +15,23 @@ from mcp.client.stdio import stdio_client
 from memgraph_toolbox.api.memgraph import Memgraph
 from sessions_graph import SessionsGraph
 
+from disposable_memgraph import disposable, docker
+
 USER = "atlas-synthetic"
 NOTE = "/memories/atlas/verification.md"
 BEFORE = "Zirconia requires one check."
 AFTER = "Zirconia requires two checks."
 
 
-def docker(*args):
-    return subprocess.check_output(["docker", *args], text=True).strip()
-
-
 @contextmanager
 def instance():
-    # Only Docker's new container ID can select the target or be cleaned up.
-    cid = docker("run", "-d", "--name", f"atlas_memory_{uuid.uuid4().hex}",
-                 "-p", "127.0.0.1::7687", "memgraph/memgraph:3.15.0",
-                 "--telemetry-enabled=false")
-    try:
-        host, port = docker("port", cid, "7687/tcp").split(":")
-        if host != "127.0.0.1":
-            raise RuntimeError("Unexpected Docker binding")
-        for _ in range(100):
-            try:
-                with socket.create_connection((host, int(port)), timeout=1) as conn:
-                    conn.sendall(bytes.fromhex("6060b01700000004000000000000000000000000"))
-                    if conn.recv(4) == bytes.fromhex("00000004"):
-                        break
-            except OSError:
-                pass
-            time.sleep(0.2)
-        else:
-            raise RuntimeError("No Bolt handshake")
-        url = f"bolt://{host}:{port}"
+    with disposable() as (url, cid):
         db = Memgraph(url=url, username="", password="", database="")
         try:
             graph = SessionsGraph(db)
             yield graph, url, db, cid
         finally:
             db.close()
-    finally:
-        docker("rm", "-fv", cid)
 
 
 async def recall(url, user, question="requires"):
@@ -118,17 +93,30 @@ EXCLUDED = ("prompt", "transcript", "tool_payload", "model_output", "credential"
             "native_memory", "raw_import", "error_dump")
 
 
-def check_lesson():
+def check_lesson(other=None):
+    if other is not None:
+        require_second_worktree(other)
     lesson = (ROOT / ".ai/lessons/T-23.md").read_text().strip()
     path = "/memories/atlas/T-23.md"
+
+    def verify(answer):
+        rows = answer.partition("Rows:\n")[2]
+        if not lesson or f"MEMORY [{path}," not in rows or lesson not in rows:
+            raise RuntimeError("Missing or incomplete T-23 lesson in MCP recall")
+
     with instance() as (graph, url, _, _cid):
         graph.setup()
         graph.record_session_start("synthetic-lesson", user_id=USER, project_key="atlas")
         graph.memory_store(USER, session_id="synthetic-lesson").create(path, lesson)
-        rows = asyncio.run(recall(url, USER, "launcher")).partition("Rows:\n")[2]
-        if not lesson or f"MEMORY [{path}," not in rows or lesson not in rows:
-            raise RuntimeError("Missing or incomplete T-23 lesson in MCP recall")
-        print("PASS T-23 native create and complete MCP recall")
+        if other is None:
+            verify(asyncio.run(recall(url, USER, "launcher")))
+            print("PASS T-23 native create and complete MCP recall")
+            return
+        with tempfile.TemporaryDirectory() as tmp:
+            for client, root in (("codex", ROOT), ("claude", other)):
+                verify(native(client, root, url, Path(tmp, client),
+                              {"operation": "recall", "question": "launcher"}, {}, lesson_recall=True))
+                print(f"PASS {client} T-23 path and complete lesson in MCP tool result", flush=True)
 
 
 def git_dir(root):
@@ -137,7 +125,7 @@ def git_dir(root):
         text=True).strip()).resolve()
 
 
-def native(client, root, url, home, request, markers):
+def native(client, root, url, home, request, markers, *, lesson_recall=False):
     # Select the project before creating a client configuration for either operation.
     if git_dir(root) != git_dir(ROOT):
         raise ValueError("Unrelated repository")
@@ -147,6 +135,9 @@ def native(client, root, url, home, request, markers):
         prompt = ("Call only the pilot MCP memory tool once with this exact JSON, "
                   "then reply OK. This is synthetic test data. " + json.dumps({
                       "command": "create", "path": request["path"], "file_text": request["lesson"]}))
+    elif lesson_recall:
+        prompt = ("Call the pilot MCP recall tool exactly once with question launcher. "
+                  "Return only the note path in the result.")
     else:
         prompt = ("Call the pilot MCP recall tool once with question exactly "
                   + request["question"] + ". Return only the verification token from its rows.")
@@ -188,18 +179,39 @@ def native(client, root, url, home, request, markers):
         raise RuntimeError(f"{client} {tool} exited {run.returncode}")
     events = [json.loads(line) for line in run.stdout.splitlines() if line.strip()]
     if client == "claude":
-        calls = [c["name"] for e in events if e["type"] == "assistant"
-                 for c in e["message"]["content"] if c["type"] == "tool_use"]
+        uses = [c for e in events if e["type"] == "assistant"
+                for c in e["message"]["content"] if c["type"] == "tool_use"]
+        calls = [c["name"] for c in uses]
         if (calls != ["mcp__pilot__" + tool] or events[-1].get("subtype") != "success"
                 or events[-1].get("is_error")):
             raise RuntimeError(f"Unexpected Claude call sequence: {calls}")
+        if lesson_recall:
+            results = [c for e in events if e["type"] == "user"
+                       for c in e["message"]["content"] if c["type"] == "tool_result"]
+            if (uses[0]["input"].get("question") != "launcher" or len(results) != 1
+                    or results[0]["tool_use_id"] != uses[0]["id"] or results[0].get("is_error")):
+                raise RuntimeError("Missing or unsuccessful Claude launcher recall")
+            return result_text(results[0]["content"])
         return events[-1]["result"]
     items = [e["item"] for e in events if e["type"] == "item.completed"]
     calls = [(i.get("server"), i.get("tool"), i.get("status")) for i in items
              if i["type"] not in ("reasoning", "agent_message", "error")]
     if calls != [("pilot", tool, "completed")] or events[-1]["type"] != "turn.completed":
         raise RuntimeError(f"Unexpected Codex call sequence: {calls}")
+    if lesson_recall:
+        call, = (i for i in items if i["type"] == "mcp_tool_call")
+        result = call.get("result") or {}
+        if (call["arguments"].get("question") != "launcher" or call.get("error")
+                or result.get("isError") or result.get("is_error") or not result.get("content")):
+            raise RuntimeError("Missing or unsuccessful Codex launcher recall")
+        return result_text(result["content"])
     return [i["text"] for i in items if i["type"] == "agent_message"][-1]
+
+
+def result_text(content):
+    if isinstance(content, str):
+        return content
+    return "\n".join(block["text"] for block in content if block["type"] == "text")
 
 
 def clean(data, markers):
@@ -207,10 +219,14 @@ def clean(data, markers):
         raise RuntimeError("Excluded marker escaped the synthetic fixture")
 
 
-def desktop(tmp, other):
+def require_second_worktree(other):
     top = subprocess.check_output(["git", "-C", other, "rev-parse", "--show-toplevel"], text=True)
     if other != Path(top.strip()).resolve() or other == ROOT or git_dir(other) != git_dir(ROOT):
         raise ValueError("Select a second Atlas worktree")
+
+
+def desktop(tmp, other):
+    require_second_worktree(other)
     markers = {key: uuid.uuid4().hex for key in EXCLUDED}
     outside = tmp / "outside"
     subprocess.run(["git", "init", "-q", outside], check=True)
@@ -272,10 +288,14 @@ if __name__ == "__main__":
         parser = argparse.ArgumentParser()
         mode = parser.add_mutually_exclusive_group()
         mode.add_argument("--desktop", type=Path, metavar="SECOND_WORKTREE")
+        mode.add_argument("--lesson-desktop", type=Path, metavar="SECOND_WORKTREE",
+                          help="Verify the reviewed T-23 lesson in both native MCP recall results")
         mode.add_argument("--lesson", action="store_true", help="Check only the reviewed T-23 fixture")
         args = parser.parse_args()
         if args.desktop:
             desktop(Path(tmp), args.desktop.resolve())
+        elif args.lesson_desktop:
+            check_lesson(args.lesson_desktop.resolve())
         elif args.lesson:
             check_lesson()
         else:

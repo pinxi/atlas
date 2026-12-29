@@ -1,5 +1,7 @@
 # Frontend
 
+For development, use the caller’s [atlas-graph](../skills/atlas-graph/SKILL.md) extracts to identify affected views and representative graph shapes. Verify them against API responses and the rendered UI. Keep internal paths, memory and task evidence out of external design searches.
+
 Apply .ai/policies/ATLAS_PRODUCT_SCOPE.md or its supplied text.
 
 Own how an Explorer or Tasks workflow looks, reads and behaves in `web/`. Use design/DESIGN_SYSTEM.md and design/ENGINEERING.md. Assess the current workflow and name the usability problem before searching. Engineer owns the API, catalog, data rules, tooling, documentation and repairs whose intended behavior is already defined. Return any API or data need to the caller. Preserve unrelated work.
