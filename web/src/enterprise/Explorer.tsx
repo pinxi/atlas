@@ -258,6 +258,8 @@ function Explorer() {
       }}
       onClick={(e) => {
         if (small() && (e.target as Element).closest("a")) show(false);
+        // A link to the page under the overlay changes no address, so close the chat to show it.
+        if (chatOpen && compact && (e.target as Element).closest(".chat a")?.getAttribute("href") === location.hash) toggleChat(false);
         if (innerWidth <= 1130 && (e.target as Element).closest(".rail a"))
           expand(false);
       }}

@@ -18,7 +18,7 @@ export type Run = {
 export type Answer = {
   sequence: number;
   summary: string;
-  known: { text: string; refs: string[]; supported: boolean }[];
+  known: { text: string; refs: string[]; supported: boolean; basis: string }[];
   unknown: string[];
 };
 export type Created = { id: string; kind: string; title: string; status: string; created: boolean };
@@ -35,6 +35,8 @@ type Noted = {
 export type Notes = {
   objective?: Noted & { description: string; criteria: string };
   tasks: (Noted & { latest?: number })[];
+  /** The item the chat is on. The run reads it live, so the objective can pin an older version. */
+  open?: { id: string; version: number; pinned?: number; cut: boolean };
   truncated: boolean;
   reason: string;
 };
@@ -339,14 +341,16 @@ function apply(event: any, entry: Entry) {
       summary: text(event.summary),
       known: list(event.known).map((fact) => ({
         text: text(fact?.text), refs: list(fact?.refs).map(text).filter(Boolean), supported: fact?.supported === true,
+        basis: text(fact?.basis),
       })),
       unknown: list(event.unknown).map(text).filter(Boolean),
     };
   } else if (event.type === "notes") {
-    const { objective } = event;
+    const { objective, open } = event;
     entry.notes = {
       objective: objective ? { ...noted(objective), description: text(objective.description), criteria: text(objective.criteria) } : undefined,
       tasks: list(event.tasks).map((task) => ({ ...noted(task), latest: Number(task?.latest?.version) || undefined })),
+      open: open ? { id: text(open.id), version: Number(open.version), pinned: Number(open.pinned) || undefined, cut: open.cut === true } : undefined,
       truncated: event.truncated === true,
       reason: text(event.reason),
     };
@@ -398,7 +402,9 @@ export function evidenceOf(entry: Entry) {
   const run = rootRun(entry);
   const at = new Date(run?.startedAt || "");
   if (!run || isNaN(+at) || !entry.answer?.summary) return "";
-  return at.toLocaleDateString("en-CA") + " · Chat answer from " + run.id + "\n" + entry.answer.summary;
+  // Quoted, so a line such as "Decision: ..." in an answer never becomes a decision other chats are given.
+  const quoted = entry.answer.summary.split(/\r\n?|[\n\v\f\x1c-\x1e\x85\u2028\u2029]/).map((line) => "> " + line).join("\n");
+  return at.toLocaleDateString("en-CA") + " · Chat answer from " + run.id + "\n" + quoted;
 }
 
 export async function saveEvidence(key: string, entry: Entry, item: Work) {
@@ -442,7 +448,7 @@ export async function saveEvidence(key: string, entry: Entry, item: Work) {
 /** The last attempt to move an objective to a newer version of a task, by "OBJ-1/T-2". */
 export const adoptions = new Map<string, { busy: boolean; done: boolean; text: string }>();
 
-/** Point one link of an objective at the task's current version. Everything else stays. */
+/** Point one link of an objective at the task's current version. The objective's other fields and links stay. */
 export async function adopt(key: string, objective: Work, task: Work) {
   const id = objective.id + "/" + task.id;
   const before = objective.links.find((link) => link.taskId === task.id);
@@ -468,12 +474,11 @@ export async function adopt(key: string, objective: Work, task: Work) {
     });
     const body = await response.json();
     if (response.ok) {
-      const event = (body as Workspace).activity.find((a) => a.requestId === requestId);
-      if (!event) throw Error();
+      if (!(body as Workspace).activity.some((a) => a.requestId === requestId)) throw Error();
       work = body;
       done = true;
-      result = objective.id + " is now v" + event.item.version + " and uses " + task.id + " at v" + task.version +
-        " instead of v" + before.version + ". Nothing else changed.";
+      result = objective.id + " now uses " + task.id + " at v" + task.version + " instead of v" + before.version +
+        ", including every change in between.";
     } else if (response.status === 409) {
       work = await readWork();
       const now = work.objectives.find((o) => o.id === objective.id);

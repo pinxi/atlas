@@ -66,36 +66,58 @@ function Retry({ entry, chat, retry, edit }: { entry: Entry; chat: Chat; retry: 
 }
 
 /** Moves an objective to the newer version of a task, on a click. */
-function UseVersion({ chat, objective, task, needed, label, waiting }: {
-  chat: string; objective: Work; task: Work; needed: number; label: string; waiting: string;
+function UseVersion({ chat, objective, task, needed, label, children }: {
+  chat: string; objective: Work; task: Work; needed: number; label: string; children: ReactNode;
 }) {
   const { busy, done, text } = adoptions.get(objective.id + "/" + task.id) || {};
   const pin = objective.links.find((link) => link.taskId === task.id)?.version;
   // The page can be behind the helper. It must not offer a version older than the one shown.
   const off = busy || task.version < needed;
-  if (!pin) return <p>{objective.id} no longer links {task.id}.</p>;
-  return pin >= needed ? <p><Check /> {done ? text : objective.id + " uses " + task.id + " at v" + pin + "."}</p> : (
-    <>
-      <p>{task.id} is now v{Math.max(task.version, needed)}. {objective.id} uses v{pin}. {waiting}</p>
-      <button aria-disabled={off} aria-label={label + ": " + task.id + " v" + task.version}
-        onClick={() => !off && adopt(chat, objective, task)}>
-        {busy ? "Saving…" : label}
-      </button>
-      {!busy && !done && text && <p className="work-warning"><CircleAlert />{text}</p>}
-    </>
+  return (
+    <div className="chat-newer">
+      {!pin ? <p>{objective.id} no longer links {task.id}.</p>
+        : pin >= needed ? <p><Check /> {done ? text : objective.id + " uses " + task.id + " at v" + pin + "."}</p> : <>
+          <p>{children}</p>
+          <p>Includes every change to <a href={"#tasks/" + objective.id + "/" + task.id}>{task.id}</a> since
+            v{pin}, up to v{Math.max(task.version, needed)}.</p>
+          <button aria-disabled={off} aria-label={label + ": " + task.id + " v" + task.version}
+            onClick={() => !off && adopt(chat, objective, task)}>
+            {busy ? "Saving…" : label}
+          </button>
+          {!busy && !done && text && <p className="work-warning"><CircleAlert />{text}</p>}
+        </>}
+    </div>
   );
 }
 
-// A cut list ends with a line such as "[18 not shown]". Those still count.
-const size = (lines: string[]) => lines.length + Math.max(0, Number(/^\[(\d+) not shown\]$/.exec(lines.at(-1) || "")?.[1] || 1) - 1);
+// A cut list starts with a line such as "[18 earlier not shown]". Those still count.
+const size = (lines: string[]) => {
+  const hidden = /^\[(\d+) earlier not shown\]$/.exec(lines[0] || "");
+  return lines.length + (hidden ? Number(hidden[1]) - 1 : 0);
+};
 const counted = (n: number, name: string) => n + " " + name + (n === 1 ? "" : "s");
+const sentence = (text: string) => text.replace(/\.?$/, ".");
 
 function NotesLine({ notes, chat, work }: { notes: Notes; chat: string; work?: Workspace }) {
-  const { objective, tasks, truncated, reason } = notes;
-  if (!objective) return reason ? <small className="chat-notes">No shared notes. {reason}</small> : null;
+  const { objective, tasks, open, truncated, reason } = notes;
+  const openCut = open?.cut && "Earlier text of " + open.id + " was cut";
+  if (!objective) {
+    return (reason || openCut) ? (
+      <small className="chat-notes">{reason && "No shared notes. " + sentence(reason)} {openCut && openCut + "."}</small>
+    ) : null;
+  }
   const all = [objective, ...tasks];
   const live = work?.objectives.find((o) => o.id === objective.id);
   const newer = tasks.filter((task) => task.latest);
+  const missing = tasks.filter((task) => !task.status).map((task) => task.id + " at v" + task.version);
+  const behind = open?.pinned && open.pinned < open.version ? open : undefined;
+  // Only the first is on the closed line. What the run could not read comes before what is out of date.
+  const warnings = [
+    openCut, missing.length && missing.join(", ") + (missing.length === 1 ? " is" : " are") + " missing",
+    reason, truncated && "Earlier text in these notes was cut",
+  ].filter(Boolean) as string[];
+  const first = warnings[0]?.replace(/\.$/, "") || (behind ? objective.id + " uses an older " + behind.id
+    : newer.length && counted(newer.length, "task") + (newer.length === 1 ? " has" : " have") + " newer work");
   // Under the objective a task shows the evidence the objective uses.
   const href = (id: string) => (live?.links.some((link) => link.taskId === id) ? "#tasks/" + objective.id + "/" + id : workPath(id));
   const source = ({ id, version }: { id: string; version: number }) => <a href={href(id)}>{id} at v{version}</a>;
@@ -105,6 +127,11 @@ function NotesLine({ notes, chat, work }: { notes: Notes; chat: string; work?: W
       <ul>{all.flatMap((n) => n[key].map((line, i) => <li key={n.id + i}>{line} <small>{source(n)}</small></li>))}</ul>
     </>
   );
+  const update = (id: string, needed: number, says: string) => {
+    const now = work?.tasks.find((t) => t.id === id);
+    return live && now ? <UseVersion key={id} chat={chat} objective={live} task={now} needed={needed} label="Use latest">{says}</UseVersion>
+      : <p key={id}>{says}</p>;
+  };
   const results = all.filter((n) => n.results);
   return (
     <details className="chat-notes">
@@ -113,24 +140,17 @@ function NotesLine({ notes, chat, work }: { notes: Notes; chat: string; work?: W
           counted(all.reduce((n, item) => n + size(item.decisions), 0), "decision"),
           counted(results.filter((n) => n.status).length, "result"),
           counted(all.reduce((n, item) => n + size(item.questions), 0), "open question"),
-        ].join(", ")}
-        {(truncated || reason) && ". Shortened to fit"}
-        {newer.length > 0 && ". " + counted(newer.length, "task") + (newer.length === 1 ? " has" : " have") + " newer work"}
+        ].join(", ")}{first && ". " + first}
       </summary>
       <div tabIndex={0} role="group" aria-label={"Notes from " + objective.id}>
-        <p>This is exactly what the run was given, from saved records.
-          {truncated && " Some text was cut to fit. Open an item to read all of it."}{reason && " " + reason + "."}</p>
-        {newer.map((task) => {
-          const now = work?.tasks.find((t) => t.id === task.id);
-          return (
-            <div className="chat-newer" key={task.id}>
-              {live && now ? (
-                <UseVersion chat={chat} objective={live} task={now} needed={task.latest!} label="Use latest"
-                  waiting={"These notes use v" + task.version + "."} />
-              ) : <p>{task.id} is now v{task.latest}. These notes use v{task.version}.</p>}
-            </div>
-          );
-        })}
+        <p>The run was given these notes from saved records{open ? <>, and also {source(open)}, which is open here</>
+          : ", and also the open item"}.</p>
+        {warnings.length > 0 && <p className="work-warning"><CircleAlert />{warnings.map(sentence).join(" ")}
+          {(truncated || openCut) && " Open an item to read all of it."}</p>}
+        {behind && update(behind.id, behind.version, "This chat reads " + behind.id + " at v" + behind.version + ". " +
+          objective.id + " uses v" + behind.pinned + ", so its other chats don't see the newer work.")}
+        {newer.map((task) => update(task.id, task.latest!,
+          task.id + " is now v" + task.latest + ". These notes use v" + task.version + "."))}
         {lines("Decisions", "decisions")}
         {lines("Open questions", "questions")}
         {results.length > 0 && <>
@@ -258,10 +278,9 @@ function EvidenceSave({ entry, item, chat, work }: { entry: Entry; item: Work; c
       <small>{state === "saved" ? "Added" : "Adds this"} to the evidence on {item.id}. {state !== "saved" && "The status does not change."}</small>
       <blockquote>{added}</blockquote>
       {state === "saved" && objectives.map((o) => (
-        <div className="chat-newer" key={o.id}>
-          <UseVersion chat={chat} objective={o} task={item} needed={version!} label={"Share with " + o.id}
-            waiting="Its other chats don't see this yet." />
-        </div>
+        <UseVersion key={o.id} chat={chat} objective={o} task={item} needed={version!} label={"Share with " + o.id}>
+          {o.id}'s other chats don't see this yet.
+        </UseVersion>
       ))}
     </div>
   );
@@ -283,7 +302,8 @@ function AnswerCard({ entry, item, chat, work }: { entry: Entry; item?: Work; ch
                 <small>{fact.refs.map((ref, j) => (
                   <span key={ref}>{j > 0 && ", "}{known(ref) || workId.test(ref) ? <a href={path(ref)}>{nameOf(ref)}</a> : ref}</span>
                 ))}</small>
-              ) : <small className="chat-unsupported">Unsupported. No {item ? "work item or " : ""}catalog record backs this.</small>}
+              ) : fact.basis !== "work" && <small className="chat-unsupported">Unsupported. No {item ? "work item or " : ""}catalog record backs this.</small>}
+              {fact.basis === "work" && <small>From saved work, not checked in the catalog.</small>}
             </li>
           ))}
         </ul>
