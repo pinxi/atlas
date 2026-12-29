@@ -2,7 +2,7 @@
 
 Use the Tasks workspace or `/api/work` on the same Atlas instance. A person starts or resumes an objective in Codex or Claude Code. The orchestrator coordinates the work in that session. Saving a task does not launch an agent, approve a deployment or change the catalog.
 
-PostgreSQL stores current items and append-only activity separately from the architecture journal. They share the database's backup and reset lifecycle. No work records go to Memgraph. This workspace is for one operator and their agents. Identity and model details are caller-supplied. Use sanitized summaries and references. Never store credentials, raw imports or transcripts. Check [routing](../.ai/policies/ATLAS_ROUTING.md) before sharing context.
+PostgreSQL stores current items and append-only activity separately from the architecture journal. They share the database's backup and reset lifecycle. The API keeps work records out of the architecture graph. The optional [development graph](DEVELOPMENT_GRAPH.md) projects selected task identifiers, versions, owners, statuses and dependencies into a disposable instance. This workspace is for one operator and their agents. Identity and model details are caller-supplied. Use sanitized summaries and references. Never store credentials, raw imports or transcripts. Check [routing](../.ai/policies/ATLAS_ROUTING.md) before sharing context.
 
 ## Start and resume
 
