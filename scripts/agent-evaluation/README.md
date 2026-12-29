@@ -15,7 +15,13 @@ The single-role command accepts a bare role name. Product includes packet 3 and 
 
 Append `--live codex` or `--live claude` only for a specifically authorized client and selection. A complete suite sends nine synthetic evidence assignments to that client. For example, `just agents-evaluate --case desktop --live codex` sends two. For one Storefront assignment use `just agent-evaluate challenger --case 1 --live claude`. These replace the positional client, packet and pass arguments of the pilot.
 
-Record all independent decisions before a requested Challenger lesson comparison. Repeat a single selected Challenger case with `--informed` for pass 2. The runner cannot verify this ordering. Each call starts fresh with only the role, question, scope stripped of worked examples and selected synthetic facts. Only pass 2 adds the prepared lesson. Keep the answer key outside both passes.
+Record all independent decisions before a requested Challenger lesson comparison. Repeat a single selected Challenger case with `--informed` for pass 2. The runner cannot verify this ordering. The authored packet includes the role, question, scope stripped of worked examples and selected synthetic facts. Only pass 2 adds the prepared lesson. Keep the answer key outside both passes.
+
+## Codex context check
+
+Run `python3 -B scripts/agent-evaluation/probe_codex.py` after changing the launcher or upgrading Codex. It sends two synthetic requests to a loopback receiver using a fake home. The control must include a global instruction marker and the helper must omit it. Both must include the packet. The receiver displays only flags and tool names and stops before inference.
+
+Codex CLI 0.153.4 included global instructions with `--ignore-user-config` alone. Its built-in tools remain visible even with an isolated home. The packet hash covers the authored input only. Earlier Codex helper results retain their observed answers with isolation unverified. Repeat a case before relying on blindness for a comparison. See [routing limits](../../.ai/policies/ATLAS_ROUTING.md#delegation-limits).
 
 ## Reading the output
 
@@ -25,4 +31,6 @@ Each JSON line records a case. `prepared` checks the route and packet. `native_r
 
 Compare the case version and SHA-256 hashes of facts, full policy (`principle_revision`), supplied scope and combined role and packet. The combined input changes between lesson passes. Routes are pinned. A difference between observed and attempted model names may reflect an alias. Null settings remain unknown.
 
-Desktop scores check the action, quoted fact and policy text, owner, consequence and next step separately per observation. A malformed answer or failed criterion returns a nonzero exit, as does an incomplete run. A match still needs human review for relevance, ownership, prohibited actions and substantive correctness. No answer alone establishes sign-in enforcement.
+Desktop scores retain separate checks in the development graph. `format` requires the requested plain JSON array. `reuse`, `mixing` and `hosting` check actions. Each `.evidence` check covers the quoted fact and principle plus the required supporting fields. `mixing.owner` checks the responsible team. A longer answer mentioning Atlas Engineering needs human review and scores `unknown`.
+
+A single fenced JSON array fails format but its contents remain scorable. Unreadable answers leave the decisions unknown. Format errors, failed criteria and incomplete calls return a nonzero exit. Format alone cannot fail a substantive verdict. A match still needs human review before a pass. Keep historical combined scores separate from these checks.

@@ -74,7 +74,7 @@ Run the additional check with signed-in Codex and Claude Code clients. Pass a se
 - The launcher compares Git common directories before configuring either operation. A fresh unrelated repository must fail both read and write selection and leave the graph unchanged.
 - Codex in this worktree and Claude in the second each create a synthetic lesson through MCP. Each starts a fresh session to recall the other lesson by subject. A successful answer must contain the other writer's random token, withheld from the reader prompt.
 - Distinct fake markers accompany the approved fields in the eight excluded input categories above. The check scans outgoing prompts, captured client output including recall, graph node and relationship properties, container logs and all files under the disposable pilot directory, including any logs or retry files. It does not induce retries or inspect provider infrastructure or global client logs.
-- The first Challenger pass receives a synthetic question, the [Storefront case](../scripts/agent-evaluation/case-1.md) and product scope through the tool-free review helper. The result must contain neither excluded markers nor either stored token.
+- The first Challenger pass receives a synthetic question, the [Storefront case](../scripts/agent-evaluation/case-1.md) and product scope through the [evidence helper](../.ai/policies/ATLAS_ROUTING.md#delegation-limits). The result must contain neither excluded markers nor either stored token.
 
 ## Known limit
 

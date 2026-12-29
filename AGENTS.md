@@ -36,7 +36,7 @@ Read [routing guidance](.ai/policies/ATLAS_ROUTING.md) before dispatch. Prefer t
 
 For an explicit challenge, give the reviewer the original question and relevant sanitized artifacts before sharing the team's reasoning. Walkthrough checks agreed expectations. Challenger questions whether those expectations support the decision. The caller reconciles material findings with the responsible specialist and reports unresolved disagreements. A challenge alone authorizes no fixes.
 
-For a tool-free evidence review, use `scripts/atlas-agent challenger` as described in [the review guide](.ai/policies/ATLAS_ANTAGONISTIC_REVIEW.md). Supply the role text and product scope when invoking a native Challenger without file access. Never share credentials or unrelated session material. Specialists return to the caller without delegating. Never claim an unrun check.
+For an evidence review, use `scripts/atlas-agent challenger` as described in [the review guide](.ai/policies/ATLAS_ANTAGONISTIC_REVIEW.md). Supply the role text and product scope when invoking a native Challenger without file access. Never share credentials or unrelated session material. Specialists return to the caller without delegating. Never claim an unrun check.
 
 ## Develop and verify
 

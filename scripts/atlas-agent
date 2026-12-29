@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -88,9 +89,21 @@ def invoke(route, instructions, data):
             cmd.extend(["--disable", feature])
         cmd.append("-")
         data = instructions + "\n" + data
-    with tempfile.TemporaryDirectory() as work:
+    env = os.environ.copy()
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory) / "work"
+        work.mkdir()
+        if route["provider"] == "codex":
+            # --ignore-user-config still loads global AGENTS.md. Keep the sign-in
+            # reference separate from the empty review directory and never copy it.
+            home = Path(directory) / "codex"
+            home.mkdir()
+            auth = Path(env.get("CODEX_HOME") or Path.home() / ".codex").absolute() / "auth.json"
+            if auth.is_file():
+                (home / "auth.json").symlink_to(auth)
+            env["CODEX_HOME"] = str(home)
         result = subprocess.run(cmd, input=data, text=True, capture_output=True,
-                                cwd=work, timeout=300, check=True)
+                                cwd=work, env=env, timeout=300, check=True)
     events = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
     if route["provider"] == "claude":
         if not events or events[-1].get("type") != "result":
@@ -106,7 +119,8 @@ def invoke(route, instructions, data):
     items = [e["item"] for e in events if e.get("type") == "item.completed"]
     if not events or events[-1].get("type") != "turn.completed":
         raise ValueError("Incomplete Codex response")
-    if any(i["type"] not in ("agent_message", "reasoning", "error") for i in items):
+    if any(e["item"]["type"] not in ("agent_message", "reasoning", "error")
+           for e in events if e["type"].startswith("item.")):
         raise ValueError("Unexpected tool activity in review")
     messages = [i["text"] for i in items if i["type"] == "agent_message"]
     return messages[-1] if messages else None, events[-1].get("model")

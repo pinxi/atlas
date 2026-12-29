@@ -29,4 +29,4 @@ For a specialist evidence review, replace `--plan` with `--file FILE --json` and
 
 At the baseline, `just agent-list` found nine registrations per client. `just test-agents` passed seven checks and `python3 -B scripts/agent-evaluation/test_run.py` passed three offline checks. These establish local configuration and packet behavior only.
 
-T-9 v8 recorded tool-free Okta reviews of Contract/okta-external v1 for Application/orders#web at fixture sequence 6. Both providers scored 3/3 before and after the lesson. Both identified optional MFA and the keyword false positive in case 3. Claude added an unsupported alternate-login claim in case 1 on pass 2. The scores show no learning gain. Execution of every native role remains unverified.
+T-9 v8 recorded Okta reviews with no observed tool use of Contract/okta-external v1 for Application/orders#web at fixture sequence 6. Both providers scored 3/3 before and after the lesson. Both identified optional MFA and the keyword false positive in case 3. Claude added an unsupported alternate-login claim in case 1 on pass 2. The scores show no learning gain. Execution of every native role remains unverified.

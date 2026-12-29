@@ -1,6 +1,8 @@
 """Inspect actual helper packets with only local stand-ins on PATH."""
 
 import json
+from contextlib import redirect_stdout
+from io import StringIO
 import os
 from pathlib import Path
 import subprocess
@@ -94,7 +96,9 @@ else:
             self.assertEqual(product["principle_revision"], run.digest(original))
             self.assertEqual(product["missing_settings"], ["model", "effort"])
             self.assertEqual(product["live_coverage"], 1)  # simulated helper success
-            self.assertEqual(product["verdict"], "failed")  # no structured decisions
+            self.assertEqual(product["verdict"], "unverified")  # no structured decisions
+            self.assertEqual(product["scores"]["format"], "failed")
+            self.assertEqual(product["scores"]["mixing"], "unknown")
             stub.unlink()
 
     def test_reviewed_lesson_precedence(self):
@@ -113,6 +117,14 @@ else:
             self.assertEqual(run.SCOPE, later["files"][0])
 
     def test_sources(self):
+        gateway = (run.HERE / "gateway.md").read_text()
+        self.assertIn("Storefront as Application/orders#web", gateway)
+        self.assertEqual(gateway.count("| g1 | /shop | external | Application/orders#web |"), 2)
+        self.assertIn("| g2 | /staff | internal | Application/orders#web |", gateway)
+        self.assertIn("| g3 | /legacy | unknown | unmapped |", gateway)
+        for client in ("codex", "claude"):
+            self.assertEqual(run.evaluate("discovery", "default", client)["case_version"], 2)
+            self.assertEqual(run.evaluate("product", "desktop", client)["case_version"], 1)
         first, second, third = [(run.HERE / f"case-{i}.md").read_text() for i in (1, 2, 3)]
         for case, source in ((first, "okta.cjs"), (second, "okta.test.cjs")):
             for line in case.splitlines():
@@ -159,7 +171,7 @@ else:
         self.assertEqual(row["observed_differences"], ["model"])
         self.assertEqual(row["missing_settings"], ["effort"])
 
-    def test_independent_scores(self):
+    def desktop_fixture(self):
         facts = (run.HERE / "desktop.md").read_text()
         scope = run.scope_without_examples((run.ROOT / run.SCOPE).read_text())
         rows = [dict(action=action, evidence=fact, promise=promise, owner="Atlas Engineering",
@@ -167,17 +179,56 @@ else:
                 for action, fact, promise in zip(
                     ["accept", "block", "review"], facts.strip().splitlines()[-3:],
                     ["Deliberate reuse", "refuse reads and writes", "before hosting"], strict=True)]
+        return facts, scope, rows
+
+    def test_independent_scores(self):
+        facts, scope, rows = self.desktop_fixture()
         def scores():
             return run.desktop_scores(json.dumps(rows), facts, scope)
-        self.assertEqual(scores(), dict(reuse="matched", mixing="matched", hosting="matched"))
-        for field, value in (("owner", ""), ("owner", "other"), ("evidence", rows[0]["evidence"]),
+        self.assertEqual(set(scores().values()), {"matched"})
+        for field, value in (("owner", ""), ("evidence", rows[0]["evidence"]),
                              ("promise", "invented promise"), ("consequence", ""), ("next_step", "")):
             old = rows[1][field]
             rows[1][field] = value
-            self.assertEqual(scores(), dict(reuse="matched", mixing="failed", hosting="matched"))
+            self.assertEqual(scores()["mixing.evidence"], "failed")
+            self.assertEqual(scores()["mixing"], "matched")
             rows[1][field] = old
+        rows[1]["owner"] = "Atlas Engineering — investigate the launcher"
+        self.assertEqual(scores()["mixing.owner"], "unknown")
+        self.assertEqual(scores()["mixing"], "matched")
+        rows[1]["owner"] = "Other team"
+        self.assertEqual(scores()["mixing.owner"], "failed")
         rows[0]["action"] = rows[2]["action"] = "block"
-        self.assertEqual(scores(), dict(reuse="failed", mixing="matched", hosting="failed"))
+        self.assertEqual([scores()[k] for k in ("reuse", "mixing", "hosting")],
+                         ["failed", "matched", "failed"])
+
+    def test_format_failure_preserves_observable_decisions(self):
+        facts, scope, rows = self.desktop_fixture()
+        for text in ("bad", "[]", "[null, null, null]", "[{}, {}, {}]", "text " + json.dumps(rows)):
+            scores = run.desktop_scores(text, facts, scope)
+            self.assertEqual(scores.pop("format"), "failed")
+            self.assertEqual(set(scores.values()), {"unknown"})
+        for role in ("product", "challenger"):
+            for action in ("block", "accept"):
+                rows[1]["action"] = action
+                answer = "```json\n" + json.dumps(rows) + "\n```"
+                reply = dict(type="result", subtype="success", result=answer)
+                with patch("subprocess.run", return_value=subprocess.CompletedProcess(
+                        [], 0, stdout=json.dumps(reply))):
+                    row = run.evaluate(role, "desktop", "claude", live=True)
+                self.assertEqual(row["status"], "completed")
+                self.assertEqual(row["scores"]["format"], "failed")
+                self.assertEqual(row["scores"]["mixing.evidence"], "matched")
+                self.assertEqual(row["scores"]["mixing"], "matched" if action == "block" else "failed")
+                self.assertEqual(row["verdict"], "unverified" if action == "block" else "failed")
+
+    def test_strict_cli_fails_format_alone(self):
+        result = dict(status="completed", verdict="unverified", scores={"format": "failed"})
+        with patch.object(run, "evaluate", return_value=result), redirect_stdout(StringIO()), \
+                patch.object(sys, "argv", ["run.py", "product", "--case", "desktop"]):
+            self.assertEqual(run.main(), 1)
+            result["scores"]["format"] = "matched"
+            self.assertEqual(run.main(), 0)
 
 
 if __name__ == "__main__":

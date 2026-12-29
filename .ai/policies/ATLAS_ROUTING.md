@@ -22,13 +22,15 @@ Supply reviewed repository files, one `--file` each, within 128 KiB including qu
 
 Route how a workflow looks and behaves to Frontend. Route API, data and already-defined repairs to Engineer. When both are needed, Engineer finishes the API part first and only one of them edits a given file at a time. Walkthrough verifies.
 
-Use the starting client for reference-backed UI work. In Codex, dispatch the native `atlas_frontend` role with the Mobbin plugin connected. Check for screen and flow search in the specialist's own tool inventory. If a session predates the role, start a fresh project session. The tool-free evidence runner cannot search Mobbin. In Claude Code, use the operator's own sign-in.
+Use the starting client for reference-backed UI work. In Codex, dispatch the native `atlas_frontend` role with the Mobbin plugin connected. Check for screen and flow search in the specialist's own tool inventory. If a session predates the role, start a fresh project session. The evidence runner cannot search Mobbin. In Claude Code, use the operator's own sign-in.
 
 Send only generic UI patterns to Mobbin. Tool discovery confirms availability in that session. Cite only results the specialist has retrieved and inspected. Report access errors to the caller and follow the [Frontend role](../agents/atlas_frontend.md) for query and citation rules.
 
 ## Delegation limits
 
-Only the orchestrator delegates. Claude specialists omit the Agent tool. In a native Codex session treat the no-delegation rule as an instruction. A local probe could spawn a third level with `max_depth = 2`. [Codex custom roles](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agent-file-schema) inherit the parent sandbox. Use `scripts/atlas-agent` when an evidence assignment must run without delegation. It disables Claude tools, runs Codex read-only with delegation and shell disabled, and rejects unexpected tool activity. For a required live operation that cannot run with the necessary restrictions, record a blocker.
+Only the orchestrator delegates. Claude specialists omit the Agent tool. In a native Codex session treat the no-delegation rule as an instruction. A local probe could spawn a third level with `max_depth = 2`. [Codex custom roles](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agent-file-schema) inherit the parent sandbox.
+
+`scripts/atlas-agent` disables Claude tools. For Codex it uses a temporary `CODEX_HOME` with only a link to the existing sign-in file when present. It disables delegation and shell access, requests read-only execution and rejects reported tool activity. Codex can still offer built-in tools including `apply_patch`. Report the observed limits. When an assignment requires zero tools offered, pin Claude if eligible or report the check as incomplete. See the [local probe](../../scripts/agent-evaluation/README.md#codex-context-check).
 
 ## Report and recover
 

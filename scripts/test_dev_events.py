@@ -25,6 +25,16 @@ def fixture():
 
 
 class Events(unittest.TestCase):
+    def test_separate_format_decision_and_evidence_checks(self):
+        evaluator = runpy.run_path(str(Path(__file__).with_name("agent-evaluation") / "run.py"))
+        result = evaluator["evaluate"]("challenger", "desktop", "codex")
+        result.update(status="completed", attempted=result["requested"],
+                      scores={"format": "failed", "mixing": "matched", "mixing.owner": "unknown"})
+        row = evaluated_run(dict(RUN, checks=[], agent="atlas_challenger"), result)
+        self.assertEqual(row["evaluation"]["verdict"], "unverified")
+        self.assertEqual({c["id"]: c["outcome"] for c in row["checks"]},
+                         {"format": "Failed", "mixing": "Passed", "mixing.owner": "Unknown"})
+
     def test_native_evaluation_extract(self):
         result = fixture()
         self.assertNotIn("EXCLUDED", str(result))

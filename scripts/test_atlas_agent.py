@@ -4,6 +4,7 @@ from argparse import Namespace
 from contextlib import redirect_stderr
 from io import StringIO
 import json
+import os
 from pathlib import Path
 import re
 import runpy
@@ -201,8 +202,32 @@ class Routing(unittest.TestCase):
         self.assertIsNone(result["model"])
         self.assertIsNone(result["effort"])
 
+    def test_codex_review_inherits_only_the_sign_in_file_from_codex_home(self):
+        source = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (source / "AGENTS.md").write_text("Excluded instructions")
+        (source / "auth.json").write_text("{}")
+        self.enterContext(patch.dict(os.environ, CODEX_HOME=str(source)))
+        paths = []
+
+        def inspect(cmd, *, cwd, env, **kwargs):
+            home = Path(env["CODEX_HOME"])
+            paths.extend([home, cwd])
+            self.assertEqual(list(cwd.iterdir()), [])
+            self.assertEqual(list(home.iterdir()), [home / "auth.json"])
+            self.assertTrue((home / "auth.json").is_symlink())
+            self.assertTrue((home / "auth.json").samefile(source / "auth.json"))
+            raise subprocess.TimeoutExpired(cmd, 1)
+
+        self.args.provider = "codex"
+        with patch("subprocess.run", side_effect=inspect), self.assertRaisesRegex(ValueError, "unavailable"):
+            self.dispatch()
+        self.assertTrue(paths and all(not path.exists() for path in paths))
+        self.assertEqual((source / "auth.json").read_text(), "{}")
+
     def test_evidence_runner_limits_tools_and_detects_unexpected_calls(self):
         for client, events in (
+            ("codex", [{"type": "item.started", "item": {"type": "mcp_tool_call"}},
+                       {"type": "turn.completed"}]),
             ("codex", [{"type": "item.completed", "item": {"type": "file_change"}},
                        {"type": "turn.completed"}]),
             ("claude", [{"type": "assistant", "message": {"content": [{"type": "tool_use"}]}},

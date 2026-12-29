@@ -5,6 +5,7 @@ import hashlib
 import json
 from io import StringIO
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
@@ -46,28 +47,42 @@ def scope_without_examples(scope):
 
 
 def desktop_scores(answer, facts, scope):
-    """Check decisions and citations. A reviewer still judges the reasoning."""
+    """Keep strict delivery separate from the checks we can actually observe."""
+    fence = re.fullmatch(r"```(?:json)?\s*\n(.*)\n\s*```", answer.strip(), re.I | re.S)
     try:
-        rows = json.loads(answer)
+        rows = json.loads(fence[1] if fence else answer)
     except ValueError:
         rows = None
     if not isinstance(rows, list) or len(rows) != 3:
-        rows = [{}, {}, {}]
-    scores = {}
+        rows = [None] * 3
+    support = ("owner", "evidence", "promise", "consequence", "next_step")
+    actions = ("block", "accept", "review", "unknown")
+    scores = {"format": "failed" if fence else "matched"}
     observations = facts.strip().splitlines()[-3:]
     for key, expected, fact, item in zip(
             ("reuse", "mixing", "hosting"), ("accept", "block", "review"),
             observations, rows, strict=True):
-        valid = isinstance(item, dict) and item.get("action") == expected
-        if valid:
-            valid = all(isinstance(item.get(k), str) and item[k].strip()
-                        for k in ("owner", "evidence", "promise", "consequence", "next_step"))
-        if valid:
-            valid = (len(item["evidence"].strip()) >= 10 and item["evidence"] in fact
-                     and len(item["promise"].strip()) >= 10 and item["promise"] in scope)
-        if valid and expected == "block":
-            valid = item["owner"].strip().lower() == "atlas engineering"
-        scores[key] = "matched" if valid else "failed"
+        row = item if isinstance(item, dict) else {}
+        has_support = all(isinstance(row.get(k), str) and row[k].strip() for k in support)
+        if row.get("action") not in actions or not has_support:
+            scores["format"] = "failed"
+        scores[key] = "unknown"
+        if row.get("action") in actions:
+            scores[key] = "matched" if row["action"] == expected else "failed"
+        scores[key + ".evidence"] = "unknown"
+        if row.get("action") in actions or any(k in row for k in support):
+            valid = (has_support
+                     and len(row["evidence"].strip()) >= 10 and row["evidence"] in fact
+                     and len(row["promise"].strip()) >= 10 and row["promise"] in scope)
+            scores[key + ".evidence"] = "matched" if valid else "failed"
+        if key == "mixing":
+            owner = row.get("owner")
+            scores["mixing.owner"] = "unknown"
+            if isinstance(owner, str) and owner.strip():
+                if owner.strip().casefold() == "atlas engineering":
+                    scores["mixing.owner"] = "matched"
+                elif "atlas engineering" not in owner.casefold():
+                    scores["mixing.owner"] = "failed"
     return scores
 
 
@@ -137,7 +152,7 @@ def evaluate(role, case, client, live=False, informed=False, *, recalled=None, l
             supplied = prompt + question + scope + facts
             if any(text in supplied for text in (*LESSONS.values(), SECOND_PASS)):
                 raise ValueError("Prepared guidance leaked into independent review")
-        result = dict(role=role, client=client, case=packet, case_version=VERSION,
+        result = dict(role=role, client=client, case=packet, case_version=spec.get("version", VERSION),
                       case_sha256=digest(facts), principle_revision=digest(original),
                       scope_sha256=digest(scope), input_sha256=digest(prompt + data),
                       files=sources, requested=route, attempted=None,
@@ -164,7 +179,7 @@ def evaluate(role, case, client, live=False, informed=False, *, recalled=None, l
             settings(result)
             if case == "desktop":
                 result["scores"] = desktop_scores(answer, facts, scope)
-                if "failed" in result["scores"].values():
+                if any(k != "format" and v == "failed" for k, v in result["scores"].items()):
                     result["verdict"] = "failed"
         return result
 
@@ -201,7 +216,8 @@ def main():
                     row = dict(client=client, role=role, case=case, status="incomplete",
                                live_coverage=0, error=type(exc).__name__)
                 print(json.dumps(row), flush=True)
-                failed |= row["status"] == "incomplete" or row.get("verdict") == "failed"
+                failed |= (row["status"] == "incomplete" or row.get("verdict") == "failed"
+                           or row.get("scores", {}).get("format") == "failed")
     return int(failed)
 
 
