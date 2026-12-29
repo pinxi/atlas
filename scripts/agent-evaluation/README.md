@@ -15,7 +15,13 @@ The single-role command accepts a bare role name. Product includes packet 3 and 
 
 Append `--live codex` or `--live claude` only for a specifically authorized client and selection. A complete suite sends nine synthetic evidence assignments to that client. For example, `just agents-evaluate --case desktop --live codex` sends two. For one Storefront assignment use `just agent-evaluate challenger --case 1 --live claude`. These replace the positional client, packet and pass arguments of the pilot.
 
-Record all independent decisions before a requested Challenger lesson comparison. Repeat a single selected Challenger case with `--informed` for pass 2. The runner cannot verify this ordering. Each call starts fresh with only the role, question, scope stripped of worked examples and selected synthetic facts. Only pass 2 adds the prepared lesson. Keep the answer key outside both passes.
+Record all independent decisions before a requested Challenger lesson comparison. Repeat a single selected Challenger case with `--informed` for pass 2. The runner cannot verify this ordering. The authored packet includes the role, question, scope stripped of worked examples and selected synthetic facts. Only pass 2 adds the prepared lesson. Keep the answer key outside both passes.
+
+## Codex context check
+
+Run `python3 -B scripts/agent-evaluation/probe_codex.py` after changing the launcher or upgrading Codex. It sends two synthetic requests to a loopback receiver using a fake home. The control must include a global instruction marker and the helper must omit it. Both must include the packet. The receiver displays only flags and tool names and stops before inference.
+
+Codex CLI 0.153.4 included global instructions with `--ignore-user-config` alone. Its built-in tools remain visible even with an isolated home. The packet hash covers the authored input only. Earlier Codex helper results retain their observed answers with isolation unverified. Repeat a case before relying on blindness for a comparison. See [routing limits](../../.ai/policies/ATLAS_ROUTING.md#delegation-limits).
 
 ## Reading the output
 
