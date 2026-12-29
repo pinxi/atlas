@@ -1,6 +1,6 @@
 # Dashboard measures
 
-The user agreed these on 2026-12-29 under T-99. OBJ-107 builds the page in Tasks. It covers Atlas development only, apart from account-wide client limits. `GET /api/work/summary` supplies the Tasks, session and limit measures. The page and running agents are not built yet.
+The user agreed these on 2026-12-29 under T-99. OBJ-107 builds the page in Tasks. It covers Atlas development only, apart from account-wide client limits. `GET /api/work/summary` supplies the Tasks, session and limit measures. The Tasks **Overview** tab at `#tasks` shows them. Running agents are not built yet.
 
 ## Questions, in page order
 
@@ -16,7 +16,7 @@ An open task or objective needs the user when work cannot continue until they de
 
 Work blocked by something else, approvals needed later and backlog ideas do not count. Order items by how many open tasks wait on them, then oldest first.
 
-Agents do not set this reference yet. Their instructions need wording the user has approved.
+The [Tasks guide](TASKS_API.md#start-and-resume) gives agents this rule. The user approved its wording on 2026-12-29.
 
 ## Measures
 
