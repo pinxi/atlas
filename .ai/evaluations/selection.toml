@@ -64,3 +64,12 @@ replace = 'tasks.filter((task) => task.status === "Ready")'
 expect = "escalated"
 names = "web/tasks-check.cjs"
 why = "The page reports the wrong blocked tasks. Types still pass, so a browser check is needed."
+
+# Added after T-50 brought run storage to main. The first storage recipe named its tests and missed this one.
+[[fault]]
+id = "run-storage"
+file = "api/explorer/runs.go"
+find = "ON CONFLICT(id) DO UPDATE SET body=excluded.body"
+replace = "ON CONFLICT(id) DO NOTHING"
+expect = "caught"
+why = "The end of an agent run is accepted but never saved."
