@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
@@ -48,28 +49,34 @@ func TestWorkValidation(t *testing.T) {
 	}
 }
 
-func TestWorkStorage(t *testing.T) {
+// Use a private schema, even in the disposable stack. Multiple connections
+// let concurrent HTTP edits race without touching the running API's work.
+func isolatedWork(t *testing.T, ddl string) (*pgxpool.Pool, http.Handler) {
+	t.Helper()
 	if os.Getenv("ISOLATED_RECORD_TEST") != "1" {
 		t.Skip("requires isolated PostgreSQL")
 	}
 	ctx := context.Background()
-	// Use a private schema, even in the disposable stack. Multiple connections
-	// let concurrent HTTP edits race without touching the running API's work.
 	namespace := fmt.Sprintf("work_test_%d", time.Now().UnixNano())
 	db, err := pgxpool.New(ctx, "postgres://postgres:localdemo@db/postgres?sslmode=disable&search_path="+namespace)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(db.Close)
 	if _, err := db.Exec(ctx, "CREATE SCHEMA "+namespace); err != nil {
 		t.Fatal(err)
 	}
-	defer db.Exec(ctx, "DROP SCHEMA "+namespace+" CASCADE")
-	if _, err := db.Exec(ctx, schema); err != nil {
+	t.Cleanup(func() { db.Exec(ctx, "DROP SCHEMA "+namespace+" CASCADE") })
+	if _, err := db.Exec(ctx, ddl); err != nil {
 		t.Fatal(err)
 	}
 	api := &atlasAPI{store: atlasStore{db: db}}
-	handler := api.routes()
+	return db, api.routes()
+}
+
+func TestWorkStorage(t *testing.T) {
+	db, handler := isolatedWork(t, schema)
+	ctx := context.Background()
 	call := func(path string, body doc) *httptest.ResponseRecorder {
 		method := "GET"
 		if body != nil {

@@ -35,6 +35,8 @@ func (api *atlasAPI) routes() http.Handler {
 	mux.HandleFunc("/api/entities/{entity...}", api.decisionAPI)
 	mux.HandleFunc("GET /api/work", api.workAPI)
 	mux.HandleFunc("POST /api/work", api.workAPI)
+	mux.HandleFunc("GET /api/runs", api.runsAPI)
+	mux.HandleFunc("POST /api/runs", api.runsAPI)
 	return mux
 }
 
