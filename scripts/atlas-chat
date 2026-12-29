@@ -65,7 +65,9 @@ CODEX_OFF = ("Codex stays off. Probed with codex-cli 0.153.4: beyond the three A
              "offers apply_patch, a script tool and others that no documented setting removes, "
              "and it sends the operator's global AGENTS.md.")
 SCHEMA = {
-    "type": "object", "additionalProperties": False,
+    # Extra fields are allowed here and ignored. The model often adds one, such as "prompt": "x", and
+    # refusing a complete answer for it costs a second try or the whole run.
+    "type": "object",
     "required": ["summary", "known", "unknown"],
     "properties": {
         "summary": {"type": "string"},

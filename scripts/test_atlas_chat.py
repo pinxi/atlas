@@ -848,6 +848,15 @@ class Events(Case):
                          ("", "RUN-1", ""))
         self.assertEqual(child[-1]["status"], "Failed")
 
+    def test_extra_answer_fields_are_allowed_and_ignored(self):
+        for schema in (chat.SCHEMA, chat.work_schema()):
+            self.assertIsNot(schema.get("additionalProperties"), False)
+        event = final()
+        event["structured_output"]["prompt"] = "stray"
+        events = self.run_to_end({"events": [event]})
+        self.assertEqual(events[-1]["status"], "Finished")
+        self.assertNotIn("stray", json.dumps(events))
+
     def test_no_answer(self):
         for plan, result in (
                 ({"events": []}, "The client ended without an answer"),
