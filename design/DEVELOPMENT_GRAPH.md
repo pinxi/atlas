@@ -1,6 +1,6 @@
 # Graph-assisted development
 
-Use the shared [atlas-graph skill](../.ai/skills/atlas-graph/SKILL.md) to investigate a change. Tasks, Git and original check results remain authoritative. Keep the disposable development projection, [reviewed memory](AGENT_MEMORY.md) and architecture catalog separate. No capture, client installation or catalog write is required.
+Use the shared [atlas-graph skill](../.ai/skills/atlas-graph/SKILL.md) to investigate a change. Tasks, Git and original check results remain authoritative. For live work use the running [development stack](DEVELOPMENT_STACK.md). This page covers the shared projection and its disposable replays. Keep both separate from the architecture catalog.
 
 ## Trace a file
 

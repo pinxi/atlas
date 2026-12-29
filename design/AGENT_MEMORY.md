@@ -1,6 +1,6 @@
 # Development memory pilot
 
-Use synthetic fixtures only on a trusted single-user developer desktop. Keep live capture disabled. The pilot uses a separate disposable graph and explicit Context Graph operations. It installs no hooks, changes no persistent client settings and imports no existing memories.
+Reviewed lessons now run in the [development stack](DEVELOPMENT_STACK.md), which reads them from Git. Never capture prompts, transcripts or model output. The rest of this page covers the earlier Context Graph pilot. Use synthetic fixtures only on a trusted single-user developer desktop and keep its live capture disabled. The pilot uses a separate disposable graph and explicit Context Graph operations. It installs no hooks, changes no persistent client settings and imports no existing memories.
 
 ## Allowed records
 
