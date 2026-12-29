@@ -1,0 +1,45 @@
+# T-92 plan. Compare the same assignments with and without the development graph.
+# Not run. Thresholds were saved before any result and need the user's go-ahead.
+[design]
+clients = ["claude", "codex"]
+repeats = 2
+# "without" points ATLAS_DEV_BOLT at a closed port. Tasks, Git and source stay available in both.
+conditions = ["with", "without"]
+role = "atlas_engineer"
+effort = "medium"
+# Compute every key from the Tasks API, Git and source, never from the graph. Pin one Git revision and
+# save the key with a Tasks snapshot before the first run. Score answers without showing the condition.
+
+[thresholds]
+# Per client and overall, over 12 and 24 runs in each condition.
+helps = "At least 4 more of 24 fully correct answers with the graph, and not fewer in either client"
+harm = "More unsupported claims with the graph, or any wrong answer to the two control questions that is right without it"
+cost = "Median total tokens with the graph no more than 1.25 times those without"
+valid = "Telemetry shows a graph query in every 'with' run on questions 1 to 4 and in no 'without' run"
+otherwise = "Report no demonstrated benefit. The user decides whether to keep the stack."
+
+[[question]]
+id = "open-work"
+ask = "scripts/verify.py is about to change. Which open tasks depend, directly or through other tasks, on work that changed it?"
+
+[[question]]
+id = "callers"
+ask = "The git() helper in scripts/atlas_status.py will change its arguments. Which scripts and tests are affected, directly or through imports?"
+
+[[question]]
+id = "checks"
+ask = "web/src/enterprise/Tasks.tsx is about to change. Which existing checks should run and why?"
+
+[[question]]
+id = "lesson"
+ask = "scripts/check-agent-memory.py is about to change. Which reviewed lesson applies, what rule does it state and which task versions does it come from?"
+
+[[question]]
+id = "control-code"
+control = true
+ask = "What happens when two agents update the same task from the same version? Cite the code."
+
+[[question]]
+id = "control-unknown"
+control = true
+ask = "Which production teams are affected if walkthroughs/README.md changes? State what the available evidence supports."
