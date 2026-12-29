@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import urllib.request
@@ -12,6 +11,7 @@ from urllib.parse import urlsplit
 
 from atlas_status import ROOT, TASK_ID, git
 from disposable_memgraph import disposable
+from dev_events import unique_runs
 
 
 def history(path, root=ROOT):
@@ -65,29 +65,23 @@ def sources(path, changes, work, runs):
             else:
                 gaps.add(f"{sha}: unknown task {task}")
 
-    seen = {}
-    for row in runs:
-        rid = row["id"]
-        if not re.fullmatch(r"RUN-[0-9]+", rid):
-            raise ValueError("Invalid run ID")
-        if (row.get("client") not in ("codex", "claude", None, "")
-                or row["status"] not in ("Running", "Finished", "Failed", "Stopped")
-                or not re.fullmatch(r"(?:atlas_[a-z_]+)?", row.get("agent") or "")):
-            raise ValueError("Expected a client name, role ID and execution status")
-        if seen.setdefault(rid, row) != row:
-            raise ValueError(f"Conflicting copies of {rid}")
-        if row.get("commit") and not re.fullmatch(r"[a-f0-9]{40}", row["commit"]):
-            raise ValueError("Run commit must be a full Git SHA")
+    runs = unique_runs(runs)
+    for rid, row in runs.items():
         if not row.get("commit"):
             gaps.add(f"{rid}: missing Git revision")
         if not row["workedOn"]:
             gaps.add(f"{rid}: no attributed work")
-        run = node("Run", rid, client=row.get("client"), agent=row.get("agent"),
-                   status=row["status"], commit=row.get("commit"))
+        run = node("Run", rid, **{key: row.get(key) or None for key in (
+            "client", "agent", "recorder", "agentRevision", "commit", "status",
+            "requestedModel", "requestedEffort", "model", "effort")})
+        for key, rel in (("parentRunId", "DISPATCHED_BY"), ("continuesRunId", "CONTINUES")):
+            previous = row.get(key)
+            if previous in runs:
+                edge(run, rel, "Run:" + previous)
+            elif previous:
+                gaps.add(f"{rid}: missing run {previous}")
         for pin in row["workedOn"]:
             k, v = pin["id"], pin["version"]
-            if type(v) is not int or v < 1 or not re.fullmatch(r"(?:T|OBJ)-[0-9]+", k):
-                raise ValueError("Invalid work revision")
             if not k.startswith("T-"):
                 gaps.add(f"{rid}: no task attribution from {k}")
                 continue
@@ -100,12 +94,29 @@ def sources(path, changes, work, runs):
             if row.get("commit") in changes:
                 edge(node("Commit", row["commit"]), "RUN_AT", run)
         for check in row.get("checks", []):
-            if not re.fullmatch(r"[A-Za-z0-9_./:-]{1,180}", check["id"]):
-                raise ValueError("Use a test identifier, not a command or log")
-            if check["outcome"] not in ("Passed", "Failed", "Skipped", "Unknown"):
-                raise ValueError("Unknown check outcome")
             result = node("Check", f"{rid}/{check['id']}", outcome=check["outcome"])
             edge(run, "CHECKED", result)
+        if "evaluation" in row:
+            edge(run, "EVALUATED", node("Evaluation", rid, **row["evaluation"]))
+        for note in row.get("observations", []):
+            # Preserve only references to the reviewed source text.
+            edge(run, "OBSERVED", node("Observation", note["id"], corrects=note.get("corrects")))
+    for activity in work.get("activity", []):
+        rid = activity.get("runId")
+        item = activity["item"]
+        k, v = item["id"], item["version"]
+        if rid in runs and k in tasks:
+            revision = node("Revision", f"{k}@{v}", version=v)
+            edge("Run:" + rid, "SAVED", revision)
+            edge(revision, "REVISION_OF", tasks[k])
+    for row in runs.values():
+        for note in row.get("observations", []):
+            if note.get("corrects"):
+                target = "Observation:" + note["corrects"]
+                if target in nodes:
+                    edge("Observation:" + note["id"], "CORRECTS", target)
+                else:
+                    gaps.add(f"{note['id']}: missing original observation")
     return nodes, links, sorted(gaps)
 
 
@@ -148,15 +159,25 @@ def query(db, path, evidence):
         MATCH (t:Task) WHERE t.name IN $tasks
         OPTIONAL MATCH (r:Run)-[:WORKED_ON]->(v:Revision)-[:REVISION_OF]->(t)
         OPTIONAL MATCH (r)-[:CHECKED]->(c:Check)
+        OPTIONAL MATCH (r)-[:EVALUATED]->(e:Evaluation)
+        OPTIONAL MATCH (r)-[:SAVED]->(saved:Revision)-[:REVISION_OF]->(t)
+        OPTIONAL MATCH (r)-[:OBSERVED]->(o:Observation)
         RETURN t.name AS task, t.version AS currentVersion, t.owner AS owner,
                t.status AS taskStatus, v.version AS inputVersion, r.name AS run,
                r.agent AS agent, r.client AS client, r.commit AS sha, r.status AS runStatus,
-               c.name AS checkId, c.outcome AS outcome
+               r.agentRevision AS agentRevision, r.recorder AS recorder,
+               r.requestedModel AS requestedModel, r.requestedEffort AS requestedEffort,
+               r.model AS model, r.effort AS effort, e.case AS evaluationCase,
+               e.case_version AS caseVersion, e.case_sha256 AS caseHash,
+               e.pass AS reviewPass, e.verdict AS verdict, c.name AS checkId, c.outcome AS outcome,
+               collect(distinct saved.version) AS savedVersions, collect(distinct o.name) AS observations
         ORDER BY task, run, checkId LIMIT 501
     """, {"tasks": affected})
     if len(rows) > 500:
         gaps.append("Showing first 500 task/run/check rows")
     for row in rows[:500]:
+        row["observations"].sort()
+        row["savedVersions"].sort()
         if not row["run"]:
             gaps.append(row["task"] + ": no verified run")
         elif not row["checkId"]:

@@ -14,13 +14,17 @@ ATLAS_GRAPH_TEST=1 env -u GIT_CONFIG_COUNT "$py" -B -m unittest discover -s scri
 just test-agents
 ```
 
-The [query](../scripts/dev_graph.py) reads local `GET /api/work` on port 18081 or a loopback `ATLAS_URL`. Pass `--work work.json` to replay a saved snapshot at the same Git HEAD. Use reviewed synthetic data. The optional `--runs runs.json` takes a reviewed extract like this until the structured event source is integrated.
+The [query](../scripts/dev_graph.py) reads local `GET /api/work` on port 18081 or a loopback `ATLAS_URL`. Pass `--work work.json` to replay a saved snapshot at the same Git HEAD. Use reviewed synthetic data. The optional `--runs runs.json` accepts a JSON array of reviewed [T-47 run extracts](../scripts/dev_events.py) from a fixture or an export.
 
 ```json
 [{"id":"RUN-8","agent":"atlas_engineer","client":"codex","status":"Finished",
   "workedOn":[{"id":"T-1","version":1}],"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "checks":[{"id":"test_access","outcome":"Failed"}]}]
 ```
+
+Use one snapshot per run. Identical deliveries merge. A changed payload with the same `requestId` or `id` fails. A fresh attempt gets its own ID and `continuesRunId`. Use `agentRevision` for the Git revision of the role. The `workedOn` input stays pinned even if Tasks activity later credits that run with saving another version. Missing attribution stays null.
+
+Use `dev_events.evaluated_run(run, result)` at the evaluation boundary to keep the case, pass, hash, provider settings, verdict and checks. It skips the answer. Never save raw evaluator output to a fixture. Review each observation before supplying `observations` with `id`, short `summary` and optional `corrects` referencing an earlier ID. Only the IDs enter Memgraph. Run summaries and session references stay out. Check [test fixtures](../scripts/test_dev_events.py) for examples.
 
 - **Impact.** Follow file → commit → task mentions or pinned run → dependent tasks. Check the diff. The same commit can cover unrelated work. Uncommitted edits and earlier names of renamed files are outside this trace.
 - **Routing.** Read dependent paths from prerequisite to dependent. Confirm current owners and blockers in Tasks. Breadth-first search returns shortest routes up to 12 hops and 200 paths. Check reported limits before claiming coverage.
