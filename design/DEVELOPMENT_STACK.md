@@ -36,6 +36,8 @@ Codex sends tool arguments and output even when prompts are redacted. The [colle
 
 Files are in `~/.atlas-dev/telemetry` and rotate at 50 MB. API files keep five backups and agent files keep 20, so the oldest sessions eventually leave the graph.
 
+To let Atlas read session usage for the [dashboard](DASHBOARD_MEASURES.md), set `ATLAS_DEV_GRAPH=bolt://host.docker.internal:17687` in its `.env` and recreate the API. It only reads.
+
 To export from the running Atlas, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` in its `.env` and recreate the API. Disposable test stacks do not export.
 
 ## Limits

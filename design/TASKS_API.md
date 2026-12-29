@@ -10,7 +10,8 @@ PostgreSQL stores current items and append-only activity separately from the arc
 2. Create the requested objective with its acceptance criteria. Reuse or add tasks. A task without an objective is a backlog item. Record a confirmed product gap as a Development task. A gap does not authorize implementation.
 3. At handoffs save the owner, findings, evidence references, blockers and next action. Record review outcomes and any provider substitutions. Leave unknown settings blank.
 4. On resume, `GET /api/work?id=OBJ-2` returns that objective, its current linked tasks, their transitive prerequisites and all corresponding activity. `?id=T-1` starts from a task. Neither query follows links back to other objectives. This filter does not enforce access control.
-5. Compare each linked snapshot with current evidence. Recheck changed sources, revisions or environments. Before closing, the orchestrator verifies each criterion and records the appropriate independent review. The API checks that criteria and evidence are present. It cannot judge their adequacy.
+5. For counts, progress and items marked `needs:user`, read `GET /api/work/summary`. The [measures](DASHBOARD_MEASURES.md#read-the-summary) define each value.
+6. Compare each linked snapshot with current evidence. Recheck changed sources, revisions or environments. Before closing, the orchestrator verifies each criterion and records the appropriate independent review. The API checks that criteria and evidence are present. It cannot judge their adequacy.
 
 ## Verification scope
 

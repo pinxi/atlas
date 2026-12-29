@@ -1,0 +1,146 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
+)
+
+func TestWorkSummaryMeasures(t *testing.T) {
+	now := time.Date(2030, 1, 15, 12, 0, 0, 0, time.UTC)
+	task := func(id, status string, refs []string, depends ...string) workItem {
+		return workItem{ID: id, Title: "Task " + id, Status: status, Refs: refs, DependsOn: depends, NextAction: "Next " + id}
+	}
+	ask := []string{needsUser}
+	blocked := task("T-3", "Blocked", ask, "T-1")
+	blocked.Blocker = "Which limit?"
+	board := workBoard{Tasks: []workItem{
+		task("T-1", "Done", nil), task("T-2", "Backlog", ask), blocked, task("T-4", "Backlog", nil, "T-3"),
+		task("T-5", "Ready", nil, "T-4"), task("T-6", "Backlog", nil, "T-1"), task("T-7", "Cancelled", ask, "T-3"),
+		task("T-8", "Done", ask), task("T-9", "Verification", nil, "T-3"),
+	}, Objectives: []workItem{
+		{ID: "OBJ-1", Status: "In progress", Links: []workLink{{"T-1", 1}, {"T-3", 1}, {"T-7", 1}}},
+		{ID: "OBJ-2", Status: "Done", Refs: ask}, {ID: "OBJ-3", Status: "Backlog"},
+	}}
+	event := func(daysAgo int, item workItem) {
+		// Activity is stored newest first.
+		board.Activity = append([]workActivity{{At: now.AddDate(0, 0, -daysAgo), Item: item}}, board.Activity...)
+	}
+	event(20, task("T-8", "Done", nil)) // Outside the period, and later edits do not complete it again.
+	event(9, task("T-3", "Backlog", ask))
+	event(8, task("T-3", "Backlog", nil)) // Answered once, then asked again.
+	event(6, blocked)
+	event(5, task("T-2", "Backlog", ask))
+	event(4, task("T-1", "Done", nil))
+	event(3, task("T-1", "In progress", nil))
+	event(2, task("T-1", "Done", nil)) // Reopened and finished again is still one task.
+	event(1, task("T-8", "Done", ask))
+	event(1, blocked)
+
+	got := summarizeWork(board, now, 7)
+	if want := map[string]int{"Not started": 2, "Waiting": 2, "Blocked": 1, "Verification": 1}; got.Open != 6 || !reflect.DeepEqual(got.States, want) {
+		t.Errorf("open %d states %v", got.Open, got.States)
+	}
+	if got.Completed != 1 {
+		t.Errorf("completed %d", got.Completed)
+	}
+	if want := []userRequest{
+		{"T-3", "task", "Task T-3", "Which limit?", 3, now.AddDate(0, 0, -6)},
+		{"T-2", "task", "Task T-2", "Next T-2", 0, now.AddDate(0, 0, -5)},
+	}; !reflect.DeepEqual(got.NeedsUser, want) {
+		t.Errorf("needs user %+v", got.NeedsUser)
+	}
+	if want := []objectiveProgress{{"OBJ-1", "", "In progress", 1, 2, []string{"T-3"}}, {"OBJ-3", "", "Backlog", 0, 0, []string{}}}; !reflect.DeepEqual(got.Objectives, want) {
+		t.Errorf("objectives %+v", got.Objectives)
+	}
+}
+
+func TestSessionSummary(t *testing.T) {
+	from := time.Date(2030, 1, 8, 0, 0, 0, 0, time.UTC)
+	full := usage{1, 1, 100, 60, 10, 30}
+	got := summarizeSessions([]devSession{
+		{"claude", "atlas_test", "2030-01-09T00:00:00+00:00", []string{"T-1@1", "T-1@2", "T-2@1"}, full},
+		{"codex", "atlas_test", "2030-01-09T00:00:00Z", []string{"T-1@2"}, usage{WithTime: 1, Seconds: 5}},
+		{"claude", "", "2030-01-10T00:00:00Z", nil, usage{}},
+		{"claude", "atlas_test", "2030-01-01T00:00:00Z", []string{"T-1@1"}, full},
+	}, from, from, map[string]string{"T-1": "First"})
+	if got.Recorded != 3 || got.usage != (usage{1, 2, 100, 60, 10, 35}) {
+		t.Errorf("totals %d %+v", got.Recorded, got.usage)
+	}
+	if want := []usageGroup{
+		{"T-1", "First", 2, 1, usage{1, 2, 100, 60, 10, 35}}, {"T-2", "", 1, 1, full}, {"", "", 1, 0, usage{}},
+	}; !reflect.DeepEqual(got.Task, want) {
+		t.Errorf("tasks %+v", got.Task)
+	}
+	if len(got.Role) != 2 || len(got.Client) != 2 || got.Client[1].WithTokens != 0 {
+		t.Errorf("role %+v client %+v", got.Role, got.Client)
+	}
+}
+
+func TestWorkSummaryStorage(t *testing.T) {
+	pool, _ := isolatedWork(t, schema)
+	api := &atlasAPI{store: atlasStore{db: pool}}
+	read := func(query string, status int) (workSummary, string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		api.routes().ServeHTTP(rec, httptest.NewRequest("GET", "/api/work/summary"+query, nil))
+		var out workSummary
+		if rec.Code != status || json.Unmarshal(rec.Body.Bytes(), &out) != nil {
+			t.Fatalf("%s: %d %s", query, rec.Code, rec.Body)
+		}
+		return out, rec.Body.String()
+	}
+	for _, query := range []string{"?days=0", "?days=91", "?days=x"} {
+		read(query, 400)
+	}
+	if out, _ := read("", 200); out.Days != 7 || out.Sessions != nil || out.SessionsGap != "off" || out.Work.Open != 0 {
+		t.Errorf("empty workspace %+v", out)
+	}
+
+	// Without the development graph Tasks still answer, and usage is a gap.
+	ctx := context.Background()
+	connect := func(url string) neo4j.DriverWithContext {
+		driver, err := neo4j.NewDriverWithContext(url, neo4j.NoAuth())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { driver.Close(ctx) })
+		return driver
+	}
+	api.development = connect("bolt://127.0.0.1:1")
+	start := time.Now()
+	if out, _ := read("", 200); out.Sessions != nil || out.SessionsGap != "unavailable" || time.Since(start) > 5*time.Second {
+		t.Errorf("unreachable graph %+v after %s", out, time.Since(start))
+	}
+
+	api.development = connect("bolt://graph:7687")
+	if out, _ := read("", 200); out.SessionsGap != "unavailable" {
+		t.Errorf("a graph without a refresh gave %+v", out)
+	}
+	run := func(query string, params map[string]any) {
+		t.Helper()
+		if _, err := neo4j.ExecuteQuery(ctx, api.development, query, params, neo4j.EagerResultTransformer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { run("MATCH (n:Dev) DETACH DELETE n", nil) })
+	at := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	run(`CREATE (:Dev:Sync {at:$at}), (:Dev:Session {name:'claude/secret-session', client:'claude', role:'atlas_test', startedAt:$at,
+			seconds:12.5, requests:2, inputTokens:100, cachedTokens:40, outputTokens:7, costUsd:0.5})-[:WORKED_ON]->(:Dev:Revision {name:'T-1@1'}),
+		(:Dev:Session {name:'codex/warm-up', client:'codex', role:'atlas_test', startedAt:$at, seconds:3, requests:0, inputTokens:0, cachedTokens:0, outputTokens:0}),
+		(:Dev:Session {name:'claude/desktop', client:'claude', startedAt:$at, seconds:900})`, map[string]any{"at": at})
+	out, body := read("", 200)
+	if out.Sessions == nil || out.Sessions.Recorded != 3 || out.Sessions.usage != (usage{1, 2, 100, 40, 7, 15.5}) || out.Sessions.ReadAt.Format(time.RFC3339) != at {
+		t.Errorf("sessions %+v", out.Sessions)
+	}
+	// Session IDs are not needed, and the user removed cost.
+	if strings.Contains(body, "secret-session") || strings.Contains(strings.ToLower(body), "cost") {
+		t.Errorf("unexpected detail in %s", body)
+	}
+}
