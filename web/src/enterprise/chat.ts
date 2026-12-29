@@ -1,5 +1,6 @@
 // The local chat helper and the chats kept while this tab is open. Contract: design/CHAT_HELPER.md.
 import { useSyncExternalStore } from "react";
+import { announceWork, readWork, workId, type Work, type Workspace } from "./work";
 
 export type Status = "Running" | "Finished" | "Failed" | "Stopped" | "Unknown";
 export type Run = {
@@ -11,6 +12,8 @@ export type Run = {
   model: string;
   result: string;
   activity: string;
+  workedOn: { id: string; version: number }[];
+  resumed?: boolean;
 };
 export type Answer = {
   sequence: number;
@@ -18,21 +21,38 @@ export type Answer = {
   known: { text: string; refs: string[]; supported: boolean }[];
   unknown: string[];
 };
+export type Created = { id: string; kind: string; title: string; status: string; created: boolean };
 export type Entry = {
   id: number;
+  /** Retry sends the same one, so the helper can find work it already saved. */
+  requestId: string;
+  continues: string;
   question: string;
   active: boolean;
   stopping: boolean;
   runs: Run[];
   answer?: Answer;
+  work?: { items: Created[]; error: string };
+  /** The helper has not reported the end. Work may have been saved without the page hearing of it. */
+  lost: boolean;
+  /** Atlas holds this run, so evidence can name it. */
+  recorded: boolean;
+  evidence?: { state: "saving" | "saved" | "changed" | "failed"; text: string };
   refused?: string;
   stopError?: string;
 };
-export type Chat = { id: string; draft: string; notice: string; entries: Entry[] };
+export type Chat = {
+  id: string;
+  /** A saved run the next question resumes. */
+  continues?: { id: string; result: string };
+  draft: string;
+  notice: string;
+  entries: Entry[];
+};
 type Client = { available: boolean; reason: string };
 
 export const chats = new Map<string, Chat>();
-export let helper: { state: "none" | "checking" | "ready" | "off"; claude?: Client; codex?: Client } = { state: "none" };
+export let helper: { state: "none" | "checking" | "ready" | "off"; claude?: Client; codex?: Client; canCreateWork?: boolean; workReason?: string } = { state: "none" };
 export let said = { key: "", text: "" };
 export let linked = false;
 
@@ -130,8 +150,11 @@ export async function checkHelper() {
   try {
     const response = await call("/status", undefined, AbortSignal.timeout(10000));
     if (response.ok) {
-      const { clients } = await response.json();
-      next = { state: "ready", claude: client(clients?.claude), codex: client(clients?.codex) };
+      const { clients, canCreateWork, workReason } = await response.json();
+      next = {
+        state: "ready", claude: client(clients?.claude), codex: client(clients?.codex),
+        canCreateWork: canCreateWork === true, workReason: text(workReason),
+      };
     }
   } catch { /* Not reachable. */ }
   if (connection !== used) return;
@@ -141,16 +164,27 @@ export async function checkHelper() {
 
 /* ---------- chats ---------- */
 
+const newId = () =>
+  [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
 export function chatFor(key: string) {
   let chat = chats.get(key);
   if (!chat) {
-    const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    chats.set(key, (chat = { id, draft: "", notice: "", entries: [] }));
+    chats.set(key, (chat = { id: newId(), draft: "", notice: "", entries: [] }));
   }
   return chat;
 }
 export function setDraft(key: string, draft: string) {
   chatFor(key).draft = draft;
+  changed();
+}
+/** Resume a saved run with the next question, or start over without one. */
+export function continueChat(key: string, run?: { id: string; result: string }) {
+  const chat = chatFor(key);
+  // The helper keeps one session for each chat, so another session needs another chat.
+  chat.id = newId();
+  chat.continues = run;
+  chat.notice = chat.entries.some((e) => e.answer) ? notCarried : "";
   changed();
 }
 export const rootRun = (entry: Entry) => entry.runs.find((run) => !run.parentRunId);
@@ -164,10 +198,14 @@ export function blocked(chat: Chat) {
 }
 
 let entries = 0;
-export async function ask(key: string, question: string) {
+export async function ask(key: string, question: string, retry?: Entry) {
   const chat = chatFor(key);
   if (blocked(chat) || !question) return;
-  const entry: Entry = { id: ++entries, question, active: true, stopping: false, runs: [] };
+  const entry: Entry = {
+    id: ++entries, requestId: retry?.requestId || newId(), continues: retry ? retry.continues : chat.continues?.id || "",
+    question, active: true, stopping: false, runs: [],
+    lost: true, recorded: helper.canCreateWork === true,
+  };
   chat.entries.push(entry);
   chat.notice = "";
   said = { key, text: "Run started." };
@@ -176,22 +214,39 @@ export async function ask(key: string, question: string) {
   // A page kept for the Back button would otherwise hold the run open.
   addEventListener("pagehide", () => controller.abort(), { signal: controller.signal });
   try {
-    const response = await call("/runs", { chatId: chat.id, scope: key, question, client: "claude" }, controller.signal);
+    const response = await call("/runs", {
+      chatId: chat.id, requestId: entry.requestId, scope: key, question, client: "claude",
+      ...(entry.continues ? { continuesRunId: entry.continues } : {}),
+    }, controller.signal);
     if (response.ok) await read(response, entry, controller);
-    else entry.refused = await refusal(response);
+    else {
+      entry.refused = await refusal(response);
+      entry.lost = false;
+    }
   } catch { /* Whatever was not reported stays unknown. */ }
   controller.abort();
   entry.active = entry.stopping = false;
   for (const run of entry.runs) if (run.status === "Running") run.status = "Unknown";
   const status = entry.refused ? "Not started" : rootRun(entry)?.status || "Unknown";
-  if (status === "Unknown") checkHelper();
+  if (status === "Unknown" || entry.lost) checkHelper();
+  // This chat now has its own session. Until then, each new question starts from the saved one.
+  if (status === "Finished" && chat.continues?.id === entry.continues) chat.continues = undefined;
   // The helper starts a new session after a failure.
   if (status === "Failed" && chat.entries.some((e) => e.answer)) chat.notice = notCarried;
   said = { key, text: {
-    Running: "", Finished: "Run finished. The answer is ready.", Failed: "Run failed.", Stopped: "Run stopped.",
+    Running: "", Finished: entry.lost ? "Connection lost after the run finished." : "Run finished. The answer is ready." + savedWork(entry), Failed: "Run failed.", Stopped: "Run stopped.",
     Unknown: "Connection lost. Run status unknown.", "Not started": "The run did not start.",
   }[status] };
   changed();
+  // Show the run on the open task, and any work saved before the connection was lost.
+  if (workId.test(key) || (entry.lost && entry.recorded)) announceWork();
+}
+
+function savedWork({ work }: Entry) {
+  if (!work) return "";
+  const made = work.items.filter((item) => item.created).map((item) => item.id);
+  return (made.length ? " Created " + made.join(", ") + ", not started." : "") +
+    (work.error ? " Some work was not saved." : "");
 }
 
 async function read(response: Response, entry: Entry, controller: AbortController) {
@@ -233,6 +288,8 @@ function apply(event: any, entry: Entry) {
       id: text(event.id), parentRunId: text(event.parentRunId), agent: text(event.agent),
       status: reported(event.status), startedAt: text(event.startedAt), model: text(event.model),
       result: text(event.result), activity: run?.activity || "",
+      workedOn: list(event.workedOn).map((item) => ({ id: text(item?.id), version: Number(item?.version) })),
+      resumed: typeof event.resumed === "boolean" ? event.resumed : run?.resumed,
     };
     if (run) Object.assign(run, next);
     else entry.runs.push(next);
@@ -247,8 +304,18 @@ function apply(event: any, entry: Entry) {
       })),
       unknown: list(event.unknown).map(text).filter(Boolean),
     };
-  } else if (event.type === "end" && run) {
-    Object.assign(run, { status: reported(event.status), result: text(event.result) });
+  } else if (event.type === "work") {
+    entry.work = {
+      items: list(event.items).map((item) => ({
+        id: text(item?.id), kind: text(item?.kind), title: text(item?.title), status: text(item?.status),
+        created: item?.created === true,
+      })),
+      error: text(event.error),
+    };
+    announceWork();
+  } else if (event.type === "end") {
+    entry.lost = false;
+    if (run) Object.assign(run, { status: reported(event.status), result: text(event.result) });
   }
 }
 
@@ -271,4 +338,50 @@ export async function stop(entry: Entry) {
     entry.stopError = "Stop was not confirmed. " + error + ".";
     changed();
   }
+}
+
+/* ---------- evidence ---------- */
+
+/** What "Save to evidence" adds. Fixed for each answer, so what is shown is what is saved. */
+export function evidenceOf(entry: Entry) {
+  const run = rootRun(entry);
+  const at = new Date(run?.startedAt || "");
+  if (!run || isNaN(+at) || !entry.answer?.summary) return "";
+  return at.toLocaleDateString("en-CA") + " · Chat answer from " + run.id + "\n" + entry.answer.summary;
+}
+
+export async function saveEvidence(entry: Entry, item: Work) {
+  const added = evidenceOf(entry);
+  if (!added || entry.evidence?.state === "saving" || entry.evidence?.state === "saved") return;
+  const run = rootRun(entry)!;
+  // One ID for each answer, so Atlas itself refuses to add it twice.
+  const requestId = "chat-evidence-" + run.id;
+  entry.evidence = { state: "saving", text: "" };
+  changed();
+  let work: Workspace | undefined;
+  try {
+    const response = await fetch("/api/work", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        requestId, actor: "Explorer", kind: item.id.startsWith("OBJ-") ? "objective" : "task", expected: item.version,
+        summary: "Saved a chat answer as evidence", runId: run.id,
+        item: { id: item.id, evidence: (item.evidence.trim() ? item.evidence + "\n\n" : "") + added },
+      }),
+    });
+    const result = await response.json();
+    if (response.ok) work = result;
+    else if (response.status === 409) work = await readWork();
+    if (work) {
+      const event = work.activity.find((a) => a.requestId === requestId);
+      const now = [...work.tasks, ...work.objectives].find((w) => w.id === item.id);
+      if (!event && response.ok) throw Error();
+      entry.evidence = event ? { state: "saved", text: "Saved to " + item.id + " as v" + event.item.version + "." }
+        : { state: "changed", text: item.id + " changed to v" + now?.version + ", so nothing was saved. Review it, then save again." };
+    } else entry.evidence = { state: "failed", text: "Not saved. " + (text(result?.error) || "Atlas answered " + response.status) + "." };
+  } catch {
+    entry.evidence = { state: "failed", text: "The save was not confirmed. Save again to check. It is added only once." };
+  }
+  said = { key: item.id, text: entry.evidence.text };
+  changed();
+  if (work) announceWork(work);
 }

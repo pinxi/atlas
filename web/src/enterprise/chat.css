@@ -67,11 +67,30 @@
 .chat-row button { font-size: 12px; padding: 5px 10px; }
 .chat-actions { margin-top: 9px; }
 .chat [aria-disabled=true] { opacity: .5; cursor: not-allowed; }
-.chat .work-state svg { width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; }
-.chat .work-state[data-run=Running] svg { animation: chat-spin 1.4s linear infinite; }
+.work-state svg { width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; }
+.work-state[data-run=Running] svg { animation: chat-spin 1.4s linear infinite; }
 @keyframes chat-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .chat .work-state svg { animation: none !important; } }
-.chat .chat-subs { list-style: none; margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid #c9dbf2; }
+@media (prefers-reduced-motion: reduce) { .work-state svg { animation: none !important; } }
+:is(.chat, .work-runs) .chat-subs { list-style: none; margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid #c9dbf2; }
+.chat .chat-created { list-style: none; padding: 0; }
+.chat .chat-created li a { font-weight: 600; }
+.chat-evidence { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); }
+.chat-evidence button { font-size: 12px; padding: 5px 10px; }
+.chat-evidence p > svg { width: 14px; height: 14px; vertical-align: -2px; }
+.chat-evidence small { margin-top: 8px; }
+.chat-evidence blockquote {
+  max-height: 160px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid #70a6f2;
+  background: #f4f8ff;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.chat-continues { margin-bottom: 8px; }
+.chat-continues button { margin-left: auto; }
+.chat-continues small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .chat-foot { flex: none; padding: 10px 18px 12px; background: white; border-top: 1px solid var(--line); }
 .chat-foot code { display: block; padding: 8px 10px; border-radius: 6px; background: #edf2f8; user-select: all; }
 .chat .chat-why { margin: 0 0 6px; font-size: 12px; color: var(--dim); }

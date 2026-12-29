@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AlertCircle, ArrowRight, ArrowUpRight, ChevronRight, ListChecks, PanelLeft, Pencil,
   Plus, RefreshCw, Target, X,
@@ -7,12 +7,12 @@ import { items } from "./start";
 import { entityPath, nameOf } from "./entity-path";
 import { Perspectives } from "./Perspectives";
 import { WorkEditor, type Edit } from "./WorkEditor";
-import { readWork, statuses, type Work, type Workspace } from "./work";
+import { Runs, type SavedRun } from "./Runs";
+import { openWork, readWork, statuses, workPath, workSaved, type Work, type Workspace } from "./work";
 import "./tasks.css";
 
-const objectivePath = (id: string) => "#tasks/" + id;
 const taskPath = (id: string, objective?: Work) =>
-  (objective ? objectivePath(objective.id) : "#tasks/backlog") + "/" + id;
+  objective ? workPath(objective.id) + "/" + id : workPath(id);
 const linked = (objective: Work, id: string) =>
   objective.links.find((link) => link.taskId === id);
 const closed = (item: Work) => ["Done", "Cancelled"].includes(item.status);
@@ -118,7 +118,7 @@ function WorkList({ data, backlog }: { data: Workspace; backlog: boolean }) {
             const tasks = data.tasks.filter((task) => linked(item, task.id));
             const blockers = tasks.filter((task) => task.status === "Blocked");
             return (
-              <a key={item.id} className="work-objective" href={objectivePath(item.id)}>
+              <a key={item.id} className="work-objective" href={workPath(item.id)}>
                 <div className="work-between">
                   <small>{item.id} · {item.team}</small><State item={item} />
                 </div>
@@ -154,6 +154,7 @@ function History({ data, id }: { data: Workspace; id: string }) {
               <small>{new Date(event.at).toLocaleString()}</small>
             </summary>
             {event.summary && <p>{event.summary}</p>}
+            {event.runId && <p>Run · {event.runId}</p>}
             {requested && <p>Requested · {requested}</p>}
             {(requested || actual) && <p>Reported · {actual || "Unverified"}</p>}
             <p>{event.item.title} · {event.item.priority} priority · {event.item.owner || "Unassigned"}</p>
@@ -194,7 +195,7 @@ function Evidence({ task, objective, data }: { task: Work; objective?: Work; dat
         <section className="work-evidence" aria-label="Objective evidence" aria-live="polite">
           <div className="work-between">
             <strong>{objective.id} · Evidence v{pin.version}</strong>
-            <a href={objectivePath(objective.id)}>Open objective <ArrowRight /></a>
+            <a href={workPath(objective.id)}>Open objective <ArrowRight /></a>
           </div>
           <small>Objective criteria</small>{objective.criteria || "No criteria recorded"}
           {snapshot?.criteria && <><small>Task criteria at v{pin.version}</small>{snapshot.criteria}</>}
@@ -208,8 +209,9 @@ function Evidence({ task, objective, data }: { task: Work; objective?: Work; dat
   );
 }
 
-function WorkDetail({ data, objective, task, edit }: {
+function WorkDetail({ data, objective, task, edit, resume }: {
   data: Workspace; objective?: Work; task?: Work; edit: (target: Edit) => void;
+  resume: (item: Work, run: SavedRun) => void;
 }) {
   const item = task || objective!;
   const related = data.tasks.filter((t) =>
@@ -240,6 +242,7 @@ function WorkDetail({ data, objective, task, edit }: {
             ? <a key={key} href={entityPath(key)}>{nameOf(key)} <ArrowRight /></a>
             : <span key={key}>{key}</span>)}</div>
         </>}
+        <Runs key={item.id} item={item} data={data} resume={(run) => resume(item, run)} />
         {task && <Evidence task={task} objective={objective} data={data} />}
         {(!task || related.length > 0) && <>
           <h3>{task ? "Depends on" : "Linked tasks"}</h3>
@@ -273,10 +276,19 @@ function useWorkspace() {
   }
   useEffect(() => {
     refresh();
+    const sync = (event: Event) => {
+      const work = (event as CustomEvent<Workspace | undefined>).detail;
+      if (!work) return refresh();
+      pending.current?.abort();
+      setData(work);
+      setError("");
+    };
     window.addEventListener("focus", refresh);
+    window.addEventListener(workSaved, sync);
     return () => {
       pending.current?.abort();
       window.removeEventListener("focus", refresh);
+      window.removeEventListener(workSaved, sync);
     };
   }, []);
   function saved(work: Workspace) {
@@ -333,7 +345,7 @@ export function TaskPanel({ close }: { close: () => void }) {
               <button aria-label={"Edit " + item.id} title={"Edit " + kind}
                 onClick={() => edit({ kind, item })}><Pencil /></button>
             </div>
-            <a href={tasks ? taskPath(item.id) : objectivePath(item.id)}>{item.title}</a>
+            <a href={workPath(item.id)}>{item.title}</a>
             <small>{item.team} · {item.owner || "Unassigned"}</small>
             {item.blocker && <p className="work-warning"><AlertCircle />{item.blocker}</p>}
           </div>,
@@ -356,19 +368,19 @@ export function TaskPanel({ close }: { close: () => void }) {
   );
 }
 
-export function Tasks({ hash, expand }: { hash: string; expand: () => void }) {
+export function Tasks({ hash, expand, chatToggle, report, resume }: {
+  hash: string; expand: () => void; chatToggle: ReactNode;
+  report: (work: Workspace) => void; resume: (item: Work, run: SavedRun) => void;
+}) {
   const { data, error, refresh, editor, edit, saved } = useWorkspace();
   useEffect(() => edit(undefined), [hash]);
-  const [, scope, taskId] = hash.split("/");
-  const backlog = scope === "backlog";
-  const objective = data?.objectives.find((o) => o.id === scope);
-  const task = data?.tasks.find((t) => t.id === taskId);
-  const missing = (scope && !backlog && !objective) ||
-    (taskId && (!task || (objective && !linked(objective, taskId))));
+  // The chat beside this page needs the open item.
+  useEffect(() => { if (data) report(data); }, [data]);
+  const { backlog, objective, task, missing } = openWork(hash, data);
   function openSaved(work: Workspace, id: string) {
     saved(work);
     if (editor && !editor.item) {
-      location.hash = editor.kind === "task" ? taskPath(id) : objectivePath(id);
+      location.hash = workPath(id);
     }
   }
   return (
@@ -378,10 +390,11 @@ export function Tasks({ hash, expand }: { hash: string; expand: () => void }) {
         <div className="trail">
           <span>Enterprise Explorer</span><ChevronRight /><a href="#tasks">Tasks</a>
           {backlog && <><ChevronRight /><a href="#tasks/backlog">Backlog</a></>}
-          {objective && <><ChevronRight /><a href={objectivePath(objective.id)}>{objective.id}</a></>}
+          {objective && <><ChevronRight /><a href={workPath(objective.id)}>{objective.id}</a></>}
           {task && <><ChevronRight /><strong>{task.id}</strong></>}
         </div>
         <button className="work-refresh" aria-label="Refresh tasks" onClick={refresh}><RefreshCw /></button>
+        {chatToggle}
       </div>
       <div className="page-title">
         <div className="title-mark"><ListChecks /></div>
@@ -398,7 +411,7 @@ export function Tasks({ hash, expand }: { hash: string; expand: () => void }) {
       <div className="work-view" key={hash}>
         {error && <p role="alert">{error}</p>}
         {!data ? !error && <p>Loading tasks…</p> : missing ? <p>This work item or link is unavailable.</p>
-          : objective || task ? <WorkDetail data={data} objective={objective} task={task} edit={edit} />
+          : objective || task ? <WorkDetail data={data} objective={objective} task={task} edit={edit} resume={resume} />
           : <WorkList data={data} backlog={backlog} />}
       </div>
       {editor && data && <WorkEditor edit={editor} data={data} close={() => edit(undefined)} saved={openSaved} />}

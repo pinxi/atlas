@@ -1,4 +1,4 @@
-// Chat panel against a scripted helper. Uses no model and only reads Atlas.
+// Chat panel against a scripted helper. Uses no model and only reads Atlas: task writes and runs are intercepted.
 // Run on the machine that serves BASE_URL: the page calls the helper on 127.0.0.1.
 const { chromium, expect } = require("@playwright/test");
 const http = require("node:http");
@@ -8,9 +8,61 @@ const shots = process.env.CHAT_SHOTS;
 const token = "c0ffee".repeat(10) + "abcd";
 const secretHtml = '<img src=x onerror="window.pwned=1"><b>bold</b>';
 
+const copy = (value) => JSON.parse(JSON.stringify(value));
+
+// Work and runs held here, so the check writes nothing to a real Atlas.
+function fakeAtlas() {
+  const blank = { version: 1, team: "Development", owner: "", status: "Backlog", priority: "Normal", description: "",
+    criteria: "Agreed", evidence: "", nextAction: "", blocker: "", refs: [], dependsOn: [], links: [] };
+  const atlas = { tasks: [], objectives: [], activity: [], runs: {}, posts: [], requests: {}, hasRuns: true, next: 0, loseReply: false };
+  const find = (id) => [...atlas.tasks, ...atlas.objectives].find((item) => item.id === id);
+  const log = (item, requestId, runId) => atlas.activity.unshift({ requestId, actor: "atlas_orchestrator", kind: "",
+    summary: "", at: "2026-01-02T03:04:05Z", item: copy(item), ...(runId ? { runId } : {}) });
+  atlas.find = find;
+  atlas.add = (kind, fields, requestId = "seed-" + atlas.next, runId) => {
+    const before = atlas.activity.find((a) => a.requestId === requestId);
+    if (before) return { ...find(before.item.id), kind, created: false };
+    const item = { ...blank, id: (kind === "task" ? "T-" : "OBJ-") + ++atlas.next, ...fields };
+    (kind === "task" ? atlas.tasks : atlas.objectives).push(item);
+    log(item, requestId, runId);
+    return { ...item, kind, created: true };
+  };
+  atlas.change = (id, fields, requestId = "other-" + find(id).version, runId) => {
+    const item = Object.assign(find(id), fields);
+    item.version++;
+    log(item, requestId, runId);
+  };
+  atlas.install = async (page) => {
+    await page.route("**/api/work*", async (route) => {
+      const reply = (status, json) => route.fulfill({ status, json });
+      const { tasks, objectives, activity } = atlas;
+      if (route.request().method() === "GET") return reply(200, { tasks, objectives, activity });
+      const body = route.request().postDataJSON();
+      atlas.posts.push(body);
+      if (atlas.activity.some((a) => a.requestId === body.requestId)) {
+        return JSON.stringify(atlas.requests[body.requestId]) === JSON.stringify(body) ? reply(200, { tasks, objectives, activity })
+          : reply(409, { error: "Request ID already used for a different change" });
+      }
+      if (find(body.item.id).version !== body.expected) return reply(409, { error: "Work item changed. Read the latest version before retrying" });
+      atlas.change(body.item.id, body.item, body.requestId, body.runId);
+      atlas.requests[body.requestId] = body;
+      if (atlas.loseReply) return route.abort();
+      return reply(200, { tasks, objectives, activity });
+    });
+    await page.route("**/api/runs*", (route) => {
+      if (!atlas.hasRuns) return route.fulfill({ status: 404, contentType: "text/plain; charset=utf-8", body: "404 page not found\n" });
+      const id = new URL(route.request().url()).searchParams.get("item");
+      if (atlas.runsError) return route.fulfill({ status: atlas.runsError, json: { error: "Unknown work item" } });
+      if (!find(id)) return route.fulfill({ status: 404, json: { error: "Unknown work item" } });
+      return route.fulfill({ json: atlas.runs[id] || { createdFrom: null, runs: [] } });
+    });
+  };
+  return atlas;
+}
+
 // The question decides what the helper does.
 function fakeHelper() {
-  const state = { runs: 0, requests: [], live: new Map(), closed: [], reject: false };
+  const state = { canCreateWork: false, resumes: true, atlas: fakeAtlas(), runs: 0, requests: [], live: new Map(), closed: [], reject: false };
   const server = http.createServer(async (request, response) => {
     const headers = {
       "Access-Control-Allow-Origin": request.headers.origin || "",
@@ -28,7 +80,8 @@ function fakeHelper() {
     state.requests.push({ path: request.url, body });
     if (state.reject || request.headers.authorization !== "Bearer " + token) return reply(401, { error: "Missing or wrong token" });
     if (request.url === "/status") {
-      return reply(200, { dataClass: "synthetic", clients: {
+      return reply(200, { dataClass: "synthetic", canCreateWork: state.canCreateWork,
+        workReason: state.canCreateWork ? "" : "This Atlas has no run records.", clients: {
         claude: { available: true, version: "2", reportsSpecialists: true, reason: "" },
         codex: { available: false, version: "", reportsSpecialists: false, reason: "Codex stays off for this check." },
       } });
@@ -41,9 +94,12 @@ function fakeHelper() {
     if (body.question === "refuse") return reply(429, { error: "Two runs are already active" });
     response.writeHead(200, { ...headers, "Content-Type": "application/x-ndjson" });
     const send = (event) => response.write(JSON.stringify(event) + "\n");
+    const item = copy(state.atlas.find(body.scope) || null);
     const run = (id, parentRunId, agent, status, result = "") => ({
       type: "run", id, parentRunId, continuesRunId: "", client: "claude", agent, status, result,
-      startedAt: "2026-01-02T03:04:05Z", endedAt: "", model: "", requestedModel: "", requestedEffort: "",
+      startedAt: "2026-01-02T18:04:05Z", endedAt: "", model: "", requestedModel: "", requestedEffort: "", version: 1,
+      workedOn: item ? [{ id: item.id, version: item.version }] : [],
+      ...(body.continuesRunId ? { resumed: state.resumes } : {}),
     });
     const root = "RUN-" + ++state.runs;
     const children = [];
@@ -53,9 +109,10 @@ function fakeHelper() {
       send(run(id, root, agent, "Running"));
       return id;
     };
-    const end = (status, result, answer) => {
+    const end = (status, result, answer, work) => {
       for (const [id, agent] of children) send(run(id, root, agent, status, status === "Finished" ? "Returned findings to the orchestrator" : "End not observed"));
       if (answer) send({ type: "answer", runId: root, sequence: state.sequence, ...answer });
+      if (work) send({ type: "work", runId: root, error: "", ...work });
       send(run(root, "", "atlas_orchestrator", status, result));
       send({ type: "end", runId: root, status, result });
       response.end();
@@ -65,6 +122,33 @@ function fakeHelper() {
     send({ type: "heartbeat" });
     send(run(root, "", "atlas_orchestrator", "Running"));
     if (body.question === "fail") return end("Failed", "Timed out after 300 seconds");
+    // Work is keyed by the request, as the real helper does.
+    const make = (n, kind, title, links) => {
+      const made = state.atlas.add(kind, { title, ...(links ? { links } : {}) }, "chat-" + body.requestId + "/" + n, root);
+      if (made.created) state.atlas.runs[made.id] = { createdFrom: { ...run(root, "", "atlas_orchestrator", "Finished", "Answered"),
+        recorder: "helper", sessionRef: "session-1" }, runs: [] };
+      return { id: made.id, kind, title: made.title, status: made.status, version: made.version, created: made.created };
+    };
+    const short = { summary: "Recorded what you asked for.", known: [], unknown: [] };
+    if (body.question === "add a task") return end("Finished", "Answered", short, { items: [make(1, "task", "Name an owner " + secretHtml)] });
+    if (body.question === "add an objective") {
+      const tasks = [make(1, "task", "List the callers"), make(2, "task", "Agree the new term")];
+      return end("Finished", "Answered", short, { items: [...tasks, make(3, "objective", "Retire the old route",
+        tasks.map((t) => ({ taskId: t.id, version: 1 })))] });
+    }
+    if (body.question === "add in parts") {
+      const first = make(1, "task", "Part one");
+      return end("Finished", "Answered", short, first.created
+        ? { items: [first], error: "Atlas stopped answering before the second task was saved" } : { items: [first, make(2, "task", "Part two")] });
+    }
+    if (body.question === "add nothing") return end("Finished", "Answered", short, { items: [], error: "The proposal had no criteria" });
+    if (body.question === "add then drop") {
+      const made = make(1, "task", "Saved before the drop");
+      if (!made.created) return end("Finished", "Answered", short, { items: [made] });
+      send({ type: "answer", runId: root, sequence: state.sequence, ...short });
+      send(run(root, "", "atlas_orchestrator", "Finished", "Answered"));
+      return setTimeout(() => response.destroy(), 100);
+    }
     const modeler = child("atlas_modeler");
     send({ type: "activity", runId: root, text: "Asking Atlas modeler" });
     // Split one event over two writes.
@@ -85,6 +169,286 @@ function fakeHelper() {
     });
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ state, server, port: server.address().port })));
+}
+
+// Creating, opening and recording work.
+async function checkWork(browser) {
+  const { state, server, port } = await fakeHelper();
+  const { atlas } = state;
+  try {
+    state.canCreateWork = true;
+    const page = await browser.newPage({ viewport: { width: 1380, height: 910 } });
+    page.setDefaultTimeout(8000);
+    const problems = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    page.on("request", (request) => {
+      const own = request.url().startsWith("http://127.0.0.1:" + port) || request.url().endsWith("/api/work");
+      if (!own && request.method() !== "GET") problems.push("Atlas write " + request.url());
+    });
+    state.sequence = (await (await page.request.get(base + "/api/explorer")).json()).sequence;
+    await atlas.install(page);
+    const one = atlas.add("task", { title: "Confirm the callers", evidence: "Two callers listed." }).id;
+    const done = atlas.add("task", { title: "Name the owner", status: "Done", evidence: "Named." }).id;
+    const goal = atlas.add("objective", { title: "Move the pricing feed", links: [{ taskId: one, version: 1 }, { taskId: done, version: 1 }] }).id;
+    const saved = (id, fields) => ({ id, version: 2, recorder: "helper", client: "claude", agent: "atlas_orchestrator", parentRunId: "",
+      continuesRunId: "", sessionRef: "s-" + id, workedOn: [{ id: one, version: 1 }], status: "Finished", startedAt: "2026-01-01T10:00:00Z",
+      endedAt: fields.status === "Running" ? "" : "2026-01-01T10:04:00Z", requestedModel: "", requestedEffort: "", model: "",
+      effort: "", result: "", ...fields });
+    atlas.runs[one] = { createdFrom: saved("RUN-901", { workedOn: [], result: "Asked for the callers to be confirmed" }), runs: [
+      saved("RUN-907", { parentRunId: "RUN-850", sessionRef: "", agent: "atlas_modeler" }),
+      saved("RUN-906", { status: "Running" }),
+      saved("RUN-905", { status: "Running", recorder: "session", client: "codex", agent: "atlas_engineer" }),
+      saved("RUN-904", { parentRunId: "RUN-903", sessionRef: "", agent: "atlas_discovery", workedOn: [], result: "Matched one caller" }),
+      saved("RUN-903", { result: "Found two callers. " + secretHtml }),
+      saved("RUN-902", { status: "Failed", result: "End not observed" }),
+    ] };
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const chat = page.getByRole("complementary", { name: "Chat" });
+    const field = chat.getByRole("textbox");
+    const live = chat.locator("[aria-live]");
+    const view = page.locator(".work-view");
+    const history = view.getByRole("region", { name: "Agent runs" });
+    const answer = chat.getByRole("group", { name: "Answer" });
+    const card = (name) => chat.getByRole("group", { name, exact: true });
+    const asked = () => state.requests.filter((r) => r.path === "/runs").map((r) => r.body);
+    const ask = async (question) => {
+      await field.fill(question);
+      await field.press("Enter");
+      await expect(field).toHaveValue("");
+    };
+    const shot = async (name) => {
+      if (!shots) return;
+      await page.screenshot({ path: shots + "/" + name + ".png" });
+    };
+
+    // Without a helper the page still shows runs, but cannot say that one is still going.
+    await page.goto(base + "/#tasks/backlog/" + one);
+    await expect(history).toContainText("Asked for the callers to be confirmed");
+    const row = (id) => history.locator("li").filter({ has: page.locator(":scope > small", { hasText: new RegExp("^" + id + " ") }) }).last();
+    await expect(row("RUN-906")).toContainText("Status unknown");
+    await expect(row("RUN-905")).toContainText("Reported by the session");
+    await expect(row("RUN-905")).toContainText("Running");
+    await expect(row("RUN-903")).toContainText("Read " + one + " at v1");
+    await expect(row("RUN-903").getByRole("list", { name: "Specialists" })).toContainText("Matched one caller");
+    await expect(history.locator("img, b")).toHaveCount(0);
+    await expect(row("RUN-904")).not.toContainText("Read ");
+    await expect(row("RUN-907")).toContainText("Specialist for RUN-850"); // Its parent is not in the list.
+    // Only a finished top-level helper run can be resumed.
+    await expect(history.getByRole("button")).toHaveCount(2);
+    await button("Continue chat from RUN-903").press("Enter");
+    await expect(chat).toBeFocused();
+    await expect(chat).toContainText("Chat is not connected");
+    await page.goto(base + "/#tasks/backlog/" + done);
+    await expect(history).toContainText("No run recorded");
+    await expect(history).toContainText("No recorded run has worked on this.");
+
+    // An Atlas without runs shows no section and no error.
+    atlas.hasRuns = false;
+    const gone = page.waitForResponse((r) => r.url().includes("/api/runs"));
+    await button("Refresh tasks").click();
+    await gone;
+    await expect(history).toHaveCount(0);
+    await expect(view.getByRole("alert")).toHaveCount(0);
+    atlas.hasRuns = true;
+    // An unknown item or a storage failure is reported, not hidden.
+    for (atlas.runsError of [404, 503]) {
+      await button("Refresh tasks").click();
+      await expect(view).toContainText("Unable to load runs. Unknown work item.");
+      atlas.runsError = 0;
+      await button("Refresh tasks").click();
+      await expect(view).not.toContainText("Unable to load runs");
+    }
+
+    // Task lists have nothing to ask about.
+    await page.goto(base + "/#chat=" + port + "." + token);
+    await page.goto(base + "/#tasks/backlog");
+    await expect(chat).toContainText("Open a task or objective to ask about it.");
+    await expect(field).toHaveCount(0);
+
+    // Opening a task from the list starts a chat on it.
+    await view.locator(".work-row").filter({ hasText: "Confirm the callers" }).click();
+    await expect(chat.getByRole("heading", { name: "Task " + one + " · Confirm the callers" })).toBeVisible();
+    await expect(row("RUN-906")).toContainText("Running");
+    await expect(chat).toContainText("Continuing RUN-903");
+    await button("Start new chat").press("Enter");
+    await expect(chat).not.toContainText("Continuing RUN-903");
+    await expect(field).toBeFocused();
+    await expect(chat).toContainText("isn't started");
+    await expect(button("What is blocking this?")).toBeVisible();
+    await button("What is left to do?").press("Enter");
+    await expect(answer).toBeVisible();
+    expect(Object.keys(asked()[0]).sort()).toEqual(["chatId", "client", "question", "requestId", "scope"]);
+    expect(asked()[0].scope).toBe(one);
+    expect(asked()[0].requestId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    // A question creates nothing.
+    await expect(chat.getByRole("group", { name: /created|No work/i })).toHaveCount(0);
+    expect(atlas.tasks).toHaveLength(2);
+    await shot("task-history");
+
+    // Save the answer as evidence. Another client changed the task first.
+    await expect(answer).toContainText("Read " + one + " at v1");
+    const added = await answer.locator("blockquote").innerText();
+    expect(added).toMatch(/^2026-01-0[23] · Chat answer from RUN-\d+\nMarket Risk includes one application\./);
+    atlas.change(one, { owner: "atlas_modeler" });
+    expect(atlas.posts).toHaveLength(0);
+    await button("Save to evidence").press("Enter");
+    await expect(answer).toContainText(one + " changed to v2, so nothing was saved.");
+    await expect(view).toContainText("atlas_modeler");
+    await shot("evidence-changed");
+    await button("Save to evidence").click();
+    await expect(answer).toContainText("Saved to " + one + " as v3.");
+    await expect(live).toHaveText("Saved to " + one + " as v3.");
+    await expect(button("Save to evidence")).toHaveCount(0);
+    expect(atlas.find(one)).toMatchObject({ evidence: "Two callers listed.\n\n" + added, status: "Backlog", owner: "atlas_modeler" });
+    expect(atlas.posts.at(-1)).toMatchObject({ expected: 2, kind: "task", runId: added.match(/RUN-\d+/)[0] });
+    await expect(view).toContainText("Chat answer from RUN-");
+    await expect(answer).toContainText("It is now v3");
+    await answer.getByText("Saved to").scrollIntoViewIfNeeded();
+    await shot("evidence-saved");
+    // The reply is lost after Atlas saved it. Saving again adds nothing.
+    await button("What is blocking this?").click();
+    await expect(answer).toHaveCount(2);
+    atlas.loseReply = true;
+    await button("Save to evidence").click();
+    await expect(answer.last()).toContainText("The save was not confirmed.");
+    atlas.loseReply = false;
+    await button("Save to evidence").click();
+    await expect(answer.last()).toContainText("Saved to " + one + " as v4.");
+    expect(atlas.find(one).evidence.match(/Chat answer from/g)).toHaveLength(2);
+
+    // Resume a saved chat, then one whose session is gone.
+    const before = asked().at(-1).chatId;
+    await button("Continue chat from RUN-903").click();
+    await expect(field).toBeFocused();
+    await ask("Go on");
+    await expect(chat).toContainText("Continued from RUN-903.");
+    expect(asked().at(-1)).toMatchObject({ continuesRunId: "RUN-903", scope: one });
+    expect(asked().at(-1).chatId).not.toBe(before);
+    await expect(answer).toHaveCount(3);
+    await expect(chat).not.toContainText("Continuing RUN-903");
+    await ask("And then");
+    await expect(answer).toHaveCount(4);
+    expect(asked().at(-1).continuesRunId).toBeUndefined();
+    state.resumes = false;
+    await button("Continue chat from RUN-901").click();
+    await ask("fail");
+    await expect(card("Run Failed")).toContainText("The session for RUN-901 is not on this computer");
+    await button("Retry").click();
+    await expect(card("Run Failed")).toHaveCount(2);
+    expect(asked().at(-1)).toEqual(asked().at(-2));
+    await expect(chat).toContainText("Continuing RUN-901");
+
+    // An objective has its own chat.
+    await page.goto(base + "/#tasks/" + goal);
+    await expect(chat.getByRole("heading", { name: "Objective " + goal + " · Move the pricing feed" })).toBeVisible();
+    await expect(button("What is left to do?")).toBeVisible();
+    await ask("add an objective");
+    const objective = card("Work created");
+    await expect(objective.getByRole("listitem")).toHaveCount(3);
+    await expect(objective.getByRole("listitem").first()).toContainText("Retire the old route");
+    await expect(objective).toContainText("Not started.");
+    await shot("objective-created");
+    await objective.getByRole("link", { name: "Retire the old route" }).press("Enter");
+    await expect(view.getByRole("heading", { name: "Retire the old route" })).toBeVisible();
+    await expect(view.locator(".work-row")).toHaveCount(2);
+    await expect(history).toContainText("atlas_orchestrator");
+    await expect(field).toBeFocused();
+    await shot("objective-page");
+
+    // A request on a record creates one task, and the open list shows it without a reload.
+    await page.goto(base + "/#entities/Platforms/risk/current/architecture");
+    await expect(chat).toContainText("A request for work creates a task in the backlog that isn't started.");
+    await ask("add a task");
+    const task = card("Task created");
+    await expect(task).toContainText("Backlog");
+    await expect(task).toContainText("Not started.");
+    await expect(task.locator("img, b")).toHaveCount(0);
+    await expect(live).toHaveText(/Created T-\d+, not started\.$/);
+    await expect(button("Retry")).toHaveCount(0);
+    await expect(button("Save to evidence")).toHaveCount(0);
+    await shot("task-created");
+    await ask("add a task");
+    await expect(task).toHaveCount(2); // Asking again is a new request.
+    expect(asked().at(-1).requestId).not.toBe(asked().at(-2).requestId);
+
+    // Partial failure: Retry reuses the request and completes it.
+    await ask("add in parts");
+    await expect(task.last()).toContainText("Atlas stopped answering before the second task was saved");
+    await shot("partial");
+    await button("Retry").press("Enter");
+    await expect(card("Work created").getByRole("listitem")).toHaveCount(2);
+    await expect(card("Work created")).toContainText("Already created by this request");
+    expect(asked().at(-1)).toEqual(asked().at(-2));
+    expect(atlas.tasks.filter((t) => t.title.startsWith("Part "))).toHaveLength(2);
+    await ask("add nothing");
+    await expect(card("No work was saved")).toContainText("The proposal had no criteria");
+
+    // The connection drops after the save.
+    await ask("add then drop");
+    await expect(chat).toContainText("Retry will not create a second one.");
+    await expect(live).toHaveText("Connection lost after the run finished.");
+    await shot("dropped");
+    await button("Retry").click();
+    await expect(card("Already created by this request")).toContainText("Saved before the drop");
+    expect(asked().at(-1)).toEqual(asked().at(-2));
+    expect(atlas.tasks.filter((t) => t.title === "Saved before the drop")).toHaveLength(1);
+    // Editing makes a new request, even with the same words.
+    await ask("drop");
+    await expect(card("Run status unknown")).toContainText("a task may have been created");
+    await button("Edit request").click();
+    await field.press("Enter");
+    await expect(card("Run status unknown")).toHaveCount(2);
+    expect(asked().at(-1).requestId).not.toBe(asked().at(-2).requestId);
+
+    // Work created while a task view is already open.
+    await ask("hold");
+    await button("Open task manager").click();
+    const manager = page.getByRole("complementary", { name: "Task manager" });
+    await expect(manager).toContainText("Confirm the callers");
+    await expect(manager).not.toContainText("Made meanwhile");
+    const made = atlas.add("task", { title: "Made meanwhile" });
+    [...state.live.values()].at(-1)("Finished", "Answered", { summary: "Done.", known: [], unknown: [] }, { items: [made] });
+    await expect(manager).toContainText("Made meanwhile");
+    await page.goto(base + "/#tasks/backlog");
+    await expect(view.locator(".work-row").filter({ hasText: "Saved before the drop" })).toHaveCount(1);
+    expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state])))
+      .not.toMatch(/add|drop|Market Risk/);
+
+    // Narrow: the chat covers the task and gives focus back.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(base + "/#tasks/backlog/" + one);
+    await expect(chat).toHaveCount(0);
+    await expect(history).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await history.scrollIntoViewIfNeeded();
+    await shot("narrow-history");
+    await button("Open chat").press("Enter");
+    await expect(field).toBeFocused();
+    await expect(page.locator(".desk")).toHaveAttribute("inert", "");
+    expect(await chat.boundingBox()).toMatchObject({ x: 0, width: 390 });
+    await ask("add an objective");
+    await expect(card("Work created")).toBeVisible();
+    expect(await chat.locator(".chat-thread").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await card("Work created").scrollIntoViewIfNeeded();
+    await shot("narrow-created");
+    for (let i = 0; i < 25; i++) {
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest(".chat"))).toBe(true);
+    }
+    await field.focus();
+    await page.keyboard.press("Escape");
+    await expect(chat).toHaveCount(0);
+    await expect(button("Open chat")).toBeFocused();
+    await button("Open chat").click();
+    await card("Work created").getByRole("link", { name: "List the callers" }).press("Enter");
+    await expect(chat).toHaveCount(0);
+    await expect(view.getByRole("heading", { name: "List the callers" })).toBeVisible();
+    await expect(button("Open chat")).toBeFocused();
+    expect(problems).toEqual([]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 }
 
 (async () => {
@@ -173,6 +537,8 @@ function fakeHelper() {
     await chat.getByText("Client: Claude Code").click();
     await expect(chat).toContainText("Codex is unavailable. Codex stays off for this check.");
     await chat.getByText("Client: Claude Code").click();
+    await expect(chat).toContainText("Chat reads the catalog and changes nothing.");
+    await expect(chat).toContainText("Chat can't create tasks here. This Atlas has no run records.");
     await shot("idle");
 
     // Quick action, specialist activity and an answer.
@@ -253,7 +619,8 @@ function fakeHelper() {
     await answer.getByRole("link", { name: "Risk Engine" }).press("Enter");
     await expect(chat.getByRole("heading", { name: "Application · Risk Engine" })).toBeVisible();
     await page.goto(base + "/#tasks");
-    await expect(button("Open chat")).toHaveCount(0);
+    await expect(chat).toContainText("Open a task or objective to ask about it.");
+    await expect(field).toHaveCount(0);
     await page.goto(base + "/#entities/Contracts/market-risk-gpu/1/Architecture");
     await expect(chat.getByRole("heading", { name: /^Contract · .* · v1$/ })).toBeVisible();
     await expect(button("What does this change?")).toBeVisible();
@@ -310,6 +677,8 @@ function fakeHelper() {
     await shot("helper-lost");
     expect(problems).toEqual([]);
     console.log("Chat panel check passed");
+    await checkWork(browser);
+    console.log("Chat work check passed");
   } finally {
     await browser.close();
     server.closeAllConnections();

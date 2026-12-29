@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ArrowUp, Check, CircleAlert, LoaderCircle, MessageSquare, Square, Unplug, X } from "lucide-react";
 import { decisionData, items } from "./start";
 import { entityPath, nameOf } from "./entity-path";
 import {
-  ask, blocked, chatFor, chats, checkHelper, helper, rootRun, said, setDraft, stop, useChat,
-  type Answer, type Chat, type Entry, type Run,
+  ask, blocked, chatFor, chats, checkHelper, continueChat, evidenceOf, helper, rootRun, said, saveEvidence, setDraft,
+  stop, useChat, type Chat, type Created, type Entry, type Run,
 } from "./chat";
+import { workId, workPath, type Work, type Workspace } from "./work";
 import "./tasks.css";
 import "./chat.css";
 
@@ -18,8 +19,15 @@ const extra: Record<string, string> = {
   Blueprint: "What does this provide?",
   Product: "What does this provide?",
 };
+const workActions = (item: Work) => ["Tell me about this", ...(["Done", "Cancelled"].includes(item.status)
+  ? ["What evidence supports this?"] : ["What is left to do?", "What is blocking this?"])];
 const known = (key: string) => Object.hasOwn(items, key);
-const title = (key: string) => {
+const path = (key: string) => (workId.test(key) ? workPath(key) : entityPath(key));
+const title = (key: string, work?: Workspace) => {
+  if (workId.test(key)) {
+    const item = work && [...work.tasks, ...work.objectives].find((w) => w.id === key);
+    return (key.startsWith("T-") ? "Task " : "Objective ") + key + (item ? " · " + item.title : "");
+  }
   const { kind, name, version } = items[key];
   return kind + " · " + name + (version ? " · v" + version : "");
 };
@@ -27,7 +35,7 @@ const tooLong = (question: string) => new TextEncoder().encode(question).length 
 
 const icons = { Running: LoaderCircle, Finished: Check, Failed: CircleAlert, Stopped: Square, Unknown: Unplug };
 const colors: Record<string, string> = { Running: "In progress", Finished: "Done", Failed: "Blocked" };
-function Badge({ status }: { status: Run["status"] }) {
+export function Badge({ status }: { status: Run["status"] }) {
   const Icon = icons[status];
   return (
     <span className="work-state" data-status={colors[status]} data-run={status}>
@@ -43,12 +51,22 @@ const progress = (run: Run) =>
   run.status === "Running" ? run.activity || "Working"
     : run.status === "Unknown" ? run.activity && "Last reported: " + run.activity : run.result;
 
-function RunCard({ entry, chat, retry, edit }: { entry: Entry; chat: Chat; retry: () => void; edit: () => void }) {
+const maybeSaved = "If you asked for work, a task may have been created. Retry will not create a second one. An edited request could.";
+
+function Retry({ entry, chat, retry, edit }: { entry: Entry; chat: Chat; retry: () => void; edit: () => void }) {
+  const why = blocked(chat);
+  return !entry.active && chat.entries.at(-1) === entry && (
+    <div className="chat-row chat-actions">
+      <button aria-disabled={!!why} onClick={() => !why && retry()}>Retry</button>
+      <button onClick={edit}>Edit request</button>
+    </div>
+  );
+}
+
+function RunCard({ entry, actions }: { entry: Entry; actions: ReactNode }) {
   const run = rootRun(entry);
   const specialists = entry.runs.filter((r) => r.parentRunId);
-  const last = chat.entries.at(-1) === entry;
   const status = run?.status || (entry.active ? "Running" : "Unknown");
-  const why = blocked(chat);
   const label = entry.refused ? "Run not started" : status === "Unknown" ? "Run status unknown" : "Run " + status;
   return (
     <div className="chat-card" role="group" aria-label={label}>
@@ -61,7 +79,13 @@ function RunCard({ entry, chat, retry, edit }: { entry: Entry; chat: Chat; retry
         : status === "Failed" ? <p className="work-warning"><CircleAlert />{run?.result || "No reason was reported"}. No answer was produced.</p>
         : status === "Unknown" ? <p>The connection to the helper was lost{run ? "" : " before a run was reported"}. The run may have
           ended without an answer. {run && progress(run)}</p>
-        : status !== "Finished" && <p>{run ? progress(run) : "Starting"}</p>}
+        : status === "Finished" ? entry.lost && !entry.active && <p>The connection to the helper was lost after the run finished.</p>
+        : <p>{run ? progress(run) : "Starting"}</p>}
+      {!entry.active && entry.lost && entry.recorded && !entry.work && <p>{maybeSaved}</p>}
+      {entry.continues && run?.resumed !== undefined && (
+        <small>{run.resumed ? "Continued from " + entry.continues + "."
+          : "The session for " + entry.continues + " is not on this computer, so this started without it."}</small>
+      )}
       {specialists.length > 0 && (
         <ul className="chat-subs" aria-label="Specialists">
           {specialists.map((s) => (
@@ -84,17 +108,65 @@ function RunCard({ entry, chat, retry, edit }: { entry: Entry; chat: Chat; retry
           </button>
         </div>
       )}
-      {!entry.active && last && !entry.answer && (
-        <div className="chat-row chat-actions">
-          <button aria-disabled={!!why} onClick={() => !why && retry()}>Retry</button>
-          <button onClick={edit}>Edit request</button>
-        </div>
-      )}
+      {(!entry.answer || (entry.lost && !entry.work)) && actions}
     </div>
   );
 }
 
-function AnswerCard({ answer }: { answer: Answer }) {
+function CreatedCard({ items, error, actions }: { items: Created[]; error: string; actions: ReactNode }) {
+  // An objective is saved after its tasks but reads first.
+  const list = [...items].sort((a, b) => +(b.kind === "objective") - +(a.kind === "objective"));
+  const heading = !list.length ? "No work was saved" : list.every((item) => !item.created)
+    ? "Already created by this request" : list.length === 1 ? (list[0].kind === "objective" ? "Objective" : "Task") + " created" : "Work created";
+  return (
+    <div className="chat-card" role="group" aria-label={heading}>
+      <strong>{heading}</strong>
+      {list.length > 0 && (
+        <ul className="chat-created">
+          {list.map((item) => (
+            <li key={item.id}>
+              <div className="chat-row">
+                <small>{item.id} · {item.kind === "objective" ? "Objective" : "Task"}</small>
+                <span className="work-state" data-status={item.status}>{item.status}</span>
+              </div>
+              <a href={workPath(item.id)}>{item.title}</a>
+              {!item.created && list.some((other) => other.created) && <small>Already created by this request</small>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {list.length > 0 && list.every((item) => item.status === "Backlog") &&
+        <p>Not started. Creating work does not run it or approve a change.</p>}
+      {error && <>
+        <p className="work-warning"><CircleAlert />{error}</p>
+        <p>Retry saves what is missing and does not repeat what is listed here.</p>
+        {actions}
+      </>}
+    </div>
+  );
+}
+
+function EvidenceSave({ entry, item }: { entry: Entry; item: Work }) {
+  const added = evidenceOf(entry);
+  const { state, text } = entry.evidence || {};
+  if (!added || entry.active || !entry.recorded) return null;
+  return (
+    <div className="chat-evidence">
+      {state === "saved" ? <p><Check /> {text}</p> : (
+        <button aria-disabled={state === "saving"} onClick={() => saveEvidence(entry, item)}>
+          {state === "saving" ? "Saving…" : "Save to evidence"}
+        </button>
+      )}
+      {(state === "changed" || state === "failed") && <p className="work-warning"><CircleAlert />{text}</p>}
+      <small>{state === "saved" ? "Added" : "Adds this"} to the evidence on {item.id}. {state !== "saved" && "The status does not change."}</small>
+      <blockquote>{added}</blockquote>
+    </div>
+  );
+}
+
+function AnswerCard({ entry, item }: { entry: Entry; item?: Work }) {
+  const answer = entry.answer!;
+  const read = item && rootRun(entry)?.workedOn.find((w) => w.id === item.id)?.version;
   return (
     <div className="chat-card" role="group" aria-label="Answer">
       {answer.summary && <p className="chat-summary">{answer.summary}</p>}
@@ -106,9 +178,9 @@ function AnswerCard({ answer }: { answer: Answer }) {
               {fact.text}
               {fact.supported && fact.refs.length ? (
                 <small>{fact.refs.map((ref, j) => (
-                  <span key={ref}>{j > 0 && ", "}{known(ref) ? <a href={entityPath(ref)}>{nameOf(ref)}</a> : ref}</span>
+                  <span key={ref}>{j > 0 && ", "}{known(ref) || workId.test(ref) ? <a href={path(ref)}>{nameOf(ref)}</a> : ref}</span>
                 ))}</small>
-              ) : <small className="chat-unsupported">Unsupported. No catalog record backs this.</small>}
+              ) : <small className="chat-unsupported">Unsupported. No {item ? "work item or " : ""}catalog record backs this.</small>}
             </li>
           ))}
         </ul>
@@ -116,10 +188,12 @@ function AnswerCard({ answer }: { answer: Answer }) {
       <h3>Unknown</h3>
       {answer.unknown.length ? <ul>{answer.unknown.map((gap, i) => <li key={i}>{gap}</li>)}</ul>
         : <p>No unknowns were listed.</p>}
+      {item && read && <small>Read {item.id} at v{read}{read !== item.version && ". It is now v" + item.version}</small>}
       <small>
         Catalog sequence {answer.sequence}
         {answer.sequence !== decisionData.sequence && ". This page shows sequence " + decisionData.sequence}
       </small>
+      {item && <EvidenceSave entry={entry} item={item} />}
     </div>
   );
 }
@@ -156,7 +230,9 @@ export function ChatToggle({ open }: { open: () => void }) {
   );
 }
 
-export function ChatPanel({ scope, close }: { scope?: string; close: () => void }) {
+export function ChatPanel({ scope, item, work, hint, close }: {
+  scope?: string; item?: Work; work?: Workspace; hint: string; close: () => void;
+}) {
   useChat();
   const panel = useRef<HTMLElement>(null);
   const thread = useRef<HTMLDivElement>(null);
@@ -167,6 +243,8 @@ export function ChatPanel({ scope, close }: { scope?: string; close: () => void 
   const ready = helper.state === "checking" || (helper.state === "ready" && helper.claude?.available);
   const others = [...chats].filter(([key, other]) => key !== scope && other.entries.length);
   const count = chat?.entries.length;
+  const heading = scope && title(scope, work);
+  const name = item ? item.id : scope && items[scope].name;
 
   useEffect(() => { checkHelper(); }, []);
   // Show the newest question at the top, so its run and answer read downwards.
@@ -181,25 +259,33 @@ export function ChatPanel({ scope, close }: { scope?: string; close: () => void 
       (field.current || panel.current)?.focus();
     }
   });
-  function send(question: string) {
+  // The panel holds focus while a followed link loads its page.
+  useLayoutEffect(() => {
+    if (document.activeElement === panel.current) field.current?.focus();
+  }, [scope]);
+  function send(question: string, retry?: Entry) {
     if (!scope || blocked(chatFor(scope)) || !question.trim() || tooLong(question)) return;
-    ask(scope, question.trim());
+    ask(scope, question.trim(), retry);
     field.current?.focus();
   }
+  const actions = (entry: Entry) => (
+    <Retry entry={entry} chat={chat!} retry={() => send(entry.question, entry)}
+      edit={() => { setDraft(scope!, entry.question); field.current?.focus(); }} />
+  );
   return (
     <aside className="chat" aria-label="Chat" tabIndex={-1} ref={panel}
       onFocus={(e) => (focused.current = e.target)} onBlur={() => (focused.current = null)}>
       <div className="task-heading">
         <MessageSquare />
-        <h2 title={scope && title(scope)}>{scope ? title(scope) : "Chat"}</h2>
+        <h2 title={heading}>{heading || "Chat"}</h2>
         <button aria-label="Close chat" title="Close chat" onClick={close}><X /></button>
       </div>
       <div className="chat-scope">
-        <small>Catalog sequence {decisionData.sequence}</small>
+        <small>{item && "Version " + item.version + " · "}Catalog sequence {decisionData.sequence}</small>
         {helper.state === "ready" && (
           <details>
             <summary>Client: Claude Code</summary>
-            <p>Uses your Claude subscription. The question and the catalog facts it reads go to Anthropic.</p>
+            <p>Uses your Claude subscription. The question and the {helper.canCreateWork || item ? "catalog and task facts" : "catalog facts"} it reads go to Anthropic.</p>
             <p>Codex is unavailable. {helper.codex?.reason}</p>
           </details>
         )}
@@ -207,34 +293,47 @@ export function ChatPanel({ scope, close }: { scope?: string; close: () => void 
           <details>
             <summary>Other chats ({others.length})</summary>
             <ul>{others.map(([key, other]) => (
-              <li key={key}><a href={entityPath(key)}>{title(key)}</a>{other.entries.at(-1)!.active && " · Running"}</li>
+              <li key={key}><a href={path(key)}>{title(key, work)}</a>{other.entries.at(-1)!.active && " · Running"}</li>
             ))}</ul>
           </details>
         )}
       </div>
       <div className="chat-thread" ref={thread}>
         {!scope ? (
-          <div className="chat-card"><p>Open a record, such as a platform or application, to ask about it.</p></div>
+          <div className="chat-card"><p>{hint}</p></div>
         ) : !count && ready && (
           <div className="chat-card">
-            <p>Ask about {items[scope].name}. Chat reads the catalog and changes nothing. It is kept until you close or reload this tab.</p>
+            {helper.canCreateWork ? (
+              <p>Ask about {name}, or ask for work. A question creates nothing. A request for work creates a task in the
+                backlog that isn't started. This chat is kept until you close or reload this tab.</p>
+            ) : <p>Ask about {name}. Chat reads the catalog and changes nothing. It is kept until you close or reload this tab.</p>}
+            {helper.canCreateWork === false && <p>Chat can't create tasks here. {helper.workReason}</p>}
           </div>
         )}
         {chat?.entries.map((entry) => (
           <div className="chat-entry" key={entry.id}>
             <div className="chat-said"><span className="chat-hidden">You asked: </span>{entry.question}</div>
-            <RunCard entry={entry} chat={chat} retry={() => send(entry.question)}
-              edit={() => { setDraft(scope!, entry.question); field.current?.focus(); }} />
-            {entry.answer && <AnswerCard answer={entry.answer} />}
+            <RunCard entry={entry} actions={actions(entry)} />
+            {entry.answer && <AnswerCard entry={entry} item={item} />}
+            {entry.work && <CreatedCard {...entry.work} actions={actions(entry)} />}
             {chat.notice && entry === chat.entries.at(-1) && <small>{chat.notice}</small>}
           </div>
         ))}
       </div>
       {!ready ? <div className="chat-foot"><Unavailable /></div> : chat && scope && (
         <div className="chat-foot">
+          {chat.continues && !chat.entries.some((e) => e.active) && (
+            <div className="chat-continues" role="group" aria-label="Continue chat">
+              <div className="chat-row">
+                <strong>Continuing {chat.continues.id}</strong>
+                <button onClick={() => { continueChat(scope); field.current?.focus(); }}>Start new chat</button>
+              </div>
+              {chat.continues.result && <small>{chat.continues.result}</small>}
+            </div>
+          )}
           <p className="chat-why" id="chat-why">{why}</p>
           <div className="chat-chips" role="group" aria-label="Quick actions">
-            {[...common, extra[items[scope].kind] || "What does this depend on?"].map((question) => (
+            {(item ? workActions(item) : [...common, extra[items[scope].kind] || "What does this depend on?"]).map((question) => (
               <button key={question} aria-disabled={!!blocked(chat)} aria-describedby="chat-why"
                 onClick={() => send(question)}>{question}</button>
             ))}
@@ -245,8 +344,8 @@ export function ChatPanel({ scope, close }: { scope?: string; close: () => void 
             send(chat.draft);
             setDraft(scope, "");
           }}>
-            <textarea ref={field} rows={2} aria-label={"Question about " + items[scope].name} aria-describedby="chat-why"
-              placeholder="Ask a question" value={chat.draft} onChange={(e) => setDraft(scope, e.target.value)}
+            <textarea ref={field} rows={2} aria-label={"Question about " + name} aria-describedby="chat-why"
+              placeholder={helper.canCreateWork ? "Ask or request work" : "Ask a question"} value={chat.draft} onChange={(e) => setDraft(scope, e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
                 e.preventDefault();
