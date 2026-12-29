@@ -1,4 +1,4 @@
-# T-95 plan, from the T-94 finding that Claude never opens the product principles. Saved before any run.
+# T-95 plan, from the T-94 finding that Claude never opens the product principles. Saved before any run. Run on 2026-12-29. See memory-principles-result.json.
 # Same questions, lessons and isolation as memory-live.toml. Saved result files are removed from every clone.
 [design]
 clients = ["claude"]
