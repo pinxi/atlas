@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import time
@@ -16,6 +17,15 @@ AGENTS = ("just", "agents-check")
 INVENTORY = (*PYTHON, ".ai/scripts/agents.py", "check")
 EVALUATION = (*PYTHON, "scripts/agent-evaluation/test_run.py")
 E2E = ("just", "e2e")
+GO = ("go", "-C", "api", "test", "./explorer")
+TYPES = ("web/node_modules/.bin/tsc", "-p", "web/tsconfig.json")
+STORAGE = ("just", "test-storage")
+CHAT = ("just", "test-chat")
+# Every shared check, and why a change might not need it.
+OPTIONAL = {AGENTS: "no role, routing or client file changed", GO: "no API file changed", TYPES: "no web file changed",
+            STORAGE: "no changed API file reads or writes storage", CHAT: "nothing changed or linked to the chat helper",
+            E2E: "no storage layout, container or combined API and web change"}
+STORED = re.compile(r"\bpgx|neo4j|\.Exec\(|\.QueryRow\(|ExecuteQuery")
 
 
 def unit(name):
@@ -31,59 +41,110 @@ def changes(base):
     return names
 
 
-def select(paths, full=False):
+def history(paths):
+    """Ask the development graph which tests belong to these files. None when it cannot answer."""
+    python = Path(os.getenv("ATLAS_DEV_HOME") or Path.home() / ".atlas-dev", "venv/bin/python")
+    if not paths or not python.is_file():
+        return None if paths else {}
+    try:
+        answer = subprocess.run([python, "-B", ROOT / "scripts/dev_stack.py", "related", *sorted(paths)],
+                                cwd=ROOT, capture_output=True, text=True, timeout=30, check=True)
+        return json.loads(answer.stdout)["result"]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def stored(path):
+    try:
+        return bool(STORED.search((ROOT / path).read_text()))
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def check_for(test):
+    """The command that runs a test file, or None when it needs a browser."""
+    if test == "scripts/agent-evaluation/test_run.py":
+        return EVALUATION
+    if test == "scripts/test_atlas_chat.py":
+        return CHAT
+    if test.startswith("scripts/"):
+        return unit(Path(test).stem.removeprefix("test_"))
+    if test.endswith("_test.go"):
+        return GO
+
+
+def select(paths, full=False, related=None, why=None):
+    """Checks and manual gaps. File names decide first, then the graph can only add checks."""
     checks, gaps = set(), []
+    why = {} if why is None else why
     api = web = integration = False
+
+    def add(command, reason):
+        checks.add(command)
+        why.setdefault(command, set()).add(reason)
+
+    if related is None:
+        gaps.append("Development graph unavailable. Callers and shared history are unchecked")
     for path in sorted(paths):
+        linked = (related or {}).get(path, {})
+        for test, reason in linked.items():
+            if command := check_for(test):
+                add(command, f"{test} {reason} ({path})")
+            else:
+                gaps.append(f"Run {test} in an isolated stack. It {reason} ({path})")
         if path.startswith((".ai/", ".agents/", ".codex/", ".claude/", "scripts/agent-evaluation/")) or path in (
                 "AGENTS.md", "CLAUDE.md", "justfile", "scripts/atlas-agent", "scripts/atlas-challenger",
                 ".github/workflows/agents.yml", "scripts/test_atlas_agent.py", "scripts/test_agent_lifecycle.py"):
-            checks.add(AGENTS)
+            add(AGENTS, path)
         elif path in ("scripts/disposable_stack.sh", "scripts/check_dev_recovery.py",
                       "scripts/disposable_memgraph.py", "scripts/test_disposable.py"):
-            checks.add(unit("disposable"))
+            add(unit("disposable"), path)
             gaps.append("Confirm teardown with an isolated Docker fixture")
+        elif path in ("scripts/atlas-chat", "scripts/test_atlas_chat.py"):
+            add(CHAT, path)
         elif path.startswith("scripts/") and path.endswith(".py"):
             name = Path(path).stem.removeprefix("test_")
-            if name in ("graph_clients", "graph_workflows", "atlas_status", "dev_graph",
-                        "dev_events", "graph_diagnosis", "verify", "agent_retrospective", "agent_measures",
-                        "check_improvement", "dev_stack"):
-                checks.add(unit(name))
+            if (ROOT / f"scripts/test_{name}.py").is_file():
+                add(unit(name), path)
                 if name in ("dev_graph", "dev_events"):
-                    checks.update((unit("dev_events"), unit("dev_graph"), unit("agent_retrospective"),
-                                   unit("agent_measures")))
+                    for other in ("dev_events", "dev_graph", "agent_retrospective", "agent_measures"):
+                        add(unit(other), path)
                 if name == "graph_clients":
-                    checks.add(unit("graph_workflows"))
-            else:
+                    add(unit("graph_workflows"), path)
+            elif not any(map(check_for, linked)):
                 gaps.append(f"Choose checks for {path}")
         elif path.startswith("dev/"):
-            checks.add(unit("dev_stack"))
+            add(unit("dev_stack"), path)
             gaps.append("Restart the development stack and confirm planted content is dropped")
         elif path.endswith(".md"):
             gaps.append("Review instructions and links")
         elif path.startswith("api/"):
             api = True
-            integration |= path.endswith(("Dockerfile", "go.mod", "go.sum", ".sql", "_store.go", "_projection.go"))
+            add(GO, path)
+            if path.endswith(("Dockerfile", "go.mod", "go.sum", ".sql", "_store.go", "_projection.go")):
+                integration = True
+            elif path.endswith(".go") and stored(path):
+                add(STORAGE, f"{path} uses a database")
         elif path.startswith("web/"):
             web = True
             integration |= not path.startswith("web/src/")
         elif path == "compose.yaml":
             integration = True
-        else:
+        elif not any(map(check_for, linked)):
             gaps.append(f"Choose checks for {path}")
 
     if full:
-        checks = {INVENTORY, unit("*"), EVALUATION}
+        checks = {INVENTORY, unit("*"), EVALUATION, *(checks & {GO, STORAGE, CHAT})}
     elif AGENTS in checks:
-        checks.difference_update(unit(n) for n in ("graph_clients", "graph_workflows", "verify", "disposable"))
-    if api:
-        checks.add(("go", "-C", "api", "test", "./explorer"))
+        included = (ROOT / "justfile").read_text().partition("\ntest-agents:")[2].partition("\n\n")[0]
+        checks = {c for c in checks if c != EVALUATION and not (c[:2] == PYTHON and f"'{c[-1]}'" in included)}
     if web:
-        checks.add(("web/node_modules/.bin/tsc", "-p", "web/tsconfig.json"))
+        add(TYPES, "web files changed")
         gaps.append("Check the affected browser interaction")
     if integration or (api and web) or (full and (api or web)):
-        checks.add(E2E)
-    return sorted(checks, key=lambda c: (c == E2E, c)), sorted(set(gaps))
+        add(E2E, "storage layout, container or combined change")
+        checks.discard(STORAGE)  # The full run includes the same storage tests.
+    return sorted(checks, key=lambda c: (c == E2E, c == STORAGE, c)), sorted(set(gaps))
 
 
 def fingerprint(report):
@@ -109,12 +170,16 @@ def run(args):
     base = git(ROOT, "rev-parse", "--verify", "--end-of-options", args.base + "^{commit}")
     head = git(ROOT, "rev-parse", "HEAD")
     paths = changes(base) | set(args.paths)
-    checks, manual = select(paths, args.full)
+    why = {}
+    checks, manual = select(paths, args.full, history(paths), why)
     if paths:
         checks.insert(0, ("git", "diff", "--check", base, "--"))
     report = dict(format="atlas-verify-1", head=head, base=base, paths=sorted(paths),
                   checks=[" ".join(c) for c in checks], manual=manual,
-                  deferred=[] if args.full else ["Unrelated offline suites unless risk grows or sampling is due"])
+                  reasons={" ".join(c): sorted(why[c]) for c in checks if c in why},
+                  deferred=[f"{' '.join(c)}: " + ("covered by just e2e" if c == STORAGE and E2E in checks else reason)
+                            for c, reason in OPTIONAL.items() if c not in checks]
+                  + ([] if args.full else ["Other script suites: no changed file, importer or shared history leads to them"]))
     if not args.run:
         return dict(report, status="preview"), 0
     if not checks:

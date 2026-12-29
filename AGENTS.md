@@ -30,11 +30,11 @@ Read [routing guidance](.ai/policies/ATLAS_ROUTING.md) before dispatch. Prefer t
 | Atlas Development | Scope, priorities, acceptance or a disputed failure | [`atlas_product`](.ai/agents/atlas_product.md) | Decision criteria and owner under [product scope](.ai/policies/ATLAS_PRODUCT_SCOPE.md) |
 | Atlas Development | An Atlas API, data, tooling or documentation change, or a defined repair | [`atlas_engineer`](.ai/agents/atlas_engineer.md) | Scoped changes, checks and remaining risks |
 | Atlas Development | A usability change to how an Explorer or Tasks workflow looks or behaves | [`atlas_frontend`](.ai/agents/atlas_frontend.md) | Cited references, scoped changes, checks and remaining risks |
-| Atlas Development | Costly or uncertain test selection and execution | [`atlas_test`](.ai/agents/atlas_test.md) | Focused checks, escalation triggers, timings and cleanup |
-| Atlas Development | Independent verification of an agreed case | [`atlas_walkthrough`](.ai/agents/atlas_walkthrough.md) | Observations, discrepancies and unverified claims |
+| Atlas Development | Whether results are correct against their sources, or costly or uncertain test selection | [`atlas_test`](.ai/agents/atlas_test.md) | Focused checks, escalation triggers, timings and cleanup |
+| Atlas Development | Whether a named user can complete an agreed task and reach a supported conclusion | [`atlas_walkthrough`](.ai/agents/atlas_walkthrough.md) | Observations, discrepancies and unverified claims |
 | Shared | An antagonistic review of Atlas, its knowledge or a proposal | [`atlas_challenger`](.ai/agents/atlas_challenger.md) | Counterexamples, consequences and evidence |
 
-For an explicit challenge, give the reviewer the original question and relevant sanitized artifacts before sharing the team's reasoning. Walkthrough checks agreed expectations. Challenger questions whether those expectations support the decision. The caller reconciles material findings with the responsible specialist and reports unresolved disagreements. A challenge alone authorizes no fixes.
+For an explicit challenge, give the reviewer the original question and relevant sanitized artifacts before sharing the team's reasoning. Test checks correctness and Walkthrough checks a user's task against agreed expectations. Challenger questions whether those expectations support the decision. The caller reconciles material findings with the responsible specialist and reports unresolved disagreements. A challenge alone authorizes no fixes.
 
 For an evidence review, use `scripts/atlas-agent challenger` as described in [the review guide](.ai/policies/ATLAS_ANTAGONISTIC_REVIEW.md). Supply the role text and product scope when invoking a native Challenger without file access. Never share credentials or unrelated session material. Specialists return to the caller without delegating. Never claim an unrun check.
 

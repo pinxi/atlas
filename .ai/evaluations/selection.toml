@@ -1,0 +1,75 @@
+# Planted faults for check selection (T-93). Expectations were saved before the selector changed.
+# caught: a selected check must fail. escalated: the named check must be listed for a person or agent to run.
+[[fault]]
+id = "task-storage"
+file = "api/explorer/work.go"
+find = "WHERE item_id=ANY($1) ORDER BY event_id DESC"
+replace = "WHERE item_id=ANY($1) ORDER BY event_id"
+expect = "caught"
+why = "Task history comes back oldest first. Only PostgreSQL shows it."
+
+[[fault]]
+id = "catalog-graph"
+file = "api/explorer/decision_projection.go"
+find = "CREATE (a)-[r:` + rel + `]->(b)"
+replace = "CREATE (b)-[r:` + rel + `]->(a)"
+expect = "caught"
+why = "Every architecture dependency is stored backwards."
+
+[[fault]]
+id = "catalog-logic"
+file = "api/explorer/decision_impact.go"
+find = "slices.Compact(features)"
+replace = "features[:0]"
+expect = "caught"
+why = "Impact loses the capabilities an implementation provides."
+
+[[fault]]
+id = "role-access"
+file = "scripts/graph_clients.py"
+find = 'raise ValueError(f"Check Claude {role} tools")'
+replace = "pass"
+expect = "caught"
+why = "A role could gain tools without the check noticing."
+
+[[fault]]
+id = "token-count"
+file = "scripts/dev_stack.py"
+find = ' and number(a.get("output_token_count"))'
+replace = ""
+expect = "caught"
+why = "Codex warm-up is counted as usage."
+
+[[fault]]
+id = "shared-task-id"
+file = "scripts/atlas_status.py"
+find = '\bT-[0-9]+\b'
+replace = '\bT-[0-9]\b'
+expect = "caught"
+why = "Callers in other scripts stop seeing tasks from T-10 up."
+
+[[fault]]
+id = "chat-token"
+file = "scripts/atlas-chat"
+find = "if token and not hmac.compare_digest(given,"
+replace = "if False and not hmac.compare_digest(given,"
+expect = "caught"
+why = "The chat helper accepts requests without its token."
+
+[[fault]]
+id = "tasks-page"
+file = "web/src/enterprise/Tasks.tsx"
+find = 'tasks.filter((task) => task.status === "Blocked")'
+replace = 'tasks.filter((task) => task.status === "Ready")'
+expect = "escalated"
+names = "web/tasks-check.cjs"
+why = "The page reports the wrong blocked tasks. Types still pass, so a browser check is needed."
+
+# Added after T-50 brought run storage to main. The first storage recipe named its tests and missed this one.
+[[fault]]
+id = "run-storage"
+file = "api/explorer/runs.go"
+find = "ON CONFLICT(id) DO UPDATE SET body=excluded.body"
+replace = "ON CONFLICT(id) DO NOTHING"
+expect = "caught"
+why = "The end of an agent run is accepted but never saved."

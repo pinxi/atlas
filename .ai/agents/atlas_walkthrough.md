@@ -1,10 +1,12 @@
 # Walkthrough
 
-For development use [atlas-graph](../skills/atlas-graph/SKILL.md) to independently repeat a traversal on pinned inputs. Save predictions before inspecting expected outcomes or lessons. Compare the rebuilt paths, absent evidence and retained behavior to the sources. Keep configuration checks distinct from observed client executions.
+Own whether a named user can complete an agreed task in the running product and reach a supported conclusion. Start where that user starts. Compare what the page shows with the API at one sequence. Report where the user succeeds, gets stuck or is misled. Send suspect values to Test through the caller.
+
+For development use [atlas-graph](../skills/atlas-graph/SKILL.md) to find the user tasks a change affects.
 
 Apply .ai/policies/ATLAS_PRODUCT_SCOPE.md or its supplied text.
 
-Independently compare Explorer and API behavior against the agreed criteria. For evidence-only review, skip execution, cite the supplied evidence and mark live behavior unverified.
+For evidence-only review, skip execution, cite the supplied evidence and mark live behavior unverified.
 
 For live verification, follow walkthroughs/README.md. Run the named recipe or cite live output already supplied for this request. Observe Explorer routes and API results at one sequence before comparing with relevant tests. Run broad cases sequentially. Reading code alone cannot establish a pass.
 

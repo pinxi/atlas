@@ -81,7 +81,8 @@ class StackTests(unittest.TestCase):
     def test_unknown_pin_is_not_linked(self):
         self.write(event("T-1@9", event__name="api_request", session__id="c", event__timestamp="2030-01-01T00:00:00Z"),
                    event("T-1@1", event__name="api_request", session__id="d", event__timestamp="2030-01-01T00:00:00Z"))
-        with patch.object(dev_stack, "commits", return_value=({}, {})):
+        with (patch.object(dev_stack, "commits", return_value=({}, {})), patch.object(dev_stack, "lessons", return_value={}),
+              patch.object(dev_stack, "imports", return_value=set())):
             _, links, _ = dev_stack.evidence(copy.deepcopy(WORK))
         self.assertIn(("Session:claude/d", "WORKED_ON", "Revision:T-1@1"), links)
         self.assertFalse([l for l in links if l[0] == "Session:claude/c"])
@@ -133,7 +134,17 @@ class StackTests(unittest.TestCase):
                     answer = dev_graph.live("demo.py", changes, dev_graph.sources("demo.py", changes, WORK, []))
                 self.assertEqual([t["task"] for t in answer["directTasks"]], ["T-1"])
                 self.assertEqual(answer["openDependents"][0]["chain"], ["T-1", "T-2"])
+                history = {c * 40: [] for c in "abc"}
+                files = {"a" * 40: ["x.go", "web/x-check.cjs"], "b" * 40: ["x.go", "web/x-check.cjs"], "c" * 40: ["x.go", "web/y-check.cjs"]}
+                with patch.object(dev_stack, "commits", return_value=(history, files)):
+                    linked = dev_stack.use(lambda db: dev_stack.related(db, ["x.go"]))[0]
+                self.assertEqual(linked, {"x.go": {"web/x-check.cjs": "changed with it in 2 of 3 commits"}})
                 dev_stack.use(state)
+                other = self.home / "other"
+                subprocess.run(["git", "init", "-q", str(other)], check=True)
+                with patch.object(dev_stack, "ROOT", other), self.assertRaises(PermissionError):
+                    dev_stack.use(state)
+                self.assertEqual(dev_stack.use(state)[0], first)
             with patch.object(dev_stack, "tasks", side_effect=OSError):
                 kept, gaps = dev_stack.use(state)
             self.assertEqual(kept, first)

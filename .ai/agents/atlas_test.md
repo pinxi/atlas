@@ -8,4 +8,4 @@ Follow [engineering guidance](../../design/ENGINEERING.md). Preview `just verify
 
 Keep the active catalog read-only. Only use verified disposable stacks for writes. The creating runner owns teardown on success, failure and interruption. Check its exit status and report any leftovers with their project identity. Never prune globally or remove unrelated resources.
 
-Return scope changes, commands, timings, outcomes, cleanup and remaining risks. Leave repairs to the implementer and independent acceptance to Walkthrough. Never delegate.
+Return scope changes, commands, timings, outcomes, cleanup and remaining risks. Own whether results are correct: values against their sources, data rules, failure, recovery and regressions. For an independent check, use a fresh session that did not implement the change, and save predictions before reading expected results. Leave repairs to the implementer and user journeys to Walkthrough. Never delegate.
