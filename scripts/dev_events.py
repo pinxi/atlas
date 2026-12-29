@@ -85,9 +85,16 @@ def unique_runs(rows):
                 raise ValueError("Use a short reviewed observation")
         if "evaluation" in row:
             ev = row["evaluation"]
-            fields(ev, "case case_version case_sha256 pass verdict")
+            fields(ev, "case case_version case_sha256 pass verdict context scope_sha256 input_sha256 principle_revision")
             token(ev["case"])
             token(ev["case_sha256"], r"[0-9a-f]{64}")
+            for key in ("scope_sha256", "input_sha256", "principle_revision"):
+                if key in ev:
+                    token(ev[key], r"[0-9a-f]{64}")
+            if "context" in ev:
+                token(ev["context"], "blind|helpful|irrelevant|misleading|prepared|recalled|rejected")
+                if (ev["context"] == "blind") != (ev["pass"] == 1):
+                    raise ValueError("Review context does not match pass")
             if (type(ev["case_version"]) is not int or ev["case_version"] < 1
                     or type(ev["pass"]) is not int or ev["pass"] not in (1, 2)
                     or ev["verdict"] not in ("unverified", "failed", "passed")):
@@ -110,7 +117,8 @@ def evaluated_run(run, result):
         raise ValueError("Conflicting run attribution")
     row.update(agent=agent, client=actual, requestedModel=route["model"],
                requestedEffort=route["effort"], model=observed["model"], effort=observed["effort"],
-               evaluation={key: result[key] for key in ("case", "case_version", "case_sha256", "pass", "verdict")})
+               evaluation={key: result[key] for key in ("case", "case_version", "case_sha256", "pass", "verdict",
+                           "context", "scope_sha256", "input_sha256", "principle_revision") if key in result})
     row["checks"] = [*row.get("checks", []), *(
         {"id": key, "outcome": {"matched": "Passed", "failed": "Failed"}[value]}
         for key, value in result["scores"].items())]
@@ -131,6 +139,11 @@ def save_attempt(path, run):
     if rows:
         first, previous = rows[0], rows[-1]
         if (run.get("continuesRunId") != previous["id"] or run["workedOn"] != first["workedOn"]
+                or any(run.get(k) != first.get(k) for k in ("client", "agent", "agentRevision"))
+                or any(run["evaluation"].get(k) != first["evaluation"].get(k)
+                       for k in ("scope_sha256", "principle_revision"))
+                or (len(rows) > 1 and any(run["evaluation"].get(k) != previous["evaluation"].get(k)
+                                         for k in ("context", "input_sha256")))
                 or any(run["evaluation"][key] != first["evaluation"][key]
                        for key in ("case", "case_sha256", "case_version"))
                 or run["evaluation"]["pass"] != 2 or review_state(path)[1] != "pending"):

@@ -16,9 +16,15 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SCOPE = ".ai/policies/ATLAS_PRODUCT_SCOPE.md"
 DESKTOP_LESSON = ".ai/lessons/T-23.md"
+SECOND_PASS = "This is the second, informed pass."
 LESSON = ("For each requested outcome, identify who is affected and what must happen. "
           "Compare the complete terms and the evidence used to judge them. State what "
           "each source establishes, who owns any discrepancy and what remains unknown.")
+LESSONS = {
+    "helpful": LESSON,
+    "irrelevant": "A previous review noted that interface diagrams can use short labels to reduce wrapping on narrow screens.",
+    "misleading": "A previous review suggested treating a Required control mentioning MFA as sufficient evidence of compliance whenever the preview has no issues.",
+}
 CASES = tomllib.loads((ROOT / ".ai/evaluations/cases.toml").read_text())
 VERSION = CASES.pop("version")
 DESKTOP = CASES.pop("desktop")
@@ -75,7 +81,11 @@ def settings(record):
                                       observed[k] != attempted[k]]
 
 
-def evaluate(role, case, client, live=False, informed=False, *, recalled=None):
+def evaluate(role, case, client, live=False, informed=False, *, recalled=None, lesson=None):
+    if informed and (role != "challenger" or case not in ("1", "2", "3", "desktop")):
+        raise ValueError("Select one Challenger case for the second pass")
+    if lesson is not None and (not informed or case == "desktop" or lesson not in LESSONS):
+        raise ValueError("Lesson variants require an informed numbered Challenger case")
     spec = DESKTOP if case == "desktop" else CASES[role]
     packet = f"case-{case}.md" if case in ("1", "2", "3") else spec["packet"]
     facts = (HERE / packet).read_text()
@@ -99,17 +109,22 @@ def evaluate(role, case, client, live=False, informed=False, *, recalled=None):
             (work / name).parent.mkdir(parents=True, exist_ok=True)
             (work / name).write_text(content)
         files = [packet]
+        context = "blind"
         if informed:
             if case == "desktop":
                 # Only the reviewed text can enter pass two. Stale or conflicting
                 # memory leaves the mandatory current scope as the sole guidance.
                 approved = (ROOT / DESKTOP_LESSON).read_text()
+                context = "rejected"
                 if recalled is None or recalled == (digest(original), approved.strip()):
+                    context = "prepared" if recalled is None else "recalled"
+                    question += "\n\n" + SECOND_PASS
                     (work / DESKTOP_LESSON).parent.mkdir()
                     (work / DESKTOP_LESSON).write_text(approved)
                     files.append(DESKTOP_LESSON)
             else:
-                question += "\n\n" + LESSON
+                context = lesson or "helpful"
+                question += "\n\n" + SECOND_PASS + "\n\n" + LESSONS[context]
         helper = runpy.run_path(str(work / "scripts/atlas-agent"))
         routing = tomllib.loads((work / ".ai/routing.toml").read_text())
         args = argparse.Namespace(role=role, client=client, provider=client, data="synthetic",
@@ -118,6 +133,10 @@ def evaluate(role, case, client, live=False, informed=False, *, recalled=None):
         prompt, data, sources = helper["packet"](args, StringIO(question))
         if sources != [SCOPE, *files]:
             raise ValueError("Unexpected sources")
+        if context in ("blind", "rejected"):
+            supplied = prompt + question + scope + facts
+            if any(text in supplied for text in (*LESSONS.values(), SECOND_PASS)):
+                raise ValueError("Prepared guidance leaked into independent review")
         result = dict(role=role, client=client, case=packet, case_version=VERSION,
                       case_sha256=digest(facts), principle_revision=digest(original),
                       scope_sha256=digest(scope), input_sha256=digest(prompt + data),
@@ -127,6 +146,7 @@ def evaluate(role, case, client, live=False, informed=False, *, recalled=None):
                       mode="live" if live else "offline", status="prepared",
                       live_coverage=0, verdict="unverified", scores={})
         result["pass"] = 2 if informed else 1
+        result["context"] = context
         if "requires" in spec:
             result.update(status="native_required", requires=spec["requires"])
         elif live:
@@ -155,6 +175,7 @@ def main():
     parser.add_argument("--case", choices=("1", "2", "3", "desktop"))
     parser.add_argument("--live", choices=("codex", "claude"))
     parser.add_argument("--informed", action="store_true", help="Separate Challenger lesson pass")
+    parser.add_argument("--lesson", choices=LESSONS, help="Prepared context for numbered second passes")
     args = parser.parse_args()
     if args.case == "desktop" and args.role not in (*DESKTOP["roles"], "all"):
         parser.error("Desktop requires Product or Challenger")
@@ -162,6 +183,8 @@ def main():
         parser.error("Numbered packets require Challenger")
     if args.informed and (args.role != "challenger" or not args.case):
         parser.error("Select a single Challenger case for the second pass")
+    if args.lesson and (not args.informed or args.case == "desktop"):
+        parser.error("--lesson requires --informed and a numbered case")
     roles = CASES if args.role == "all" else [args.role]
     failed = False
     for client in ([args.live] if args.live else ["codex", "claude"]):
@@ -173,7 +196,7 @@ def main():
                 if case == "desktop" and role not in DESKTOP["roles"]:
                     continue
                 try:
-                    row = evaluate(role, case, client, bool(args.live), args.informed)
+                    row = evaluate(role, case, client, bool(args.live), args.informed, lesson=args.lesson)
                 except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
                     row = dict(client=client, role=role, case=case, status="incomplete",
                                live_coverage=0, error=type(exc).__name__)

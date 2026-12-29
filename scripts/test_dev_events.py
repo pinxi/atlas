@@ -61,13 +61,20 @@ class Events(unittest.TestCase):
             original = fixture()
             save_attempt(path, original)
             second = dict(original, id="RUN-9", requestId="REQ-2", continuesRunId=original["id"],
-                          status="Failed", observations=[], evaluation={**original["evaluation"], "pass":2, "verdict":"unverified"})
+                          status="Failed", observations=[], evaluation={**original["evaluation"], "pass":2,
+                          "context":"prepared", "input_sha256":"e"*64, "verdict":"unverified"})
             save_attempt(path, second)
             retry = dict(second, id="RUN-10", requestId="REQ-3", continuesRunId=second["id"],
                          status="Finished", evaluation={**second["evaluation"], "verdict":"passed"})
             with patch.object(Path, "replace", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
                 save_attempt(path, retry)
             self.assertEqual(review_state(path), ("failed", "pending"))
+            for key in ("input_sha256", "scope_sha256", "principle_revision", "context"):
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    save_attempt(path, dict(retry, evaluation={**retry["evaluation"],
+                                 key: "recalled" if key == "context" else "a"*64}))
+            with self.assertRaises(ValueError):
+                save_attempt(path, dict(retry, client="claude"))
             with self.assertRaises(ValueError):
                 save_attempt(path, dict(retry, commit="a" * 40, requestId="REQ-1"))
             with self.assertRaises(ValueError):
@@ -76,6 +83,20 @@ class Events(unittest.TestCase):
             save_attempt(path, retry)
             self.assertEqual(review_state(path), ("failed", "passed"))
             self.assertEqual(json.loads(path.read_text()), [original, second, retry])
+
+    def test_informed_failure_keeps_blind_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "review.json")
+            first = fixture()
+            first["evaluation"]["verdict"] = "passed"
+            first["checks"] = []
+            save_attempt(path, first)
+            second = dict(first, id="RUN-9", requestId="REQ-2", continuesRunId=first["id"],
+                          observations=[], evaluation={**first["evaluation"], "pass":2,
+                          "context":"prepared", "input_sha256":"d"*64, "verdict":"failed"})
+            save_attempt(path, second)
+            self.assertEqual(review_state(path), ("passed", "failed"))
+            self.assertEqual(json.loads(path.read_text())[0], first)
 
     def test_reject_unknown_fields(self):
         for bad in [dict(prompt="private"), dict(agent=[]), dict(model={"output": "raw"}),
@@ -104,6 +125,10 @@ class Events(unittest.TestCase):
         old, new = [r for r in result["evidence"] if r["task"] == "T-1"]
         self.assertEqual(old["savedVersions"], [2])
         self.assertEqual(old["inputVersion"], 1)
+        self.assertEqual(old["reviewContext"], "blind")
+        self.assertEqual(old["inputHash"], first["evaluation"]["input_sha256"])
+        self.assertEqual(old["scopeHash"], first["evaluation"]["scope_sha256"])
+        self.assertEqual(old["principleRevision"], first["evaluation"]["principle_revision"])
         self.assertEqual((old["runStatus"],old["outcome"],old["verdict"]),("Finished","Failed","failed"))
         self.assertIsNone(old["model"])
         self.assertEqual(new["observations"], ["OBS-2"])

@@ -31,6 +31,8 @@ Use `dev_events.evaluated_run(run, result)` at the evaluation boundary to keep t
 - **Routing.** Read dependent paths from prerequisite to dependent. Confirm current owners and blockers in Tasks. Breadth-first search returns shortest routes up to 12 hops and 200 paths. Check reported limits before claiming coverage.
 - **Retrospective.** Compare the run's input revision with the current task version. A finished run can contain a failed check. Check the original evidence before deciding acceptance. Record the HEAD and projection input digest when comparing rebuilds.
 
+For a comparison, check `reviewPass`, `reviewContext`, `scopeHash`, `principleRevision` and `inputHash` on the returned evidence. Each [lesson condition](../scripts/agent-evaluation/README.md#reading-the-output) has a distinct review history. A retry must preserve the original role, client, policy, case and task pins and the interrupted pass's context and input. Older evidence may lack hashes. Verify its sources before comparing.
+
 ## Dispatch
 
 Check the [native tool limits](ATLAS_AGENT_PARITY.md) in the actual session. The client script checks declarations only. Codex inherits its parent sandbox. Claude Product, Discovery and Migration receive reviewed extracts. Use extracts for any other role without authorized shell and Docker access. Challenger always receives a tool-free packet.
