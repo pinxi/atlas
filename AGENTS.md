@@ -11,6 +11,8 @@ Help architects decide what changes, who is affected and which graph paths suppo
 
 ## Route the work
 
+For questions about current Atlas development, parallel work or what to start next, use the shared [atlas-planning skill](.ai/skills/atlas-planning/SKILL.md) in Codex or Claude Code. Run `just status` for a read-only snapshot. Planning alone authorizes no execution.
+
 Answer simple questions directly. Honor explicit role requests. For one specialist question, invoke just that specialist. For a user-selected objective, multiple responsibilities or unclear ownership, use one [orchestrator](.ai/agents/atlas_orchestrator.md) with the outcome, constraints and available evidence. Start in either client.
 
 - In Codex, spawn `atlas_orchestrator` once. Use the exact role names below as `agent_type`. If nested dispatch is unavailable, relay the orchestrator's assignments and return the results.

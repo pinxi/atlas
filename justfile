@@ -20,6 +20,14 @@ test:
 agent-list:
     @python3 -B scripts/agent_list.py
 
+# Inspect Tasks and local Git without starting or updating work.
+[positional-arguments]
+status *args:
+    @python3 -B scripts/atlas_status.py "$@"
+
+test-status:
+    python3 -B -m unittest discover -s scripts -p 'test_atlas_status.py'
+
 test-agents:
     python3 -B -m unittest discover -s scripts -p 'test_atlas_agent.py'
 
