@@ -78,6 +78,14 @@ class StackTests(unittest.TestCase):
                 dev_stack.main()
         self.assertEqual(dev_stack.sessions(), {})
 
+    def test_limits_enter_the_graph(self):
+        row = dict(name="7-day", usedPercent=5, resetsAt=None)
+        (self.home / "limits.json").write_text(json.dumps({"codex": {"readAt": "2030-01-01T00:00:00+00:00", "windows": [row]}}))
+        nodes, _, _ = dev_stack.evidence(copy.deepcopy(WORK))
+        self.assertEqual(nodes["Limit:codex/7-day"], dict(
+            id="Limit:codex/7-day", name="codex/7-day", client="codex", window="7-day", order=0,
+            usedPercent=5, resetsAt=None, readAt="2030-01-01T00:00:00+00:00"))
+
     def test_nested_clients_are_not_guessed(self):
         os.environ.update(CLAUDE_CODE_SESSION_ID="abc", CODEX_THREAD_ID="def")
         self.assertFalse(dev_stack.record("query", path="justfile"))

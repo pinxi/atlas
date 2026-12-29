@@ -1,6 +1,6 @@
 # Dashboard measures
 
-The user agreed these on 2026-12-29 under T-99. OBJ-107 builds the page in Tasks. It covers Atlas development only, apart from account-wide client limits. `GET /api/work/summary` supplies the Tasks and session measures. The page, account limits and running agents are not built yet.
+The user agreed these on 2026-12-29 under T-99. OBJ-107 builds the page in Tasks. It covers Atlas development only, apart from account-wide client limits. `GET /api/work/summary` supplies the Tasks, session and limit measures. The page and running agents are not built yet.
 
 ## Questions, in page order
 
@@ -22,7 +22,7 @@ Agents do not set this reference yet. Their instructions need wording the user h
 
 | Measure | Calculation | Source | Limits |
 |---|---|---|---|
-| Capacity left | 100% minus percent used, per client and window, with reset time | Client limits (T-103) | Whole account. Stale 30 minutes after it was read. Unknown once the window resets |
+| Capacity left | 100% minus percent used, per client and window, with reset time | [Client limits](DEVELOPMENT_STACK.md#account-limits) | Whole account. Stale 30 minutes after it was read. Unknown once the window resets |
 | Objective progress | Linked tasks Done / linked tasks not Cancelled, by live status | Tasks | Done does not prove quality |
 | Moving or stuck | Open tasks by status. Waiting means an unfinished prerequisite | Tasks | Depends on agents updating Tasks |
 | Completed | Tasks that reached Done in the period | Tasks activity | A count, not effort |
@@ -36,13 +36,14 @@ Agents do not set this reference yet. Their instructions need wording the user h
 
 ## Read the summary
 
-`GET /api/work/summary?days=7` returns `work` and `sessions` with the time each was read. `days` accepts 1 to 90. It stores nothing.
+`GET /api/work/summary?days=7` returns `work`, `sessions` and `limits` with the time each was read. `days` accepts 1 to 90. It stores nothing.
 
 - `work` comes from Tasks. `states` splits open tasks once each. Backlog and Ready become Waiting or Not started. `completed` counts a reopened task once.
-- `sessions` comes from the [development graph](DEVELOPMENT_STACK.md) when `ATLAS_DEV_GRAPH` is set. Otherwise it is null and `sessionsGap` says `off` or `unavailable`. Tasks still answer.
+- `sessions` comes from the [development graph](DEVELOPMENT_STACK.md) when `ATLAS_DEV_GRAPH` is set. Otherwise it and `limits` are null and `sessionsGap` says `off` or `unavailable`. Tasks still answer.
 - `readAt` for sessions is the graph's last refresh. `just dev refresh` or `just trace` updates it. Atlas and `just dev sessions` do not.
 - A session that reported no request has unknown tokens. One known only from a task link or a graph query also has unknown time. `withTokens` and `withTime` count the measured sessions.
 - A session belongs to the period it started in.
+- `limits` always lists both clients. `readAt` is null for one never read. `windows` holds only what the client reported. `usedPercent` is null when unknown or once the window resets.
 
 ## Left out
 

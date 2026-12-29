@@ -12,6 +12,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 from atlas_status import ROOT, TASK_ID, git
+import client_limits
 import dev_graph
 
 HOME = Path(os.getenv("ATLAS_DEV_HOME") or Path.home() / ".atlas-dev")
@@ -236,6 +237,10 @@ def evidence(work):
         for path in paths:
             if "File:" + path in nodes:
                 links.add((key, "QUERIED", "File:" + path))
+    for client, reading in client_limits.load(HOME / "limits.json").items():
+        for order, row in enumerate(reading["windows"]):
+            node("Limit", f"{client}/{row['name']}", client=client, window=row["name"], order=order,
+                 usedPercent=row["usedPercent"], resetsAt=row["resetsAt"], readAt=reading["readAt"])
     return nodes, links, []
 
 
@@ -329,6 +334,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("refresh", help="update the graph and show its counts")
     sub.add_parser("sessions", help="show recorded agent sessions")
+    sub.add_parser("limits", help="read the Claude and Codex account limits now")
     sub.add_parser("recall", help="find reviewed lessons").add_argument("topic", help="a file path or words")
     work = sub.add_parser("work", help="link this client session to a task")
     work.add_argument("task")
@@ -359,6 +365,15 @@ def main():
             return os.execvpe(args.client, [args.client, *extra, *rest], {**inherited, **env})
         if args.command == "sessions":
             print(json.dumps(dict(result=report(), gaps=[]), indent=2))
+            return
+        if args.command == "limits":
+            path = HOME / "limits.json"
+            gaps = client_limits.capture(path)
+            try:
+                gaps += use(lambda db: None)[1]
+            except Exception as error:
+                gaps.append(f"Development graph not refreshed: {type(error).__name__}")
+            print(json.dumps(dict(result=client_limits.load(path), gaps=gaps), indent=2))
             return
         read = {"refresh": lambda db: dict(
                     nodes={r["kind"]: r["n"] for r in db.query(

@@ -18,7 +18,8 @@ type workSummary struct {
 	Days     int              `json:"days"`
 	Work     workMeasures     `json:"work"`
 	Sessions *sessionMeasures `json:"sessions"`
-	// Why sessions is null: "off" or "unavailable".
+	Limits   []clientLimits   `json:"limits"`
+	// Why sessions and limits are null: "off" or "unavailable".
 	SessionsGap string `json:"sessionsGap,omitempty"`
 }
 
@@ -73,6 +74,26 @@ type sessionMeasures struct {
 	Task   []usageGroup `json:"task"`
 	Role   []usageGroup `json:"role"`
 	Client []usageGroup `json:"client"`
+}
+
+// Account-wide limits. They include work outside Atlas and never join its usage.
+type clientLimits struct {
+	Client  string        `json:"client"`
+	ReadAt  *time.Time    `json:"readAt"` // Null when never read.
+	Stale   bool          `json:"stale"`
+	Windows []limitWindow `json:"windows"`
+}
+
+type limitWindow struct {
+	Name        string     `json:"name"`
+	UsedPercent *float64   `json:"usedPercent"` // Null when unknown.
+	ResetsAt    *time.Time `json:"resetsAt"`
+}
+
+type devLimit struct {
+	client, name     string
+	used             *float64
+	resetsAt, readAt *time.Time
 }
 
 type devSession struct {
@@ -247,6 +268,58 @@ func summarizeSessions(rows []devSession, readAt, from time.Time, titles map[str
 	return out
 }
 
+// A reading is stale after 30 minutes. Once its window resets, use is unknown.
+func summarizeLimits(rows []devLimit, now time.Time) []clientLimits {
+	out := []clientLimits{{Client: "claude", Windows: []limitWindow{}}, {Client: "codex", Windows: []limitWindow{}}}
+	for _, row := range rows {
+		i := slices.IndexFunc(out, func(c clientLimits) bool { return c.Client == row.client })
+		if i < 0 || row.readAt == nil {
+			continue
+		}
+		out[i].ReadAt, out[i].Stale = row.readAt, now.Sub(*row.readAt) > 30*time.Minute
+		if row.resetsAt != nil && !row.resetsAt.After(now) {
+			row.used = nil
+		}
+		out[i].Windows = append(out[i].Windows, limitWindow{row.name, row.used, row.resetsAt})
+	}
+	return out
+}
+
+func readLimits(ctx context.Context, driver neo4j.DriverWithContext) ([]devLimit, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	session := driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+	result, err := session.Run(ctx, `MATCH (l:Dev:Limit) RETURN l.client AS client, l.window AS name,
+		toFloat(l.usedPercent) AS used, l.resetsAt AS resetsAt, l.readAt AS readAt ORDER BY client, l.order`, nil)
+	if err != nil {
+		return nil, err
+	}
+	records, err := result.Collect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows := []devLimit{}
+	for _, record := range records {
+		values := record.AsMap()
+		at := func(key string) *time.Time {
+			text, _ := values[key].(string)
+			if value, err := time.Parse(time.RFC3339, text); err == nil {
+				return &value
+			}
+			return nil
+		}
+		row := devLimit{resetsAt: at("resetsAt"), readAt: at("readAt")}
+		row.client, _ = values["client"].(string)
+		row.name, _ = values["name"].(string)
+		if used, ok := values["used"].(float64); ok {
+			row.used = &used
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
 // One read of the projection that scripts/dev_stack.py maintains. A session
 // that reported no request has unknown tokens. One known only from a task link
 // or a graph query also has unknown time.
@@ -326,11 +399,16 @@ func (api *atlasAPI) summaryAPI(w http.ResponseWriter, r *http.Request) {
 	body := workSummary{Now: now, Days: days, Work: summarizeWork(board, now, days), SessionsGap: "off"}
 	if api.development != nil {
 		body.SessionsGap = ""
+		var limits []devLimit
 		rows, readAt, err := readSessions(ctx, api.development)
+		if err == nil {
+			limits, err = readLimits(ctx, api.development)
+		}
 		if err != nil {
 			telemetryLogger(ctx).WarnContext(ctx, "Development graph unavailable")
 			body.SessionsGap = "unavailable"
 		} else {
+			body.Limits = summarizeLimits(limits, now)
 			titles := map[string]string{}
 			for _, task := range board.Tasks {
 				titles[task.ID] = task.Title
