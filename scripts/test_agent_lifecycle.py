@@ -1,5 +1,8 @@
 """Run lifecycle changes against disposable copies only."""
+import contextlib
 from pathlib import Path
+import runpy
+from unittest.mock import patch
 import shutil
 import subprocess
 import tempfile
@@ -56,3 +59,83 @@ class Lifecycle(unittest.TestCase):
             self.just("agent-register", "challenger", client)
         self.assertTrue((self.root / ".claude/agents/atlas-challenger.md").is_symlink())
         self.assertIn("shell_tool = false", (self.root / ".codex/agents/atlas-challenger.toml").read_text())
+
+    def register_both(self):
+        for client in ("codex", "claude"):
+            self.just("agent-register", "demo", client)
+
+    def state(self):
+        return {p.relative_to(self.root): p.read_bytes() for folder in (".ai", ".codex", ".claude")
+                for p in (self.root / folder).rglob("*") if p.is_file()}
+
+    def test_rename_retire_and_delete(self):
+        self.register_both()
+        lesson = self.root / ".ai/lessons/version.md"
+        lesson.write_text("Historical source atlas_demo at a prior commit.")
+        before = self.state()
+        self.just("agent-rename", "demo", "engineer", ok=False)
+        self.just("agent-delete", "demo", "--approve-delete", ok=False)
+        self.assertIn("atlas_trial.md", self.just("agent-rename", "demo", "trial", "--dry-run"))
+        self.assertEqual(before, self.state())
+        self.just("agent-rename", "demo", "trial")
+        self.assertIn("trial  Codex: atlas_trial  Claude: atlas-trial", self.just("agent-list"))
+        self.assertIn("atlas_trial.md", (self.root / ".claude/agents/atlas-trial.md").read_text())
+        self.assertIn("atlas_demo", lesson.read_text())
+        self.just("agent-retire", "trial")
+        self.assertNotIn("trial", self.just("agent-list"))
+        self.just("agent-create", "trial", ok=False)
+        self.just("agent-delete", "trial", ok=False)
+        self.assertIn("atlas_trial.md.retired", self.just("agent-delete", "trial", "--dry-run"))
+        self.just("agent-delete", "trial", "--approve-delete")
+        self.assertFalse(list(self.root.rglob("atlas?trial.*")))
+
+    def test_dangling_references(self):
+        self.register_both()
+        agent = self.root / ".ai/agents/atlas_engineer.md"
+        agent.write_text(agent.read_text() + "Send to atlas_demo.")
+        self.just("agent-retire", "demo", ok=False)
+        agent.write_text(agent.read_text().removesuffix("Send to atlas_demo."))
+        (self.root / ".agents/skills/atlas-graph").unlink()
+        self.just("agent-rename", "demo", "new", ok=False)
+        self.assertTrue((self.root / ".ai/agents/atlas_demo.md").exists())
+
+    def test_interruption_restores_only_affected_paths(self):
+        self.register_both()
+        unrelated = self.root / ".ai/lessons/untracked.md"
+        unrelated.write_text("Unrelated edit")
+        initial = self.state()
+        with contextlib.chdir(self.root):
+            lifecycle = runpy.run_path(".ai/scripts/agents.py")
+            original = Path.unlink
+            def interrupt(path, *args, **kwargs):
+                original(path, *args, **kwargs)
+                if path.name == "atlas_demo.md":
+                    raise KeyboardInterrupt
+            for action, new in (("rename", "trial"), ("retire", None)):
+                with self.assertRaises(KeyboardInterrupt), patch.object(Path, "unlink", interrupt):
+                    lifecycle["transition"]("demo", action, new)
+                self.assertEqual(initial, self.state())
+
+    def test_approved_deletion_retains_git_history(self):
+        self.register_both()
+        def git(*args):
+            return subprocess.check_output(
+                ["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+                 "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+                cwd=self.root, text=True)
+        git("init", "-q")
+        git("add", ".ai", ".codex", ".claude")
+        git("commit", "-qm", "Pin agent for synthetic run")
+        revision = git("rev-parse", "HEAD").strip()
+        subject = ".ai/agents/atlas_demo.md"
+        original = (self.root / subject).read_text()
+        self.just("agent-retire", "demo")
+        self.just("agent-delete", "demo", "--approve-delete")
+        git("commit", "-qam", "Remove the retired fixture")
+        self.assertEqual(git("show", f"{revision}:{subject}"), original)
+        unrelated = self.root / ".ai/lessons/T-23.md"
+        unrelated.write_text("Preserve local edit")
+        git("restore", "--source", revision, "--", subject, ".ai/routing.toml",
+            ".codex/agents/atlas-demo.toml", ".claude/agents/atlas-demo.md")
+        self.assertIn("demo  Codex: atlas_demo", self.just("agent-list"))
+        self.assertEqual(unrelated.read_text(), "Preserve local edit")

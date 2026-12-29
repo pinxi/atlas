@@ -13,3 +13,7 @@ Apply `.ai/policies/ATLAS_PRODUCT_SCOPE.md`. Run from the Atlas root. Use a lowe
 Use `just agent-register ROLE CLIENT` and `just agent-unregister ROLE CLIENT` for one native client (`claude` or `codex`). The first registration of a new role copies the Product routing defaults. Unregistering disables only that wrapper and preserves settings. Both registrations must be active for parity. Review changes before committing.
 
 Use `just agent-skill register CLIENT NAME` to expose a shared skill. Use `unregister` only after removing references. The [graph workflow](../atlas-graph/SKILL.md) routes public documentation searches through the initiating session. Restricted roles receive reviewed packets. Challenger stays tool-free.
+
+Preview `just agent-rename ROLE NEW --dry-run` or `just agent-retire ROLE --dry-run`. Commit the current definition first so older run and lesson references can use `git show REVISION:.ai/agents/atlas_ROLE.md`. Check references outside the active role files, policies and client instructions separately. Resolve flagged references before running without the flag.
+
+Retirement preserves the definition as `.md.retired` and disables both registrations. Use `just agent-delete ROLE --dry-run` before requesting explicit human approval. After approval replace `--dry-run` with `--approve-delete`. On an interrupted write, compare the reported paths with Git. Restore only affected paths from the reviewed commit, preserving unrelated edits.
