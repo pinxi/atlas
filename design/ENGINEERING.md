@@ -1,5 +1,9 @@
 # Engineering and verification
 
+## Desktop scope
+
+Atlas is a proof of concept for one trusted developer on a local desktop. The [development memory pilot](AGENT_MEMORY.md) checks accidental project mixing. Authentication, authorization and protection against deliberate access by the same user are outside this scope. Revisit those requirements before hosting Atlas or sharing it between users.
+
 ## Follow an Explorer request
 
 1. [Explorer startup](../web/src/enterprise/start.ts) calls GET /api/explorer. [atlasAPI.routes](../api/explorer/main.go) binds handlers to one API instance with a PostgreSQL pool and graph driver. [decisionAPI](../api/explorer/decision_http.go) owns parsing, status codes, headers and encoding. [HTTP regression tests](../api/explorer/decision_http_regression_test.go) check these responses and isolate a failed journal from a healthy instance.

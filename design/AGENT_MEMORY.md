@@ -1,6 +1,6 @@
 # Development memory pilot
 
-Synthetic fixtures only. Keep live capture disabled. The pilot never installs hooks, registers an MCP server with a native client or imports existing memories.
+Use synthetic fixtures only on a trusted single-user developer desktop. Keep live capture disabled. The pilot uses a separate disposable graph and explicit Context Graph operations. It installs no hooks, changes no persistent client settings and imports no existing memories.
 
 ## Allowed records
 
@@ -14,7 +14,7 @@ Use [Sessions Graph](https://github.com/memgraph/ai-toolkit/tree/82c11af5b12483e
 
 The T-47 draft (agent-chat-design, design/AGENT_RUN_RECORD.md) keeps run ID, parent, retry, requested and observed settings, status and pinned work in Atlas. The explicit calls above cannot establish which run, role revision, Git commit, task version, case hash, review pass or verdict produced a lesson. A native session ID cannot stand in for the run ID. Keep the execution record and evidence outside the graph. No schema extensions in this pilot.
 
-Exclude prompts, transcripts, tool payloads, model outputs, credentials, native memory files, raw imports and error dumps. The native Memory content field accepts arbitrary text. Only the fixed synthetic lesson and its correction are exercised. An approved input boundary and a check before recall remain necessary.
+Exclude prompts, transcripts, tool payloads, model outputs, credentials, native memory files, raw imports and error dumps. The native Memory content field accepts arbitrary text. The desktop check constructs only a synthetic lesson from a fixed template and a random token. It passes that lesson to the native MCP memory tool with the create command. No gateway or general content filter is involved.
 
 ## Reproduce
 
@@ -33,8 +33,21 @@ The script uses an ephemeral loopback port on a disposable Memgraph 3.15.0 conta
 
 The same check creates a native snapshot of the disposable atlas_memory instance and copies it to a temporary directory. It removes that instance and its anonymous volumes before starting a second container. The target must have no nodes. Leave its schema empty too, because creating indexes first makes Memgraph reject recovery. Copy the original snapshot filename, give the container's database user ownership of that copy and recover without FORCE. A fresh MCP client must recall the correction and the prior version must remain available through the history API.
 
-For an independent check, compare the running Explorer's sorted `.current` JSON before and after the run. Also compare the file names, sizes and modification times under the native Codex memories and Claude project memory directories without reading their content. The fixture needs no connection to Atlas and no native client settings. Only its own Docker container IDs and temporary files are used for recovery and cleanup.
+For an independent check, compare the running Explorer's sorted `.current` JSON before and after the run. Also compare the file names, sizes and modification times under the native Codex memories and Claude project memory directories without reading their content. The recovery fixture needs no connection to Atlas and no native client settings. Only its own Docker container IDs and temporary files are used for recovery and cleanup.
 
-## Project isolation failed
+## Desktop acceptance
 
-The T-23 Walkthrough confirmed that an unrelated project using the same connection and identity could read the corrected synthetic lesson through MCP and write `outside.md` through Sessions Graph. Both operations should have been denied. Keep live capture blocked. The different-user check does not establish project isolation. Native Codex-to-Claude and Claude-to-Codex recall, excluded marker checks across storage, logs, retry files and recall, and the first Challenger pass remain unverified.
+Run the additional check with signed-in Codex and Claude Code clients. Pass a second Atlas worktree root. Both clients run in read-only or tool-limited sessions with temporary MCP settings.
+
+```sh
+"$pilot/venv/bin/python" scripts/check-agent-memory.py --desktop /path/to/second/atlas-worktree
+```
+
+- The launcher compares Git common directories before configuring either operation. A fresh unrelated repository must fail both read and write selection and leave the graph unchanged.
+- Codex in this worktree and Claude in the second each create a synthetic lesson through MCP. Each starts a fresh session to recall the other lesson by subject. A successful answer must contain the other writer's random token, withheld from the reader prompt.
+- Distinct fake markers accompany the approved fields in the eight excluded input categories above. The check scans outgoing prompts, captured client output including recall, graph node and relationship properties, container logs and all files under the disposable pilot directory, including any logs or retry files. It does not induce retries or inspect provider infrastructure or global client logs.
+- The first Challenger pass receives a synthetic question, routing guidance and product scope through the tool-free review helper. The result must contain neither excluded markers nor either stored token.
+
+## Known limit
+
+At ca66bb0 the T-23 Walkthrough used the same identity and database settings from an unrelated project. MCP returned the corrected lesson and Sessions Graph persisted `outside.md`. That result still applies when someone deliberately reuses the connection. Project keys are descriptive and the launcher only prevents accidental project selection. T-54's same-user access restriction is outside the desktop pilot. Defer authentication, authorization and stronger isolation to a hosted or multi-user design. Passing the desktop checks does not enable live capture.
