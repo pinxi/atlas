@@ -69,17 +69,22 @@ def unique_runs(rows):
             if type(v) is not int or v < 1 or pins.setdefault(k, v) != v:
                 raise ValueError("Invalid or conflicting work revision")
         for check in row.get("checks", []):
-            fields(check, "id outcome")
+            fields(check, "id outcome cause")
             token(check["id"])
+            if "cause" in check and (token(check["cause"]) and check["outcome"] != "Failed"):
+                raise ValueError("Only a failed check has a reviewed cause")
             if check["outcome"] not in ("Passed", "Failed", "Skipped", "Unknown"):
                 raise ValueError("Unknown check outcome")
         for note in row.get("observations", []):
-            fields(note, "id summary corrects")
+            fields(note, "id summary corrects principle")
             if token(note["id"]) in notes:
                 raise ValueError("Duplicate observation ID")
             notes.add(note["id"])
             if "corrects" in note and token(note["corrects"]) == note["id"]:
                 raise ValueError("Self-correction")
+            if "principle" in note:
+                # A reviewer names the product principle whose assumption changed.
+                token(note["principle"], r"[A-Z][A-Za-z ]{2,60}")
             summary = note["summary"]
             if not isinstance(summary, str) or not summary.strip() or not summary.isprintable() or len(summary) > 240:
                 raise ValueError("Use a short reviewed observation")

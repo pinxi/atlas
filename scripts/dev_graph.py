@@ -27,7 +27,10 @@ def history(path, root=ROOT):
 
 
 def sources(path, changes, work, runs):
-    """Allowlist links and scalar evidence. Never import notes, logs or prompts."""
+    """Allowlist links and scalar evidence. Never import notes, logs or prompts.
+
+    Without a path, changes holds the verified commits of the runs themselves.
+    """
     live = {t["id"]: t for t in work["tasks"]}
     versions = {(t["id"], t["version"]) for t in live.values()}
     versions.update((a["item"]["id"], a["item"]["version"]) for a in work.get("activity", []))
@@ -43,8 +46,8 @@ def sources(path, changes, work, runs):
     def edge(a, rel, b):
         links.add((a, rel, b))
 
-    file = node("File", path)
-    if not changes:
+    file = node("File", path) if path else None
+    if path and not changes:
         gaps.add("No committed history for this path at HEAD")
     tasks = {k: node("Task", k, version=t["version"], status=t["status"], owner=t.get("owner", ""))
              for k, t in live.items()}
@@ -56,7 +59,8 @@ def sources(path, changes, work, runs):
                 gaps.add(f"{k}: unknown prerequisite {parent}")
     for sha, mentions in changes.items():
         commit = node("Commit", sha)
-        edge(commit, "CHANGED", file)
+        if file:
+            edge(commit, "CHANGED", file)
         if not mentions:
             gaps.add(f"{sha}: no task mentioned in subject")
         for task in mentions:
@@ -94,13 +98,14 @@ def sources(path, changes, work, runs):
             if row.get("commit") in changes:
                 edge(node("Commit", row["commit"]), "RUN_AT", run)
         for check in row.get("checks", []):
-            result = node("Check", f"{rid}/{check['id']}", outcome=check["outcome"])
+            result = node("Check", f"{rid}/{check['id']}", outcome=check["outcome"], cause=check.get("cause"))
             edge(run, "CHECKED", result)
         if "evaluation" in row:
             edge(run, "EVALUATED", node("Evaluation", rid, **row["evaluation"]))
         for note in row.get("observations", []):
             # Preserve only references to the reviewed source text.
-            edge(run, "OBSERVED", node("Observation", note["id"], corrects=note.get("corrects")))
+            edge(run, "OBSERVED", node("Observation", note["id"], corrects=note.get("corrects"),
+                                           principle=note.get("principle")))
     for activity in work.get("activity", []):
         rid = activity.get("runId")
         item = activity["item"]

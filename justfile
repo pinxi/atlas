@@ -84,6 +84,16 @@ agent-evaluate role *args:
 agents-evaluate *args:
     @python3 -B scripts/agent-evaluation/run.py all "$@"
 
+# Preview repeat failures in reviewed runs. --record KEY links one to Tasks.
+[positional-arguments]
+agents-retrospective *args:
+    @env -u GIT_CONFIG_COUNT "${ATLAS_PYTHON:-python3}" -B scripts/agent_retrospective.py "$@"
+
+# Compare reviewed runs offline. Missing values stay unknown.
+[positional-arguments]
+agents-measure *args:
+    @python3 -B scripts/agent_measures.py "$@"
+
 [positional-arguments]
 agent-check role='':
     @python3 -B .ai/scripts/agents.py check "$@"
@@ -99,6 +109,8 @@ test-agents:
     python3 -B -m unittest discover -s scripts -p 'test_graph_clients.py'
     python3 -B -m unittest discover -s scripts -p 'test_graph_workflows.py'
     python3 -B -m unittest discover -s scripts -p 'test_atlas_agent.py'
+    python3 -B -m unittest discover -s scripts -p 'test_agent_retrospective.py'
+    python3 -B -m unittest discover -s scripts -p 'test_agent_measures.py'
     python3 -B scripts/agent-evaluation/test_run.py
 
 # Start the local helper for the web chat. Set ATLAS_URL for another Atlas. Ctrl-C stops it.
