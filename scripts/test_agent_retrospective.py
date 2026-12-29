@@ -61,6 +61,8 @@ class Retrospective(unittest.TestCase):
                        dict(startedAt="2026-12-29T21:00:01"), dict(startedAt=None), dict(agent=None)):
             with self.subTest(change=change):
                 self.assertNotEqual(find(first, {**copied, **change})[0]["finding"], "repeat failure")
+        bare = {**copied, "evaluation": {k: v for k, v in first["evaluation"].items() if k != "input_sha256"}}
+        self.assertNotEqual(find(first, bare)[0]["finding"], "repeat failure")
         cited = [dict(run(n, "1", startedAt=None), workedOn=[{"id": "T-23", "version": 6}]) for n in (1, 2)]
         self.assertIn("possible repeat", find(*cited)[0]["finding"])
         other = run(2, "2", checks=[{"id": "mixing", "outcome": "Failed", "cause": "owner-prose"}])

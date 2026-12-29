@@ -95,8 +95,9 @@ def clusters(failed, runs):
                          for name in ("tasks", "commits") if not item[name])
         missing += [f"{rid}: no start time, so it may be a copy" for rid in sorted(evidence)
                     if not runs[rid].get("startedAt")]
-        traced = len({invocation(runs[rid]) for rid, i in evidence.items()
-                      if i["tasks"] and i["commits"]} - {None})
+        calls = {invocation(runs[rid]) for rid, i in evidence.items() if i["tasks"] and i["commits"]} - {None}
+        # A copy that lost its input hash still matches the call it came from.
+        traced = sum(call[2] is not None or not any(c[:2] == call[:2] and c[2] for c in calls) for call in calls)
         reviewed = not cause.startswith("unreviewed:")
         key = hashlib.sha256(json.dumps([client, subject, case_hash, cause]).encode()).hexdigest()[:12]
         result.append(dict(

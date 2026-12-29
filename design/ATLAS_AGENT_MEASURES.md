@@ -46,11 +46,11 @@ For each rate report numerator / known eligible denominator, unknown count and r
 - 16 of 21 scored verdicts passed, with 27 unknown. Every failure is the desktop case. Four share one cause, Claude fencing its JSON.
 - Returned calls averaged 41.41 seconds in Claude and 19.31 in Codex. The Codex mean over all calls, 7.81, is low only because failed calls end quickly.
 - No lesson condition shows a gain. The numbered cases already passed blind.
-- These runs used the combined scorer at 48ba5fc, which failed all three decisions on one format error. Since f828dc9 format, decision, evidence and owner are separate checks. Keep the two apart. The tool groups by commit.
+- These runs used the combined scorer at 48ba5fc, which failed all three decisions on one format error. Since f828dc9 format, decision, evidence and owner are separate checks. Keep the two apart. The per-group rows separate commits. The client, condition and overall totals do not.
 - The nine returned Codex calls predate the T-82 context fix, so their isolation is unverified. Their answers stand.
-- Tokens and cost are unknown (0/48). Stale recall was never exercised live. Native fallbacks have no comparable receipts, so fallback quality is unknown. Source correctness is known only for the six desktop runs scored on quotes.
+- Tokens and cost are unknown (0/48). Stale recall was never exercised live. Native fallbacks have no comparable receipts, so fallback quality is unknown. Source correctness is known only for the two Codex desktop runs. The four fenced Claude answers never reached the quote check.
 
-Most groups hold one call, so these numbers can show a repeat failure but cannot rank clients, models or effort. The repeat also comes from one commit, day and prompt.
+Most groups hold one call, so these numbers can show a repeat failure but cannot rank clients, models or effort. The repeat also comes from one case, commit and day, with three different inputs.
 
 ## When to ask the specialist
 
