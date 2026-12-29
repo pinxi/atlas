@@ -23,7 +23,7 @@ e2e:
     #!/bin/sh
     set -eu
     export COMPOSE_PROJECT_NAME=explorer-test-$$-$(date +%s) PORT=0
-    trap 'docker compose down -v' EXIT
+    trap 'docker compose --profile tools down -v' EXIT
     # The storage test projects its own journal. Run it before the API starts
     # projecting the seeded one into the same graph.
     docker compose up -d --wait db graph
