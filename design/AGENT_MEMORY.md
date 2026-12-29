@@ -12,7 +12,7 @@ Use [Sessions Graph](https://github.com/memgraph/ai-toolkit/tree/82c11af5b12483e
 | Reviewed lesson | `memory_store(user_id, session_id).create` writes a Memory under a user and path with content and timestamps | One current note per user and path. A repeated create may overwrite it. |
 | Reviewed correction | `str_replace` replaces one matching passage. `versions` returns the prior MemoryVersion with replacement time and session attribution | Old content remains in storage. Never rely on later correction to remove sensitive material. |
 
-The T-47 draft (agent-chat-design, design/AGENT_RUN_RECORD.md) keeps run ID, parent, retry, requested and observed settings, status and pinned work in Atlas. The explicit calls above cannot establish which run, role revision, Git commit, task version, case hash, review pass or verdict produced a lesson. A native session ID cannot stand in for the run ID. Keep the execution record and evidence outside the graph. No schema extensions in this pilot.
+The T-47 draft (agent-chat-design, design/AGENT_RUN_RECORD.md) keeps run ID, parent, retry, requested and observed settings, status and pinned work in Atlas. The explicit calls above cannot establish which run, role revision, Git commit, task version, case hash, review pass or verdict produced a lesson. A native session ID cannot stand in for the run ID. The [development graph](DEVELOPMENT_GRAPH.md) derives these paths from reviewed T-47 extracts and Tasks history. Check those source records before accepting attribution. Context Graph stores only the explicit lesson and its corrections.
 
 Exclude prompts, transcripts, tool payloads, model outputs, credentials, native memory files, raw imports and error dumps. The native Memory content field accepts arbitrary text. The desktop check constructs only a synthetic lesson from a fixed template and a random token. It passes that lesson to the native MCP memory tool with the create command. No gateway or general content filter is involved.
 
@@ -42,6 +42,14 @@ Run this check alone with the virtual environment above.
 Sessions Graph creates only the fixed T-23 note in a new disposable instance. A fresh MCP client queries `launcher` and checks the path and full text in the returned rows. This verifies retrieval only. The check neither tests an agent's verdict nor supplies the lesson to a blind review.
 
 For the [development graph workflow](DEVELOPMENT_GRAPH.md), replace `--lesson` with `--lesson-desktop /path/to/second/atlas-worktree`. It checks the path and full lesson in the MCP tool results from Codex in this worktree and Claude Code in the second worktree. Both clients must be signed in.
+
+### Promote a reviewed observation
+
+Trace a proposed observation with `scripts/dev_graph.py FILE --runs runs.json --observation ID`. Follow each correction to the original task revision, run, commit and check. Stop on a missing link. Review scope, observation, reason, applicable principle, owner, review trigger and sources in Git before publishing. Run history, objective briefs and task status cannot publish lessons.
+
+For the T-23 example, a Codex operator runs `"$pilot/venv/bin/python" scripts/check-agent-memory.py --promote-t23 SECOND_WORKTREE`. This explicitly promotes the v3 observation and applies the v6 correction in disposable Sessions Graph storage. The replay uses real Git changes with synthetic run IDs and task pins. Claude Code in the second Atlas worktree must retrieve the full corrected text and policy digest through MCP. The original version remains inspectable.
+
+The evaluation harness prepares both review packets offline. Only pass two accepts the exact reviewed text and current principle digest. Missing, changed or stale recall leaves the mandatory scope intact. This check covers packet contents. The assessment itself belongs to the independent reviewer.
 
 ## Recovery
 

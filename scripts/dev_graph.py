@@ -132,7 +132,7 @@ def project(db, evidence):
                  f"MERGE (a)-[:{rel}]->(b)", {"rows": rows})
 
 
-def query(db, path, evidence):
+def query(db, path, evidence, observation=None):
     # Traverse current prerequisites backwards. Keep historical runs on their own pins.
     anchors = db.query("""
         MATCH (:File {name:$path})<-[:CHANGED]-(c:Commit)-[:MENTIONS]->(t:Task)
@@ -186,12 +186,29 @@ def query(db, path, evidence):
             gaps.append(row["run"] + ": historical task revision")
     if not anchors:
         gaps.append("No verified task links; impact unknown")
-    return dict(anchors=sorted(anchors, key=lambda x: (x["task"], x["sha"], x["source"])),
+    history = []
+    if observation:
+        history = db.query("""
+            MATCH (:File {name:$path})<-[:CHANGED]-(:Commit)-[:RUN_AT]->(:Run)
+                  -[:OBSERVED]->(note:Observation {name:$id})
+            WITH DISTINCT note
+            MATCH p=(note)-[:CORRECTS *0..12]->(o:Observation)
+            MATCH (r:Run)-[:OBSERVED]->(o)
+            OPTIONAL MATCH (r)-[:WORKED_ON]->(v:Revision)
+            OPTIONAL MATCH (r)-[:CHECKED]->(c:Check)
+            RETURN length(p) AS depth, o.name AS observation, o.corrects AS corrects,
+                   r.name AS run, r.commit AS sha, v.name AS taskRevision,
+                   c.name AS checkId, c.outcome AS outcome
+            ORDER BY depth, run, taskRevision, checkId LIMIT 201
+        """, {"path": path, "id": observation})
+        if not history or len(history) > 200 or history[-1]["corrects"]:
+            gaps.append("Observation history absent, incomplete or cyclic")
+    return dict(observationHistory=history[:200], anchors=sorted(anchors, key=lambda x: (x["task"], x["sha"], x["source"])),
                 dependentPaths=[p["chain"] for p in paths], evidence=rows[:500],
                 gaps=sorted(set(gaps)))
 
 
-def trace(path, data):
+def trace(path, data, observation=None):
     from memgraph_toolbox.api.memgraph import Memgraph
     from neo4j.exceptions import DriverError, Neo4jError
     with disposable() as (url, _):
@@ -199,7 +216,7 @@ def trace(path, data):
             db = Memgraph(url=url, username="", password="", database="")
             try:
                 project(db, data)
-                return query(db, path, data)
+                return query(db, path, data, observation)
             finally:
                 db.close()
         except (DriverError, Neo4jError) as exc:
@@ -209,6 +226,7 @@ def trace(path, data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file")
+    parser.add_argument("--observation", help="Trace a reviewed observation back to its original checks")
     parser.add_argument("--runs", type=Path, help="Reviewed JSON array of run evidence")
     parser.add_argument("--work", type=Path, help="Offline /api/work JSON snapshot")
     args = parser.parse_args()
@@ -230,7 +248,7 @@ def main():
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
         parser.error(f"Check Git path, Tasks and reviewed evidence ({type(exc).__name__}); impact unknown")
     try:
-        result = trace(args.file, data)
+        result = trace(args.file, data, args.observation)
     except (ImportError, OSError, subprocess.SubprocessError, RuntimeError) as exc:
         print(json.dumps(dict(head=head, file=args.file, mentions=changes,
                               gaps=[f"Graph unavailable ({type(exc).__name__}). Check Tasks and Git directly."])))
