@@ -22,7 +22,9 @@ Supply reviewed repository files, one `--file` each, within 128 KiB including qu
 
 Route how a workflow looks and behaves to Frontend. Route API, data and already-defined repairs to Engineer. When both are needed, Engineer finishes the API part first and only one of them edits a given file at a time. Walkthrough verifies.
 
-Mobbin queries go to an outside service and must be generic patterns only. Access needs the operator's own sign-in in Claude Code. Mobbin access from Codex is unverified, so send a reference-backed change to Claude with `--provider claude`.
+Use the starting client for reference-backed UI work. In Codex, dispatch the native `atlas_frontend` role with the Mobbin plugin connected. Check for screen and flow search in the specialist's own tool inventory. If a session predates the role, start a fresh project session. The tool-free evidence runner cannot search Mobbin. In Claude Code, use the operator's own sign-in.
+
+Send only generic UI patterns to Mobbin. Tool discovery confirms availability in that session. Cite only results the specialist has retrieved and inspected. Report access errors to the caller and follow the [Frontend role](../agents/frontend.md) for query and citation rules.
 
 ## Delegation limits
 

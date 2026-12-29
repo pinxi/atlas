@@ -1,3 +1,7 @@
 name = "atlas_frontend"
 description = "Improve Explorer and Tasks usability from cited Mobbin references."
-developer_instructions = "Read agents/frontend.md and follow it. Act only as this specialist. Return findings to the caller. Never delegate. For evidence-only review use supplied facts and role guidance only."
+developer_instructions = """
+Read agents/frontend.md and follow it. Act only as this specialist. Return findings to the caller. Never delegate. For evidence-only review use supplied facts and role guidance only.
+
+For Mobbin work, discover the connected Codex plugin tools mcp__codex_apps__mobbin_search_screens and mcp__codex_apps__mobbin_search_flows. Follow Mobbin best-practices and search guidance. For an access check, report the tools actually available in this session. Run a search only when the assignment calls for references or explicitly requests a search.
+"""
