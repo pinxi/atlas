@@ -146,7 +146,9 @@ def got(identity, content, parent=None, error=False):
 
 def final(known=(), summary="Checked", unknown=("Runtime callers",), **extra):
     return {"type": "result", "subtype": "success", "is_error": False, "structured_output": {
-        "summary": summary, "known": list(known), "unknown": list(unknown)}, **extra}
+        "summary": summary, "known": [
+            f"{k['text']} [{', '.join(map(str, k['refs']))}]" if isinstance(k, dict) else k for k in known],
+        "unknown": list(unknown)}, **extra}
 
 
 def returned(*refs):
@@ -777,7 +779,7 @@ class Events(Case):
             {"text": "kept", "refs": ["Application/trading#api", "Application/risk"],
              "supported": True, "basis": "catalog"},
             *({"text": text, "refs": [], "supported": False, "basis": ""} for text in (
-                "not returned by a tool", "not in the catalog", "not a key"))])
+                "not returned by a tool", "not in the catalog", "not a key [javascript:alert(1), 7]"))])
         self.assertEqual((answer["summary"], answer["unknown"], answer["sequence"]),
                          ("Line one\nLine[31m two".replace("[31m", ""), ["Runtime callers"], 7))
         self.assertNotIn(secret, json.dumps(events))
@@ -856,6 +858,21 @@ class Events(Case):
         events = self.run_to_end({"events": [event]})
         self.assertEqual(events[-1]["status"], "Finished")
         self.assertNotIn("stray", json.dumps(events))
+
+    def test_facts_end_in_their_keys(self):
+        stream = chat.Stream({"id": "RUN-1"}, type("Catalog", (), {
+            "sequence": 7, "records": {"Application/risk": {}}}), None,
+            given=("T-49", "Application/risk"))
+        for given, text, refs in (
+                ("It runs [Application/risk, T-49 at v4].", "It runs", ["Application/risk", "T-49"]),
+                ("Two\nlines [T-49]", "Two lines", ["T-49"]),
+                ("Still a [draft]", "Still a [draft]", []),
+                ("A [draft] plan [T-49]", "A [draft] plan", ["T-49"]),
+                ("Made up [Application/none]", "Made up", []),
+                ("Plain", "Plain", []), ("", "", [])):
+            with self.subTest(given=given):
+                fact, = stream.checked({"known": [given]})["known"]
+                self.assertEqual((fact["text"], fact["refs"]), (text, refs))
 
     def test_misplaced_work_is_reported(self):
         stream = chat.Stream({"id": "RUN-1"}, type("Catalog", (), {"sequence": 7, "records": {}}), None, work=True)

@@ -71,10 +71,8 @@ SCHEMA = {
     "required": ["summary", "known", "unknown"],
     "properties": {
         "summary": {"type": "string"},
-        "known": {"type": "array", "items": {
-            "type": "object", "additionalProperties": False, "required": ["text", "refs"],
-            "properties": {"text": {"type": "string"},
-                           "refs": {"type": "array", "items": {"type": "string"}}}}},
+        # Plain strings ending in their keys. The model often breaks up a list of objects here.
+        "known": {"type": "array", "items": {"type": "string"}},
         "unknown": {"type": "array", "items": {"type": "string"}},
     },
 }
@@ -130,8 +128,9 @@ files, skills, scripts, dispatch checks, task tracking or other roles, none of t
   acceptance. Pass each the record keys and the question. Dispatch only what the question needs.
 - Say whether a relationship is declared or derived (`derived` true). When a result is truncated,
   say so instead of writing "only" or "all".
-- Every item in `known` carries the record keys that support it, exactly as a tool returned them
-  while answering this message. Look a record up again instead of citing it from memory.
+- Each item in `known` is one string: the fact, then the record keys that support it in square brackets
+  at the very end, such as "Orders uses the queue [Application/a, Platform/b]". Those are its refs. Give
+  keys exactly as a tool returned them while answering this message. Look a record up again instead of citing it from memory.
 - Put what the catalog does not show in `unknown`. A missing path does not show there is no
   dependency, so never call records unrelated or independent because no path links them. Check
   coverage before treating an absence as a missing capability.
@@ -158,6 +157,7 @@ CHAT_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 SESSION_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 RUN_ID = re.compile(r"RUN-[1-9][0-9]{0,17}")
 WORK_ID = re.compile(r"(T|OBJ)-[1-9][0-9]{0,17}")
+CITED = re.compile(r"(.*?)\s*(?:\[([^\[\]]*)\]\.?\s*)?", re.DOTALL)  # "A fact [key, key]"
 CITED_WORK = re.compile(rf"({WORK_ID.pattern})\s+(?:at\s+)?v[0-9]+")  # "T-49 at v4" means T-49.
 STOP_PATH = re.compile(r"/runs/(RUN-[0-9]{1,18})/stop")
 BODY_LIMIT = 16 * 1024
@@ -845,14 +845,16 @@ class Stream:
 
         known = []
         for item in items("known", 50):
-            if not isinstance(item, dict):
+            if not isinstance(item, str):
                 continue
-            given = item.get("refs") if isinstance(item.get("refs"), list) else []
-            given = [CITED_WORK.sub(r"\1", r.strip()) for r in given if isinstance(r, str)]
+            fact, keys = CITED.fullmatch(item).groups()
+            given = [CITED_WORK.sub(r"\1", key.strip()) for key in (keys or "").split(",")]
+            if not any(KEY.fullmatch(r) or WORK_ID.fullmatch(r) for r in given):
+                fact = item  # Brackets without a key are part of the fact.
             refs = list(dict.fromkeys(
                 r for r in given if r in self.returned
                 and (KEY.fullmatch(r) and r in self.catalog.records or WORK_ID.fullmatch(r))))[:20]
-            known.append({"text": clean(item.get("text"), 1000), "refs": refs,
+            known.append({"text": clean(fact, 1000), "refs": refs,
                           "supported": bool(refs), "basis": "" if not refs else "work" if all(
                               WORK_ID.fullmatch(r) for r in refs) else "catalog"})
         return {"type": "answer", "runId": self.run["id"], "sequence": self.catalog.sequence,
