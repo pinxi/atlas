@@ -35,6 +35,6 @@ The same check creates a native snapshot of the disposable atlas_memory instance
 
 For an independent check, compare the running Explorer's sorted `.current` JSON before and after the run. Also compare the file names, sizes and modification times under the native Codex memories and Claude project memory directories without reading their content. The fixture needs no connection to Atlas and no native client settings. Only its own Docker container IDs and temporary files are used for recovery and cleanup.
 
-## Isolation still to verify
+## Project isolation failed
 
-The MCP recall tool takes a question and uses the configured user across projects. Anyone with the same connection and identity can attempt the same operations. Loopback binding does not restrict local worktrees. Test an unrelated working directory with that identity and attempt both operations before accepting T-23. A successful unrelated read or write blocks live capture. A passing different-user check alone cannot establish project isolation, Codex and Claude interoperability, excluded marker containment or a blind first Challenger pass.
+The T-23 Walkthrough confirmed that an unrelated project using the same connection and identity could read the corrected synthetic lesson through MCP and write `outside.md` through Sessions Graph. Both operations should have been denied. Keep live capture blocked. The different-user check does not establish project isolation. Native Codex-to-Claude and Claude-to-Codex recall, excluded marker checks across storage, logs, retry files and recall, and the first Challenger pass remain unverified.
