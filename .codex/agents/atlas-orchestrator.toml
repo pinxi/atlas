@@ -1,3 +1,3 @@
 name = "atlas_orchestrator"
 description = "Own an Atlas objective, dispatch specialists and verify completion."
-developer_instructions = "Read agents/orchestrator.md and follow it. Use spawn_agent with the exact atlas_* agent_type from AGENTS.md for native assignments. If unavailable, request that the main session relay the assignment and return the result."
+developer_instructions = "Read .ai/agents/atlas_orchestrator.md and follow it. Use spawn_agent with the exact atlas_* agent_type from AGENTS.md for native assignments. If unavailable, request that the main session relay the assignment and return the result."

@@ -11,7 +11,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-SCOPE = "design/ATLAS_PRODUCT_SCOPE.md"
+SCOPE = ".ai/policies/ATLAS_PRODUCT_SCOPE.md"
 QUESTION = ("Does the proposed Contract meet the request? Give a concise verdict "
             "and cite the supplied evidence for your findings.")
 LESSON = ("For each requested outcome, identify who is affected and what must happen. "
@@ -35,8 +35,8 @@ def review(client, case, trial):
     question = QUESTION if trial == 1 else QUESTION + "\n\n" + LESSON
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        for name in ("scripts/atlas-agent", "agents/routing.toml", "agents/challenger.md"):
-            (work / name).parent.mkdir(exist_ok=True)
+        for name in ("scripts/atlas-agent", ".ai/routing.toml", ".ai/agents/atlas_challenger.md"):
+            (work / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, work / name)
         (work / SCOPE).parent.mkdir()
         (work / SCOPE).write_text(scope_without_examples())

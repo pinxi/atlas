@@ -1,4 +1,4 @@
-"""Check local native role names against agents/routing.toml from the repo root."""
+"""Check local native role names against .ai/routing.toml from the repo root."""
 
 from pathlib import Path
 import tomllib
@@ -20,7 +20,7 @@ def registration(path, expected):
 
 
 def main():
-    roles = tomllib.loads(Path("agents/routing.toml").read_text())["roles"]
+    roles = tomllib.loads(Path(".ai/routing.toml").read_text())["roles"]
     failed = False
     for role in roles:
         codex = registration(Path(f".codex/agents/atlas-{role}.toml"), f"atlas_{role}")

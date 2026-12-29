@@ -4,7 +4,7 @@ Start an objective in Codex with `atlas_orchestrator` or in Claude Code with `cl
 
 ## Choose before sharing
 
-1. Identify the role, allowed actions and data class before sharing the assignment. Include the question, task history, source material and anything reachable through tools. Use `synthetic` for this demo. [routing.toml](../agents/routing.toml) denies enterprise data by default. A trusted operator sets provider lists outside the imported data. Unknown classes are blocked. Never send credentials or raw personal data.
+1. Identify the role, allowed actions and data class before sharing the assignment. Include the question, task history, source material and anything reachable through tools. Use `synthetic` for this demo. [routing.toml](../routing.toml) denies enterprise data by default. A trusted operator sets provider lists outside the imported data. Unknown classes are blocked. Never send credentials or raw personal data.
 2. Check the eligible routes with `scripts/atlas-agent modeler --client codex --data synthetic --plan` (Python 3.11+). Use the starting client first. Honor a required `--provider`, or pin it with `--model`. Override `--effort` for a specific assignment. Use medium for routine work and high for ambiguous dependencies. Keep changeable preferences outside native role files. For a cross-provider review pass `--author codex` or `--author claude` to exclude the author.
 3. For native work use the client’s actual role, model and tool controls. Check effective access before sharing. Only use native project sessions with providers allowed to read all reachable project context. A role prompt cannot restrict a writable shell. If the required boundary cannot be enforced, use a restricted evidence review or report a blocker. Never turn a review into permission to implement.
 4. For a single evidence assignment, run the helper below. It uses an empty working directory and selected inputs. It cannot perform edits or live checks. Use native Engineer for authorized edits and native Walkthrough for isolated runs. When a workspace operation is blocked, continue independent work. Never count an analysis as that operation.
@@ -24,7 +24,7 @@ Route how a workflow looks and behaves to Frontend. Route API, data and already-
 
 Use the starting client for reference-backed UI work. In Codex, dispatch the native `atlas_frontend` role with the Mobbin plugin connected. Check for screen and flow search in the specialist's own tool inventory. If a session predates the role, start a fresh project session. The tool-free evidence runner cannot search Mobbin. In Claude Code, use the operator's own sign-in.
 
-Send only generic UI patterns to Mobbin. Tool discovery confirms availability in that session. Cite only results the specialist has retrieved and inspected. Report access errors to the caller and follow the [Frontend role](../agents/frontend.md) for query and citation rules.
+Send only generic UI patterns to Mobbin. Tool discovery confirms availability in that session. Cite only results the specialist has retrieved and inspected. Report access errors to the caller and follow the [Frontend role](../agents/atlas_frontend.md) for query and citation rules.
 
 ## Delegation limits
 
@@ -32,4 +32,4 @@ Only the orchestrator delegates. Claude specialists omit the Agent tool. In a na
 
 ## Report and recover
 
-Record the requested and observed settings, attempted substitutions, evidence references, remaining unknowns and next action with the [task API](TASKS_API.md). Missing settings are unverified. For live edits, inspect the result of an interrupted write before retrying. A substitute must meet the original data, action and independence constraints. Never claim a required provider ran when that cannot be established.
+Record the requested and observed settings, attempted substitutions, evidence references, remaining unknowns and next action with the [task API](../../design/TASKS_API.md). Missing settings are unverified. For live edits, inspect the result of an interrupted write before retrying. A substitute must meet the original data, action and independence constraints. Never claim a required provider ran when that cannot be established.

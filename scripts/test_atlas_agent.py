@@ -5,6 +5,7 @@ from contextlib import redirect_stderr
 from io import StringIO
 import json
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
@@ -23,12 +24,12 @@ class Inventory(unittest.TestCase):
     def test_native_inventory(self):
         with tempfile.TemporaryDirectory() as directory:
             copy = Path(directory)
-            for folder in ("agents", ".codex/agents", ".claude/agents"):
+            for folder in (".ai", ".codex/agents", ".claude/agents"):
                 shutil.copytree(root / folder, copy / folder, symlinks=True)
             shutil.copy(root / "scripts/agent_list.py", copy)
             cmd = [sys.executable, "agent_list.py"]
             result = subprocess.run(cmd, cwd=copy, text=True, capture_output=True, check=True)
-            roles = tomllib.loads((copy / "agents/routing.toml").read_text())["roles"]
+            roles = tomllib.loads((copy / ".ai/routing.toml").read_text())["roles"]
             self.assertEqual(result.stdout.splitlines(), [
                 f"{role}  Codex: atlas_{role}  Claude: atlas-{role}" for role in roles
             ])
@@ -42,7 +43,7 @@ class Inventory(unittest.TestCase):
 class Routing(unittest.TestCase):
     def setUp(self):
         self.errors = self.enterContext(redirect_stderr(StringIO()))
-        self.config = tomllib.loads((root / "agents/routing.toml").read_text())
+        self.config = tomllib.loads((root / ".ai/routing.toml").read_text())
         self.args = Namespace(role="product", client="codex", data="synthetic",
                               author=None, provider=None, model=None, effort=None,
                               file=[], plan=False)
@@ -55,7 +56,7 @@ class Routing(unittest.TestCase):
         self.assertEqual(len(self.config["roles"]), 9)
         for role in self.config["roles"]:
             self.args.role = role
-            prompt = f"agents/{role}.md"
+            prompt = f".ai/agents/atlas_{role}.md"
             codex = tomllib.loads((root / f".codex/agents/atlas-{role}.toml").read_text())
             claude = root / f".claude/agents/atlas-{role}.md"
             self.assertTrue((root / prompt).is_file())
@@ -65,6 +66,8 @@ class Routing(unittest.TestCase):
             if role == "challenger":
                 self.assertTrue(claude.samefile(root / prompt))
                 self.assertIn("tools: []", claude.read_text())
+                self.assertEqual(codex["features"], dict.fromkeys(
+                    ("shell_tool", "apps", "plugins", "memories", "request_permissions_tool"), False))
             else:
                 self.assertIn(prompt, claude.read_text())
             self.assertEqual("mcp__" in claude.read_text(), role == "frontend")
@@ -73,7 +76,77 @@ class Routing(unittest.TestCase):
                 self.assertIn("delegate", codex["developer_instructions"])
             for client in agent["CLIENTS"]:
                 self.args.client = client
-                self.assertEqual(self.dispatch()["eligible"][0]["provider"], client)
+                routes = self.dispatch()["eligible"]
+                self.assertEqual([r["provider"] for r in routes],
+                                 [client, "claude" if client == "codex" else "codex"])
+                high = role in {"orchestrator", "modeler", "migration", "challenger"}
+                model = "gpt-6-astra" if client == "codex" else ("opus" if high else "sonnet")
+                self.assertEqual(routes[0], dict(provider=client, model=model,
+                                                 effort="high" if high else "medium"))
+
+    def test_frontend_search_limits(self):
+        claude = (root / ".claude/agents/atlas-frontend.md").read_text()
+        tools = next(line for line in claude.splitlines() if line.startswith("tools: "))
+        self.assertEqual(set(tools.removeprefix("tools: ").split(", ")), {
+            "Read", "Grep", "Glob", "Bash", "Write", "Edit",
+            "mcp__mobbin__search_screens", "mcp__mobbin__search_flows"})
+        codex = tomllib.loads((root / ".codex/agents/atlas-frontend.toml").read_text())
+        self.assertEqual(set(re.findall(r"mcp__\w+", codex["developer_instructions"])), {
+            "mcp__codex_apps__mobbin_search_screens", "mcp__codex_apps__mobbin_search_flows"})
+
+    def test_shared_challenger_edit_reaches_both_clients(self):
+        copy = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        for folder in (".ai", ".codex/agents", ".claude/agents"):
+            shutil.copytree(root / folder, copy / folder, symlinks=True)
+        definition = copy / ".ai/agents/atlas_challenger.md"
+        marker = "Check the synthetic approval evidence."
+        with definition.open("a") as out:
+            print(marker, file=out)
+        self.assertIn(marker, (copy / ".claude/agents/atlas-challenger.md").read_text())
+        codex = tomllib.loads((copy / ".codex/agents/atlas-challenger.toml").read_text())
+        self.assertIn(".ai/agents/atlas_challenger.md", codex["developer_instructions"])
+        self.args.role = "challenger"
+        self.args.file = ["case.md"]
+        (copy / "case.md").write_text("Optional MFA")
+        scope = ".ai/policies/ATLAS_PRODUCT_SCOPE.md"
+        self.enterContext(patch.dict(agent["run"].__globals__, ROOT=copy))
+        for client in agent["CLIENTS"]:
+            self.args.client = client
+            with self.subTest(client=client), patch("subprocess.run") as run:
+                run.return_value.stdout = ('{"type":"result","subtype":"success","result":"Checked"}'
+                                           if client == "claude" else
+                                           '{"type":"item.completed","item":{"type":"agent_message",'
+                                           '"text":"Checked"}}\n{"type":"turn.completed"}')
+                self.assertEqual(self.dispatch()["provider"], client)
+                cmd = run.call_args.args[0]
+                data = run.call_args.kwargs["input"]
+                if client == "claude":
+                    instructions = cmd[cmd.index("--system-prompt") + 1]
+                else:
+                    instructions, data = data.rsplit("\n", 1)
+                self.assertIn(marker, instructions)
+                self.assertNotIn("tools: []", instructions)
+                self.assertEqual(json.loads(data)["artifacts"], {
+                    scope: (copy / scope).read_text(), "case.md": "Optional MFA"})
+
+    def test_explicit_overrides(self):
+        self.args.plan = True
+        self.args.model = "selected"
+        self.args.effort = "low"
+        with self.assertRaisesRegex(ValueError, "Pin --provider"):
+            self.dispatch()
+        self.args.provider = "claude"
+        self.assertEqual(self.dispatch()["eligible"], [
+            dict(provider="claude", model="selected", effort="low")])
+
+    def test_enterprise_denied_before_reading(self):
+        self.args.data = "enterprise"
+        for client in agent["CLIENTS"]:
+            self.args.client = client
+            source = StringIO("synthetic placeholder")
+            with self.assertRaisesRegex(ValueError, "No permitted provider"):
+                self.dispatch(source)
+            self.assertEqual(source.tell(), 0)
 
     def test_unknown_or_ineligible_blocks_before_reading(self):
         source = StringIO("restricted history")
@@ -141,7 +214,7 @@ class Routing(unittest.TestCase):
         self.args.plan = True
         self.assertEqual([r["provider"] for r in self.dispatch()["eligible"]], ["claude"])
         self.args.plan = False
-        for files in ([], ["./design/ATLAS_PRODUCT_SCOPE.md"], ["../private"], [".env"]):
+        for files in ([], ["./.ai/policies/ATLAS_PRODUCT_SCOPE.md"], ["../private"], [".env"]):
             self.args.file = files
             with self.assertRaises(ValueError):
                 self.dispatch()

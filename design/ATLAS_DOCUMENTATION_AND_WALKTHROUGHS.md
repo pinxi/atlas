@@ -1,6 +1,6 @@
 # Atlas documentation and walkthrough agents
 
-Keep human guidance short and give custom agents the knowledge to build, use and check Atlas. The shared [Walkthrough Agent](../agents/walkthrough.md) checks four [processes](../walkthroughs/README.md) in Explorer.
+Keep human guidance short and give custom agents the knowledge to build, use and check Atlas. The shared [Walkthrough Agent](../.ai/agents/atlas_walkthrough.md) checks four [processes](../walkthroughs/README.md) in Explorer.
 
 ## In scope
 

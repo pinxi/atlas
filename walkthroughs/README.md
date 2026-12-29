@@ -32,4 +32,4 @@ Use direct Blueprint ingress labels for this example. The Corporate Marketing Si
 
 ## Report in chat
 
-Compare observations with the agreed criteria and [product scope](../design/ATLAS_PRODUCT_SCOPE.md). Return unresolved scope questions to Product through the caller. Give the case, sequence and a verdict (pass, partial, failed or inconclusive) for each relevant responsibility. Cite observed Explorer routes and API paths. Name the smallest follow-up for the right owner. Missing external evidence alone leaves the Atlas verdict unchanged. Keep results in the session.
+Compare observations with the agreed criteria and [product scope](../.ai/policies/ATLAS_PRODUCT_SCOPE.md). Return unresolved scope questions to Product through the caller. Give the case, sequence and a verdict (pass, partial, failed or inconclusive) for each relevant responsibility. Cite observed Explorer routes and API paths. Name the smallest follow-up for the right owner. Missing external evidence alone leaves the Atlas verdict unchanged. Keep results in the session.

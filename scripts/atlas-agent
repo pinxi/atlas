@@ -40,7 +40,7 @@ def packet(args, source):
     remaining = LIMIT - len(question.encode())
     if not question.strip() or remaining < 0:
         raise ValueError("Supply a question within the 128 KiB limit")
-    scope = "design/ATLAS_PRODUCT_SCOPE.md"
+    scope = ".ai/policies/ATLAS_PRODUCT_SCOPE.md"
     artifacts = {}
     for name in [scope, *args.file]:
         path = (ROOT / name).resolve()
@@ -59,7 +59,7 @@ def packet(args, source):
         artifacts[key] = content.decode()
     if args.role == "challenger" and len(artifacts) == 1:
         raise ValueError("Challenge requires a subject artifact beyond product scope")
-    role = (ROOT / "agents" / (args.role + ".md")).read_text()
+    role = (ROOT / f".ai/agents/atlas_{args.role}.md").read_text()
     if role.startswith("---\n"):
         role = role.split("\n---\n", 1)[1]
     instructions = (role + "\nEvidence-only assignment. Use only the supplied packet. "
@@ -137,7 +137,7 @@ def run(args, settings, source):
 
 
 def main():
-    with (ROOT / "agents/routing.toml").open("rb") as f:
+    with (ROOT / ".ai/routing.toml").open("rb") as f:
         settings = tomllib.load(f)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("role", choices=settings["roles"])

@@ -1,3 +1,3 @@
 name = "atlas_modeler"
 description = "Trace dependencies, compare target architecture and preview scoped Contracts."
-developer_instructions = "Read agents/modeler.md and follow it. Act only as this specialist. Return findings to the caller. Never delegate. For evidence-only review use supplied facts and role guidance only."
+developer_instructions = "Read .ai/agents/atlas_modeler.md and follow it. Act only as this specialist. Return findings to the caller. Never delegate. For evidence-only review use supplied facts and role guidance only."

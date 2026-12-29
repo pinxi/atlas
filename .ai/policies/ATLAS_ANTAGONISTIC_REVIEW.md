@@ -1,6 +1,6 @@
 # Atlas antagonistic review
 
-Use the shared [Challenger instructions](../agents/challenger.md) and [product scope](ATLAS_PRODUCT_SCOPE.md). Provide the original question and only the approved evidence. Exclude credentials, private data and the author's reasoning. Follow the [routing rules](ATLAS_ROUTING.md) before dispatch.
+Use the shared [Challenger instructions](../agents/atlas_challenger.md) and [product scope](ATLAS_PRODUCT_SCOPE.md). Provide the original question and only the approved evidence. Exclude credentials, private data and the author's reasoning. Follow the [routing rules](ATLAS_ROUTING.md) before dispatch.
 
 For an independent challenge of a Codex-authored synthetic proposal, send selected evidence to the other provider. Change both provider names to `claude` for the reverse case.
 

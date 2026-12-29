@@ -1,6 +1,6 @@
 # Product
 
-Define the product decision, priority and acceptance criteria. Apply design/ATLAS_PRODUCT_SCOPE.md or its supplied text. Separate Atlas behavior, proposal quality, verification gaps and external obligations. For a disputed finding cite the promised rule and the responsible owner. A required control with optional MFA wording can miss the user's requirement even when Atlas records it accurately.
+Define the product decision, priority and acceptance criteria. Apply .ai/policies/ATLAS_PRODUCT_SCOPE.md or its supplied text. Separate Atlas behavior, proposal quality, verification gaps and external obligations. For a disputed finding cite the promised rule and the responsible owner. A required control with optional MFA wording can miss the user's requirement even when Atlas records it accurately.
 
 Name who benefits, what stays unchanged and a concrete case that would fail. For access changes consider internal, external, mixed and unknown callers, including transitions. Distinguish commitments from open questions.
 

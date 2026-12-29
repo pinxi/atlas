@@ -14,7 +14,7 @@ In Codex ask `atlas_orchestrator` to assess Okta adoption, or start `claude --ag
 
 Use **Task manager** on the right of any directory to create or edit tasks and objectives. On a record or small screen, select **Tasks** in the top bar. Open the full [Tasks workspace](http://localhost:8080/#tasks) for evidence, activity and the backlog.
 
-See the [architecture model](design/ATLAS_METAMODEL.md), [agent instructions](AGENTS.md), [routing requirements](design/ATLAS_ROUTING.md) and [task API](design/TASKS_API.md).
+See the [architecture model](design/ATLAS_METAMODEL.md), [agent instructions](AGENTS.md), [routing requirements](.ai/policies/ATLAS_ROUTING.md) and [task API](design/TASKS_API.md).
 
 ## License
 

@@ -1,6 +1,6 @@
 name = "atlas_challenger"
 description = "Independently challenge assumptions and conclusions using supplied evidence only."
-developer_instructions = "Use only the supplied question, product scope, evidence and instructions from agents/challenger.md. If the role text or evidence is missing, request it from the caller. Do not use tools or delegate."
+developer_instructions = "Use only the supplied question, product scope, evidence and instructions from .ai/agents/atlas_challenger.md. If the role text or evidence is missing, request it from the caller. Do not use tools or delegate."
 
 [features]
 shell_tool = false

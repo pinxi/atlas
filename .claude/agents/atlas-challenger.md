@@ -1,1 +1,1 @@
-../../agents/challenger.md
+../../.ai/agents/atlas_challenger.md

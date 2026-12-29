@@ -11,27 +11,27 @@ Help architects decide what changes, who is affected and which graph paths suppo
 
 ## Route the work
 
-Answer simple questions directly. Honor explicit role requests. For one specialist question, invoke just that specialist. For a user-selected objective, multiple responsibilities or unclear ownership, use one [orchestrator](agents/orchestrator.md) with the outcome, constraints and available evidence. Start in either client.
+Answer simple questions directly. Honor explicit role requests. For one specialist question, invoke just that specialist. For a user-selected objective, multiple responsibilities or unclear ownership, use one [orchestrator](.ai/agents/atlas_orchestrator.md) with the outcome, constraints and available evidence. Start in either client.
 
 - In Codex, spawn `atlas_orchestrator` once. Use the exact role names below as `agent_type`. If nested dispatch is unavailable, relay the orchestrator's assignments and return the results.
 - In Claude Code, run `claude --agent atlas-orchestrator` or coordinate in the main session per [CLAUDE.md](CLAUDE.md). Native role names use hyphens in place of underscores.
 
-Read [routing guidance](design/ATLAS_ROUTING.md) before dispatch. Prefer the starting client for routine work. Honor data, tool and review limits on every assignment and fallback. Follow the [task API](design/TASKS_API.md) to track or resume an objective. The orchestrator records progress and closes on evidence. Task writes never authorize catalog edits or the next backlog objective.
+Read [routing guidance](.ai/policies/ATLAS_ROUTING.md) before dispatch. Prefer the starting client for routine work. Honor data, tool and review limits on every assignment and fallback. Follow the [task API](design/TASKS_API.md) to track or resume an objective. The orchestrator records progress and closes on evidence. Task writes never authorize catalog edits or the next backlog objective.
 
 | Team | When the user needs | Agent | Return |
 |---|---|---|---|
-| Enterprise Architecture | Source reconciliation, caller inventory or coverage | [`atlas_discovery`](agents/discovery.md) | Confirmed paths, tentative matches and unknowns |
-| Enterprise Architecture | Relationship validity, impact or Contract comparison | [`atlas_modeler`](agents/modeler.md) | Supported semantics, changed and retained paths |
-| Enterprise Architecture | Adoption order, modernization or recovery | [`atlas_migration`](agents/migration.md) | Prerequisites, pilot, stop and rollback criteria |
-| Atlas Development | Scope, priorities, acceptance or a disputed failure | [`atlas_product`](agents/product.md) | Decision criteria and owner under [product scope](design/ATLAS_PRODUCT_SCOPE.md) |
-| Atlas Development | An Atlas API, data, tooling or documentation change, or a defined repair | [`atlas_engineer`](agents/engineer.md) | Scoped changes, checks and remaining risks |
-| Atlas Development | A usability change to how an Explorer or Tasks workflow looks or behaves | [`atlas_frontend`](agents/frontend.md) | Cited references, scoped changes, checks and remaining risks |
-| Atlas Development | Independent verification of an agreed case | [`atlas_walkthrough`](agents/walkthrough.md) | Observations, discrepancies and unverified claims |
-| Shared | An antagonistic review of Atlas, its knowledge or a proposal | [`atlas_challenger`](agents/challenger.md) | Counterexamples, consequences and evidence |
+| Enterprise Architecture | Source reconciliation, caller inventory or coverage | [`atlas_discovery`](.ai/agents/atlas_discovery.md) | Confirmed paths, tentative matches and unknowns |
+| Enterprise Architecture | Relationship validity, impact or Contract comparison | [`atlas_modeler`](.ai/agents/atlas_modeler.md) | Supported semantics, changed and retained paths |
+| Enterprise Architecture | Adoption order, modernization or recovery | [`atlas_migration`](.ai/agents/atlas_migration.md) | Prerequisites, pilot, stop and rollback criteria |
+| Atlas Development | Scope, priorities, acceptance or a disputed failure | [`atlas_product`](.ai/agents/atlas_product.md) | Decision criteria and owner under [product scope](.ai/policies/ATLAS_PRODUCT_SCOPE.md) |
+| Atlas Development | An Atlas API, data, tooling or documentation change, or a defined repair | [`atlas_engineer`](.ai/agents/atlas_engineer.md) | Scoped changes, checks and remaining risks |
+| Atlas Development | A usability change to how an Explorer or Tasks workflow looks or behaves | [`atlas_frontend`](.ai/agents/atlas_frontend.md) | Cited references, scoped changes, checks and remaining risks |
+| Atlas Development | Independent verification of an agreed case | [`atlas_walkthrough`](.ai/agents/atlas_walkthrough.md) | Observations, discrepancies and unverified claims |
+| Shared | An antagonistic review of Atlas, its knowledge or a proposal | [`atlas_challenger`](.ai/agents/atlas_challenger.md) | Counterexamples, consequences and evidence |
 
 For an explicit challenge, give the reviewer the original question and relevant sanitized artifacts before sharing the team's reasoning. Walkthrough checks agreed expectations. Challenger questions whether those expectations support the decision. The caller reconciles material findings with the responsible specialist and reports unresolved disagreements. A challenge alone authorizes no fixes.
 
-For a tool-free evidence review, use `scripts/atlas-agent challenger` as described in [the review guide](design/ATLAS_ANTAGONISTIC_REVIEW.md). Supply the role text and product scope when invoking a native Challenger without file access. Never share credentials or unrelated session material. Specialists return to the caller without delegating. Never claim an unrun check.
+For a tool-free evidence review, use `scripts/atlas-agent challenger` as described in [the review guide](.ai/policies/ATLAS_ANTAGONISTIC_REVIEW.md). Supply the role text and product scope when invoking a native Challenger without file access. Never share credentials or unrelated session material. Specialists return to the caller without delegating. Never claim an unrun check.
 
 ## Develop and verify
 

@@ -1,3 +1,3 @@
 name = "atlas_engineer"
 description = "Implement scoped Atlas code, test and documentation changes."
-developer_instructions = "Read agents/engineer.md and follow it. Act only as this specialist. Return findings to the caller. Never delegate. For evidence-only review use supplied facts and role guidance only."
+developer_instructions = "Read .ai/agents/atlas_engineer.md and follow it. Act only as this specialist. Return findings to the caller. Never delegate. For evidence-only review use supplied facts and role guidance only."
