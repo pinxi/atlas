@@ -77,19 +77,25 @@ def docs_command(client, model, effort):
                 "--allowedTools", "mcp__memgraph-docs__search_docs",
                 "--disallowedTools", "mcp__memgraph-docs__report_docs_issue",
                 "--system-prompt", "Perform only the requested public documentation search."]
+    return codex_command(model, effort) + [
+        "-c", "mcp_servers.memgraph-docs.url=" + json.dumps(DOCS),
+        "-c", 'mcp_servers.memgraph-docs.enabled_tools=["search_docs"]',
+        "-c", 'mcp_servers.memgraph-docs.tools.search_docs.approval_mode="approve"', "-"]
+
+
+def codex_command(model, effort, *, shell=False):
     cmd = ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config",
            "--sandbox", "read-only", "--json", "-m", model,
            "-c", "model_reasoning_effort=" + json.dumps(effort),
            "-c", 'approval_policy="never"', "-c", 'web_search="disabled"',
-           "-c", "agents.enabled=false", "--enable", "skip_host_skill_discovery",
-           "-c", "mcp_servers.memgraph-docs.url=" + json.dumps(DOCS),
-           "-c", 'mcp_servers.memgraph-docs.enabled_tools=["search_docs"]',
-           "-c", 'mcp_servers.memgraph-docs.tools.search_docs.approval_mode="approve"']
-    for feature in ("shell_tool", "unified_exec", "apps", "plugins", "hooks", "multi_agent",
+           "-c", "agents.enabled=false", "--enable", "skip_host_skill_discovery"]
+    if not shell:
+        cmd.extend(["--disable", "shell_tool", "--disable", "unified_exec"])
+    for feature in ("apps", "plugins", "hooks", "multi_agent",
                     "skill_search", "image_generation", "view_image", "memories",
                     "computer_use", "browser_use", "remote_plugin", "goals"):
         cmd.extend(["--disable", feature])
-    return cmd + ["-"]
+    return cmd
 
 
 def source(client, events, arguments):
