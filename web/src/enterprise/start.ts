@@ -1,6 +1,10 @@
 import "../style.css";
 import { blueprintWorkspace } from "./blueprint-workspace";
 import type { Workspace } from "./workspace";
+import { checkHelper, takeLink } from "./chat";
+
+// Before anything else, so the helper's token does not stay in the address.
+if (!takeLink()) checkHelper();
 
 export type Item = {
   key: string;

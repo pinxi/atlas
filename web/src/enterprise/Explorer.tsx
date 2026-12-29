@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   Boxes,
@@ -31,6 +32,8 @@ import { ContractDetail } from "./ContractDetail";
 import { EmbeddedRoadmap } from "./EmbeddedRoadmap";
 import { DataExplorer } from "./DataExplorer";
 import { TaskPanel, Tasks } from "./Tasks";
+import { ChatPanel, ChatToggle } from "./ChatPanel";
+import { linked, takeLink } from "./chat";
 import { Perspectives } from "./Perspectives";
 import { Maps, Inventory } from "./Maps";
 import { Inspector } from "./Inspector";
@@ -44,10 +47,16 @@ const platformIcons: Record<string, typeof Layers> = {
   erp: Users,
 };
 
+const focusChat = () =>
+  (document.querySelector<HTMLElement>(".chat textarea") || document.querySelector<HTMLElement>(".chat"))?.focus();
+const focusChatToggle = () => document.querySelector<HTMLElement>(".chat-toggle")?.focus();
+
+let shown: string | undefined;
 function readHash() {
+  takeLink(shown);
   const next = canonical(location.hash);
   if (next !== location.hash) history.replaceState(history.state, "", next);
-  return next;
+  return (shown = next);
 }
 function Explorer() {
   const [hash, update] = useState(readHash);
@@ -56,6 +65,7 @@ function Explorer() {
   const [compact, setCompact] = useState(innerWidth <= 980);
   const [directoryTasks, setDirectoryTasks] = useState(innerWidth > 980);
   const [recordTasks, setRecordTasks] = useState(false);
+  const [chat, setChat] = useState(linked);
   const [sidebar, expand] = useState(innerWidth > 1130);
   const [path, query] = hash.split("?");
   const [root, title, id, revision, part, view] = path.split("/");
@@ -67,23 +77,43 @@ function Explorer() {
   const tab = (platform || policy ? part : app ? view : revision) || "overview";
   const params = new URLSearchParams(query);
   const selection = params.get("select") || "";
-  const tasksOpen = root === "#entities" && (id ? recordTasks : directoryTasks);
-  const open = inspecting && !tasksOpen;
+  const chatOpen = root === "#entities" && chat;
+  const tasksOpen = root === "#entities" && !chat && (id ? recordTasks : directoryTasks);
+  const scope = title === "Contracts" || title === "Blueprints" ? key + "/" + revision : key;
+  const open = inspecting && !tasksOpen && !chatOpen;
   const show = (visible: boolean) => {
-    if (visible) setRecordTasks(false);
+    if (visible) {
+      setRecordTasks(false);
+      setChat(false);
+    }
     inspect(visible);
   };
   function toggleTasks(visible: boolean) {
+    setChat(false);
     if (id) setRecordTasks(visible);
     else setDirectoryTasks(visible);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(
       visible ? ".task-panel" : ".task-toggle",
     )?.focus());
   }
-  const taskToggle = !tasksOpen && (
-    <button className="task-toggle" aria-label="Open task manager" onClick={() => toggleTasks(true)}>
-      <ListChecks />Tasks
-    </button>
+  function toggleChat(visible: boolean) {
+    flushSync(() => {
+      setChat(visible);
+      setRecordTasks(false);
+      setDirectoryTasks(false);
+    });
+    if (visible) focusChat();
+    else focusChatToggle();
+  }
+  const taskToggle = (
+    <>
+      {!chatOpen && <ChatToggle open={() => toggleChat(true)} />}
+      {!tasksOpen && (
+        <button className="task-toggle" aria-label="Open task manager" onClick={() => toggleTasks(true)}>
+          <ListChecks />Tasks
+        </button>
+      )}
+    </>
   );
   const controls = { hash, open, show, taskToggle, expand: () => expand(!sidebar) };
   const small = () => innerWidth <= 980;
@@ -133,9 +163,19 @@ function Explorer() {
   useEffect(() => {
     const sync = () => {
       find(false);
+      const connecting = location.hash.startsWith("#chat=");
       update(readHash());
       setRecordTasks(false);
       if (small()) setDirectoryTasks(false);
+      if (connecting) {
+        flushSync(() => setChat(true));
+        focusChat();
+      } else if (small()) {
+        // A link followed from the overlay shows the page it points to.
+        const within = document.activeElement?.closest(".chat");
+        flushSync(() => setChat(false));
+        if (within) focusChatToggle();
+      }
       if (innerWidth <= 1130) expand(false);
     };
     const keydown = (e: KeyboardEvent) => {
@@ -157,6 +197,7 @@ function Explorer() {
       setCompact(width.matches);
       if (!document.querySelector(".work-editor[open]")) setDirectoryTasks(!width.matches);
     };
+    if (linked) focusChat();
     width.addEventListener("change", changeLayout);
     addEventListener("hashchange", sync);
     addEventListener("keydown", keydown);
@@ -201,10 +242,11 @@ function Explorer() {
       className="ex atlas"
       data-nav={sidebar}
       onKeyDown={(e) => {
-        if (tasksOpen && e.key === "Escape" && !document.querySelector("dialog[open]") &&
-            (compact || (e.target as Element).closest(".task-panel"))) {
+        if ((tasksOpen || chatOpen) && e.key === "Escape" && !document.querySelector("dialog[open]") &&
+            (compact || (e.target as Element).closest(".task-panel, .chat"))) {
           e.preventDefault();
-          toggleTasks(false);
+          if (chatOpen) toggleChat(false);
+          else toggleTasks(false);
         }
       }}
       onClick={(e) => {
@@ -281,7 +323,7 @@ function Explorer() {
           </div>
         </>
       )}
-      <div className="desk" inert={compact && tasksOpen}>
+      <div className="desk" inert={compact && (tasksOpen || chatOpen)}>
         {root === "#tasks" ? (
           <Tasks hash={hash} expand={controls.expand} />
         ) : root === "#data" ? (
@@ -430,6 +472,13 @@ function Explorer() {
           {compact && <button className="task-shade" aria-label="Dismiss task manager"
             tabIndex={-1} onClick={() => toggleTasks(false)} />}
           <TaskPanel close={() => toggleTasks(false)} />
+        </>
+      )}
+      {chatOpen && (
+        <>
+          {compact && <button className="task-shade" aria-label="Dismiss chat"
+            tabIndex={-1} onClick={() => toggleChat(false)} />}
+          <ChatPanel scope={Object.hasOwn(items, scope) ? scope : undefined} close={() => toggleChat(false)} />
         </>
       )}
     </div>
