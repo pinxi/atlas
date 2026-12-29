@@ -24,22 +24,26 @@ Every request sends `Authorization: Bearer TOKEN`. POST bodies are `application/
 
 | Request | Answer |
 |---|---|
-| `GET /status` | `{dataClass, clients: {claude, codex: {available, version, reportsSpecialists, reason}}, canCreateWork, workReason}` |
-| `POST /runs` `{chatId, requestId, scope, question, client}`, optional `continuesRunId` | NDJSON events. Closing the connection stops the run |
+| `GET /status` | `{dataClass, clients: {claude, codex: {available, version, reportsSpecialists, reason}}, canCreateWork, workReason, sharesNotes}` |
+| `POST /runs` `{chatId, requestId, scope, question, client}`, optional `continuesRunId` and `objective` | NDJSON events. Closing the connection stops the run |
 | `POST /runs/{id}/stop` `{}` | `{id, status, result}`, returned after the processes are gone |
+
+`sharesNotes` is true when this helper and Atlas support [shared notes](#shared-notes). Send `objective`
+only then, because an older helper refuses unknown fields.
 
 The page must abort its request on `pagehide`. Otherwise the browser's back/forward cache keeps the
 run alive for about a minute.
 
 `chatId` and `requestId` are 8 to 64 letters, digits, `-` or `_`. `requestId` is new for each question
 and the same on Retry. It cannot start with `evidence-`. `scope` is a record key in the current
-catalog or a saved `T-n` or `OBJ-n`. `question` is at most 4 KiB. A refusal is `{error}` with 400, 401,
+catalog or a saved `T-n` or `OBJ-n`. `objective` goes with a `T-n` and must link it. `question` is at most 4 KiB. A refusal is `{error}` with 400, 401,
 403, 404, 409 (chat busy or client unavailable), 411, 413, 415, 429 (two runs active), 500 (end not
 confirmed), 502 (Atlas unavailable or did not record the run) or 503.
 
 | Event `type` | Fields |
 |---|---|
 | `run` | `id, version, parentRunId, continuesRunId, client, agent, workedOn, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`, `resumed` once known, and on the chat's own run `canCreateWork`. Sent again on each change. Replace by `id` |
+| `notes` | `runId, objective, tasks, truncated, reason`, once after the first `run`. See [Shared notes](#shared-notes). Not sent for a catalog record |
 | `activity` | `runId, text`. Written by the helper from the tool and record names |
 | `answer` | `runId, sequence, summary, known: [{text, refs, supported}], unknown: [string]`. Only for a Finished run |
 | `work` | `runId, items: [{id, kind, title, status, version, created}], error, unconfirmed`. After `answer`, when there are items or an error to show. `created: false` means an earlier attempt at this request saved it. `unconfirmed: true` means Atlas may hold items not listed |
@@ -51,13 +55,13 @@ specialist. An empty `agent` means the client did not identify it: show attribut
 `result` is a short helper-written reason. Render every string as text, including record names and
 keys, and build links from `refs` with the page's own routes. `supported: false` means no ref
 survived: each must be a catalog record, task or objective that a tool returned during that run, or
-the task or objective in `scope`.
+one in `scope` or the notes.
 
 A follow-up in the same `chatId` resumes the Claude session if the previous run Finished. After a
 Stopped run it resumes the last Finished one. After a Failed run it starts fresh, or from the
 request's `continuesRunId`. That names any Finished top-level chat run and works after a restart, with
 any scope. A chat's own finished session comes first. `resumed` is `false` when the session could not
-be opened on this machine and the run started without it.
+be opened on this machine, or holds another objective's notes, and the run started without it.
 
 Every role runs at medium effort, to keep answers quick, although routing lists high for some.
 
@@ -85,6 +89,29 @@ says how many are missing.
 
 With an Atlas that has no `/api/runs`, chat answers questions with runs in memory, as before, and
 `canCreateWork` is false. The helper asks once, so restart it after updating Atlas.
+
+## Shared notes
+
+A chat on a task or objective starts with what the objective's other tasks have saved. Fixed code
+takes it from one `GET /api/work` response. No model writes it and it is stored nowhere. Each linked task is
+read from activity at the version the objective pins, so the objective's ID and version reproduce the
+notes. If the live task is newer, `latest` gives its version and status only.
+
+- **Objective:** the one in `scope`, the request's `objective`, or the only one that links the task.
+  With none or several, `objective` is `null` and `reason` says why. The run's `workedOn` pins it.
+- **Objective fields:** `id, version, title, status, description, criteria, decisions, results, questions`.
+- **Task fields:** `id, version, title, status, decisions, results, questions`, and `latest: {version, status}`
+  when there is one. The task in `scope` is left out. If activity lacks the pinned version, `results` says so.
+- **Lines:** evidence starting `Decision:` or `Open question:` goes to `decisions` or `questions`, and
+  the rest to `results`. A blocker, and the next action unless Done or Cancelled, are questions
+  starting `Blocker:` and `Next action:`.
+- **Limit:** 12 KiB. Results are cut first and marked `[cut]`, then long lists end in `[3 not shown]`.
+  If tasks are left out, `reason` counts them. `truncated` is true for any of these.
+
+The notes go with every question, and the model is told that the newest replace earlier ones.
+
+A session is resumed only for the same objective, or if it has held no objective's notes. The helper
+keeps the objective's ID in `sessions/ID.objective`, because two chats can continue the same saved run.
 
 ## Protections
 
