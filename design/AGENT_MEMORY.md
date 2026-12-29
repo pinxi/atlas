@@ -57,6 +57,12 @@ The same check creates a native snapshot of the disposable atlas_memory instance
 
 For an independent check, compare the running Explorer's sorted `.current` JSON before and after the run. Also compare the file names, sizes and modification times under the native Codex memories and Claude project memory directories without reading their content. The recovery fixture needs no connection to Atlas and no native client settings. Only its own Docker container IDs and temporary files are used for recovery and cleanup.
 
+### Interrupted reviews
+
+For a reviewed case, `dev_events.save_attempt(path, run)` keeps a local JSON array readable by `dev_graph.py --runs`. Use a private file per review. Write the blind verdict first. An interrupted second pass stays pending in `review_state(path)`. Resume with a fresh run and request ID pointing to the last attempt via `continuesRunId`. Retain the original task pin and case hash. Resending the same request preserves one copy. A conflict requires rereading the original record.
+
+Run `"$pilot/venv/bin/python" scripts/check_dev_recovery.py` to stop Tasks and memory separately on disposable infrastructure. It reconstructs evidence from Git, local attempts and a cached Tasks snapshot, replays writes after a lost acknowledgement and reloads the reviewed lesson once. Compare the recovered task revisions and source checks before acting. This fixture does not change the active catalog or enable automatic retries in the clients.
+
 ## Desktop acceptance
 
 Run the additional check with signed-in Codex and Claude Code clients. Pass a second Atlas worktree root. Both clients run in read-only or tool-limited sessions with temporary MCP settings.

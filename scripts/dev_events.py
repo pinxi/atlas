@@ -1,5 +1,8 @@
 """Reviewed T-47 run extracts and evidence for the disposable development graph."""
+import json
 import re
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 
 def fields(row, allowed):
@@ -113,3 +116,39 @@ def evaluated_run(run, result):
         for key, value in result["scores"].items())]
     unique_runs([row])
     return row
+
+
+def save_attempt(path, run):
+    """Atomically append a reviewed evaluation attempt for single-user replay."""
+    rows = json.loads(path.read_text()) if path.exists() else []
+    if not run.get("requestId") or not run.get("evaluation"):
+        raise ValueError("Expected an evaluation and request ID")
+    if "result" in run or "sessionRef" in run:
+        raise ValueError("Exclude summaries and session references from replay")
+    runs = unique_runs([*rows, run])
+    if len(runs) == len(rows):
+        return
+    if rows:
+        first, previous = rows[0], rows[-1]
+        if (run.get("continuesRunId") != previous["id"] or run["workedOn"] != first["workedOn"]
+                or any(run["evaluation"][key] != first["evaluation"][key]
+                       for key in ("case", "case_sha256", "case_version"))
+                or run["evaluation"]["pass"] != 2 or review_state(path)[1] != "pending"):
+            raise ValueError("Inconsistent attempt or completed review")
+    elif run["evaluation"]["pass"] != 1 or run["status"] != "Finished":
+        raise ValueError("Save the completed blind review first")
+    with NamedTemporaryFile("w", dir=path.parent, delete=False) as temporary:
+        json.dump(list(runs.values()), temporary)
+    try:
+        Path(temporary.name).replace(path)
+    finally:
+        Path(temporary.name).unlink(missing_ok=True)
+
+
+def review_state(path):
+    """The run can fail while the second review remains pending."""
+    rows = list(unique_runs(json.loads(path.read_text())).values())
+    latest = rows[-1]
+    verdict = latest["evaluation"]["verdict"]
+    complete = len(rows) > 1 and latest["status"] == "Finished" and verdict != "unverified"
+    return rows[0]["evaluation"]["verdict"], verdict if complete else "pending"
