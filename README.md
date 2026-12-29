@@ -8,7 +8,13 @@ With Docker Compose and just installed, run `just up`. Open [Explorer](http://lo
 
 Open **Contracts → Orders Secrets Rotation → Dependencies**. Follow the proposed Kubernetes Workload Blueprint to Dynamic Secrets v2. It reduces the maximum secret lifetime from 24 hours to one hour. The configured lifetime may still be unknown. Open **Impact** to see what needs review. Preview leaves the current selection unchanged.
 
-See the [architecture model](design/ATLAS_METAMODEL.md) and [agent instructions](AGENTS.md).
+## Work with the agent team
+
+In Codex ask `atlas_orchestrator` to assess Okta adoption, or start `claude --agent atlas-orchestrator` and give it the same objective. Resume by objective ID in either client. Saving work never starts a background run.
+
+Use **Task manager** on the right of any directory to create or edit tasks and objectives. On a record or small screen, select **Tasks** in the top bar. Open the full [Tasks workspace](http://localhost:8080/#tasks) for evidence, activity and the backlog.
+
+See the [architecture model](design/ATLAS_METAMODEL.md), [agent instructions](AGENTS.md), [routing requirements](design/ATLAS_ROUTING.md) and [task API](design/TASKS_API.md).
 
 ## License
 

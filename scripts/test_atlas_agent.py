@@ -1,0 +1,125 @@
+"""Exercise the actual routing and packet code without sending anything."""
+
+from argparse import Namespace
+from contextlib import redirect_stderr
+from io import StringIO
+import json
+from pathlib import Path
+import runpy
+import tomllib
+import unittest
+from unittest.mock import Mock, patch
+
+
+agent = runpy.run_path(str(Path(__file__).with_name("atlas-agent")))
+root = agent["ROOT"]
+
+
+class Routing(unittest.TestCase):
+    def setUp(self):
+        self.errors = self.enterContext(redirect_stderr(StringIO()))
+        self.config = tomllib.loads((root / "agents/routing.toml").read_text())
+        self.args = Namespace(role="product", client="codex", data="synthetic",
+                              author=None, provider=None, model=None, effort=None,
+                              file=[], plan=False)
+
+    def dispatch(self, source=None):
+        return agent["run"](self.args, self.config, source or StringIO("Assess scope"))
+
+    def test_native_roles_and_defaults(self):
+        self.args.plan = True
+        self.assertEqual(len(self.config["roles"]), 9)
+        for role in self.config["roles"]:
+            self.args.role = role
+            prompt = f"agents/{role}.md"
+            codex = tomllib.loads((root / f".codex/agents/atlas-{role}.toml").read_text())
+            claude = root / f".claude/agents/atlas-{role}.md"
+            self.assertTrue((root / prompt).is_file())
+            self.assertEqual(codex["name"], "atlas_" + role)
+            self.assertIn(prompt, codex["developer_instructions"])
+            self.assertIn(f"name: atlas-{role}\n", claude.read_text())
+            if role == "challenger":
+                self.assertTrue(claude.samefile(root / prompt))
+                self.assertIn("tools: []", claude.read_text())
+            else:
+                self.assertIn(prompt, claude.read_text())
+            self.assertEqual("mcp__" in claude.read_text(), role == "frontend")
+            if role != "orchestrator":
+                self.assertNotIn("Agent(", claude.read_text())
+                self.assertIn("delegate", codex["developer_instructions"])
+            for client in agent["CLIENTS"]:
+                self.args.client = client
+                self.assertEqual(self.dispatch()["eligible"][0]["provider"], client)
+
+    def test_unknown_or_ineligible_blocks_before_reading(self):
+        source = StringIO("restricted history")
+        for data in ("unknown", "restricted"):
+            self.config["data"]["restricted"] = ["claude"]
+            self.args.data = data
+            self.args.provider = "codex"
+            self.args.file = ["missing"]
+            with self.assertRaisesRegex(ValueError, "No permitted provider"):
+                self.dispatch(source)
+            self.assertEqual(source.tell(), 0)
+
+    def test_allowed_fallback_records_both_attempts(self):
+        self.args.effort = "low"
+        with patch.dict(agent["run"].__globals__, invoke=Mock(
+                side_effect=[FileNotFoundError(), ("Checked", None)])):
+            result = self.dispatch()
+        self.assertEqual(result["failed"][0]["provider"], "codex")
+        self.assertEqual(result["requested"]["provider"], "codex")
+        self.assertEqual(result["provider"], "claude")
+        self.assertIn("codex unavailable", self.errors.getvalue())
+        self.assertEqual(result["attempted"]["effort"], "low")
+        self.assertIsNone(result["model"])
+        self.assertIsNone(result["effort"])
+
+    def test_evidence_runner_limits_tools_and_detects_unexpected_calls(self):
+        for client, events in (
+            ("codex", [{"type": "item.completed", "item": {"type": "file_change"}},
+                       {"type": "turn.completed"}]),
+            ("claude", [{"type": "assistant", "message": {"content": [{"type": "tool_use"}]}},
+                        {"type": "result", "subtype": "success", "result": "Done"}]),
+        ):
+            self.args.client = client
+            with self.subTest(client=client), patch("subprocess.run") as run:
+                run.return_value.stdout = "\n".join(map(json.dumps, events))
+                with self.assertRaisesRegex(ValueError, "Unexpected tool activity"):
+                    self.dispatch()
+                self.assertEqual(run.call_count, 1)
+                cmd = run.call_args.args[0]
+                self.assertNotEqual(run.call_args.kwargs["cwd"], str(root))
+                if client == "codex":
+                    self.assertEqual(cmd[cmd.index("--sandbox") + 1], "read-only")
+                    self.assertIn('approval_policy="never"', cmd)
+                    self.assertEqual(cmd[cmd.index("multi_agent") - 1], "--disable")
+                else:
+                    self.assertEqual(cmd[cmd.index("--tools") + 1], "")
+                    self.assertIn("--strict-mcp-config", cmd)
+
+    def test_no_fallback_to_prohibited_provider(self):
+        self.config["data"]["restricted"] = ["codex"]
+        for fields in (dict(data="restricted"), dict(author="claude"),
+                       dict(provider="codex", model="selected")):
+            with self.subTest(fields=fields), patch("subprocess.run", side_effect=OSError()) as run:
+                with patch.dict(vars(self.args), **fields):
+                    with self.assertRaisesRegex(ValueError, "unavailable"):
+                        self.dispatch(StringIO("inventory and history"))
+                self.assertEqual(run.call_count, 1)
+                self.assertEqual(run.call_args.args[0][0], "codex")
+                if "model" in fields:
+                    self.assertIn("selected", run.call_args.args[0])
+
+    def test_challenge_needs_independent_evidence(self):
+        self.args.role = "challenger"
+        self.args.author = "codex"
+        self.args.plan = True
+        self.assertEqual([r["provider"] for r in self.dispatch()["eligible"]], ["claude"])
+        self.args.plan = False
+        for files in ([], ["./design/ATLAS_PRODUCT_SCOPE.md"], ["../private"], [".env"]):
+            self.args.file = files
+            with self.assertRaises(ValueError):
+                self.dispatch()
+        with self.assertRaisesRegex(ValueError, "128 KiB"):
+            self.dispatch(StringIO("x" * (agent["LIMIT"] + 1)))

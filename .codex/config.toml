@@ -1,0 +1,3 @@
+[agents]
+# Main session -> Atlas orchestrator -> specialist.
+max_depth = 2

@@ -114,6 +114,60 @@ func TestDecisionSeedPrefersProductionDefinition(t *testing.T) {
 	}
 }
 
+func TestDecisionMarketingSite(t *testing.T) {
+	history, err := initialDecisions(sample(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		generator = "Application/marketing#generator"
+		origin    = "Application/marketing#origin"
+		site      = "Application/marketing#site"
+		assets    = "Information/marketing-assets"
+		contract  = "Contract/marketing-site/1"
+	)
+	a := history[len(history)-1].Current
+	if history[0].Current.logical(site) != nil || a.Origins["logical:"+site] != contract {
+		t.Fatal("the marketing agreement must introduce the site")
+	}
+	supply := publications(a).supply(informationInput{site, assets, origin})
+	if !slices.Equal(supply.publishers, []string{generator}) {
+		t.Fatalf("expected generated assets delivered through the origin: %+v", supply)
+	}
+	// Serving a cold cache must only require the origin, never a running generator.
+	for _, edge := range decisionEdges(a) {
+		from, to := str(edge["from"]), str(edge["to"])
+		if edge["type"] == "BINDS_TO" && (from == generator || from == site) && decisionKind(to) == "Component" {
+			if to != origin {
+				t.Fatalf("unexpected runtime dependency: %v", edge)
+			}
+		}
+	}
+	links := effectiveBindings(a)
+	for from, mode := range map[string]string{generator: "write", site: "read"} {
+		link := links[from+"|"+origin+"/"+mode]
+		if link["to"] != origin || link["access"] != mode || link["origin"] != contract {
+			t.Fatalf("missing %s path from %s to static origin: %v", mode, from, link)
+		}
+	}
+	for component, products := range map[string][]string{
+		generator: {"Product/nestjs", "Product/aws-fargate"},
+		origin:    {"Product/amazon-s3"},
+		site:      {"Product/amazon-cloudfront"},
+	} {
+		for _, product := range products {
+			if !slices.Contains(refs(decisionPattern(a, component)["includes"]), product) {
+				t.Errorf("%s missing %s", component, product)
+			}
+		}
+	}
+	viewer := obj(decisionPattern(a, site)["architecture"])
+	block := obj(obj(decisionPattern(a, origin)["configuration"])["publicAccessBlocked"])
+	if viewer["ingress"] != "Internet-facing" || viewer["viewerAccess"] != "Anonymous" || block["default"] != true {
+		t.Fatal("expect public CloudFront access and a private S3 origin")
+	}
+}
+
 func TestDecisionSeedProposals(t *testing.T) {
 	base := decisionSeed(sample(t)).Current
 	for _, example := range decisionExamples() {

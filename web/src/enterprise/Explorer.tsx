@@ -10,6 +10,7 @@ import {
   Users,
   Landmark,
   Database,
+  ListChecks,
   PanelLeft,
   PanelRight,
   ChevronRight,
@@ -29,6 +30,7 @@ import { BlueprintPerspectives } from "./BlueprintPerspectives";
 import { ContractDetail } from "./ContractDetail";
 import { EmbeddedRoadmap } from "./EmbeddedRoadmap";
 import { DataExplorer } from "./DataExplorer";
+import { TaskPanel, Tasks } from "./Tasks";
 import { Perspectives } from "./Perspectives";
 import { Maps, Inventory } from "./Maps";
 import { Inspector } from "./Inspector";
@@ -50,7 +52,10 @@ function readHash() {
 function Explorer() {
   const [hash, update] = useState(readHash);
   const [finding, find] = useState(false);
-  const [open, show] = useState(innerWidth > 980);
+  const [inspecting, inspect] = useState(innerWidth > 980);
+  const [compact, setCompact] = useState(innerWidth <= 980);
+  const [directoryTasks, setDirectoryTasks] = useState(innerWidth > 980);
+  const [recordTasks, setRecordTasks] = useState(false);
   const [sidebar, expand] = useState(innerWidth > 1130);
   const [path, query] = hash.split("?");
   const [root, title, id, revision, part, view] = path.split("/");
@@ -62,7 +67,25 @@ function Explorer() {
   const tab = (platform || policy ? part : app ? view : revision) || "overview";
   const params = new URLSearchParams(query);
   const selection = params.get("select") || "";
-  const controls = { hash, open, show, expand: () => expand(!sidebar) };
+  const tasksOpen = root === "#entities" && (id ? recordTasks : directoryTasks);
+  const open = inspecting && !tasksOpen;
+  const show = (visible: boolean) => {
+    if (visible) setRecordTasks(false);
+    inspect(visible);
+  };
+  function toggleTasks(visible: boolean) {
+    if (id) setRecordTasks(visible);
+    else setDirectoryTasks(visible);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(
+      visible ? ".task-panel" : ".task-toggle",
+    )?.focus());
+  }
+  const taskToggle = !tasksOpen && (
+    <button className="task-toggle" aria-label="Open task manager" onClick={() => toggleTasks(true)}>
+      <ListChecks />Tasks
+    </button>
+  );
+  const controls = { hash, open, show, taskToggle, expand: () => expand(!sidebar) };
   const small = () => innerWidth <= 980;
   const parents = app
     ? decisionData.edges
@@ -111,26 +134,35 @@ function Explorer() {
     const sync = () => {
       find(false);
       update(readHash());
+      setRecordTasks(false);
+      if (small()) setDirectoryTasks(false);
       if (innerWidth <= 1130) expand(false);
     };
     const keydown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) {
         e.preventDefault();
         find(true);
       }
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) {
         if (innerWidth <= 1130) expand(false);
         show(false);
       }
     };
     const resize = () => {
       expand(innerWidth > 1130);
-      show(!small());
+      inspect(!small());
     };
+    const width = matchMedia("(max-width: 980px)");
+    const changeLayout = () => {
+      setCompact(width.matches);
+      if (!document.querySelector(".work-editor[open]")) setDirectoryTasks(!width.matches);
+    };
+    width.addEventListener("change", changeLayout);
     addEventListener("hashchange", sync);
     addEventListener("keydown", keydown);
     addEventListener("resize", resize);
     return () => {
+      width.removeEventListener("change", changeLayout);
       removeEventListener("hashchange", sync);
       removeEventListener("keydown", keydown);
       removeEventListener("resize", resize);
@@ -138,7 +170,7 @@ function Explorer() {
   }, []);
   useEffect(() => {
     document.title =
-      (record?.name || title || "Enterprise Explorer") + " · Atlas";
+      (root === "#tasks" ? "Tasks" : record?.name || title || "Enterprise Explorer") + " · Atlas";
   }, [hash]);
   const HeadingIcon =
     (platform && platformIcons[id]) ||
@@ -168,6 +200,13 @@ function Explorer() {
     <div
       className="ex atlas"
       data-nav={sidebar}
+      onKeyDown={(e) => {
+        if (tasksOpen && e.key === "Escape" && !document.querySelector("dialog[open]") &&
+            (compact || (e.target as Element).closest(".task-panel"))) {
+          e.preventDefault();
+          toggleTasks(false);
+        }
+      }}
       onClick={(e) => {
         if (small() && (e.target as Element).closest("a")) show(false);
         if (innerWidth <= 1130 && (e.target as Element).closest(".rail a"))
@@ -220,6 +259,10 @@ function Explorer() {
               <Database />
               Data Explorer
             </a>
+            <a href="#tasks" aria-current={root === "#tasks"}>
+              <ListChecks />
+              Tasks
+            </a>
             {sections.map(([group, ...entries]) => (
               <div key={group}>
                 <div className="rail-section">{group}</div>
@@ -238,8 +281,10 @@ function Explorer() {
           </div>
         </>
       )}
-      <div className="desk">
-        {root === "#data" ? (
+      <div className="desk" inert={compact && tasksOpen}>
+        {root === "#tasks" ? (
+          <Tasks hash={hash} expand={controls.expand} />
+        ) : root === "#data" ? (
           <DataExplorer hash={hash} expand={controls.expand} />
         ) : title === "Blueprints" ? (
           <BlueprintPerspectives {...controls} />
@@ -281,6 +326,7 @@ function Explorer() {
                   <PanelRight />
                 </button>
               )}
+              {taskToggle}
             </div>
             {!id && kinds[title] ? (
               <>
@@ -379,6 +425,13 @@ function Explorer() {
           </>
         )}
       </div>
+      {tasksOpen && (
+        <>
+          {compact && <button className="task-shade" aria-label="Dismiss task manager"
+            tabIndex={-1} onClick={() => toggleTasks(false)} />}
+          <TaskPanel close={() => toggleTasks(false)} />
+        </>
+      )}
     </div>
   );
 }

@@ -276,6 +276,7 @@ async function main() {
     ["banking", banking],
     ["orders", orders],
     ["risk", risk],
+    ["okta", require("./okta.cjs").okta],
   ]).get(process.argv[2]);
   assert(run, "Unknown walkthrough");
   if (isolated) {
@@ -352,11 +353,12 @@ async function main() {
       );
       return result;
     }
-    await run({ page, open, initial, preview });
+    await run({ page, open, initial, preview, endpoint });
     if (!isolated) {
       const after = await read();
       assert.equal(after.sequence, initial.sequence);
       assert.deepEqual(after.current, initial.current);
+      assert.deepEqual(after.history, initial.history);
       console.log("Verified unchanged catalog at", after.sequence);
     }
     assert.deepEqual(errors, []);

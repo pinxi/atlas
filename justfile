@@ -12,8 +12,12 @@ check:
     docker compose exec -T web sh -ec 'wget -qO- http://127.0.0.1/api/health | grep -q "\"ready\":true"; wget -qO- http://127.0.0.1/api/explorer | grep -q "Commercial Banking"'
 
 test:
+    just test-agents
     docker compose run --rm -T tools go vet ./explorer
     docker compose run --rm -T browser sh -ec 'npm ci --no-audit && npx tsc'
+
+test-agents:
+    python3 -B -m unittest discover -s scripts -p 'test_atlas_agent.py'
 
 e2e:
     #!/bin/sh
@@ -28,7 +32,7 @@ e2e:
     # The concurrency test promotes a partial Contract. Run it after the browser
     # journeys that verify the seeded production baseline.
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -skip '^(TestDecision(Storage|HTTPRegression)|TestProductionPromotionsHTTP)$'
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 browser sh -ec 'npm ci --no-audit && npm test'
+    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 browser sh -ec 'npm ci --no-audit && node tasks-check.cjs && node --test okta.test.cjs && npm test'
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -run '^TestProductionPromotionsHTTP$'
 
 benchmark-api:
@@ -56,8 +60,8 @@ walkthrough case:
     #!/bin/sh
     set -eu
     case {{quote(case)}} in
-        banking|risk) docker compose run --rm -T --no-deps browser sh -ec 'npm ci --no-fund --no-audit && node walkthrough.cjs "$1"' sh {{quote(case)}} ;;
+        banking|risk|okta) docker compose run --rm -T --no-deps browser sh -ec 'npm ci --no-fund --no-audit && node walkthrough.cjs "$1"' sh {{quote(case)}} ;;
         orders) python3 walkthroughs/orders.py ;;
-        all) just walkthrough banking && just walkthrough orders && just walkthrough risk ;;
-        *) echo "Choose banking, orders, risk or all" >&2; exit 2 ;;
+        all) just walkthrough banking && just walkthrough orders && just walkthrough risk && just walkthrough okta ;;
+        *) echo "Choose banking, orders, risk, okta or all" >&2; exit 2 ;;
     esac

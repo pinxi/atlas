@@ -1,14 +1,14 @@
 # Atlas documentation and walkthrough agents
 
-Keep human guidance short and give custom agents the knowledge to build, use and check Atlas. The custom [Walkthrough Agent](../.codex/agents/atlas-walkthrough.toml) checks three [processes](../walkthroughs/README.md) in Explorer.
+Keep human guidance short and give custom agents the knowledge to build, use and check Atlas. The shared [Walkthrough Agent](../agents/walkthrough.md) checks four [processes](../walkthroughs/README.md) in Explorer.
 
 ## In scope
 
 - Give humans a brief introduction and a working example. Direct agents to the code, catalog and shared guidance for deeper questions.
 - Keep one current explanation of each rule. Update it in place and remove obsolete guidance. Git retains history.
-- Deliver the Walkthrough Agent as a custom Codex agent in the Atlas repository. It exercises Atlas directly. Building the conversational Ask Atlas agent falls outside this release.
+- Use the same [team](../AGENTS.md#route-the-work) from Codex or Claude Code. Track selected objectives through the [Tasks workspace](TASKS_API.md). Building the conversational Ask Atlas agent falls outside this release.
 - Use the [26 proposed walkthroughs](ATLAS_AGENT_BASELINE.md) to guide coverage. Distinguish current behavior from the proposals in the [agent plan](ATLAS_AGENT_IMPLEMENTATION_PLAN.md) and [knowledge model](ATLAS_KNOWLEDGE_MODEL.md).
-- Deliver three working walkthroughs. Keep the other baseline cases as references for future coverage.
+- Deliver four working walkthroughs. Keep the other baseline cases as references for future coverage.
 
 ## Agent autonomy
 
@@ -28,7 +28,7 @@ Keep the README to startup, purpose and one example. Use AGENTS.md to direct dev
 
 ### 2. Prove the custom Codex agent with Commercial Banking
 
-Register one repository agent in `.codex/agents/`. Give it a short scenario with a starting view, objective, expected facts, forbidden claims and allowed actions. Have it inspect Explorer and the API before comparing its observations with [existing impact checks](../api/explorer/decision_information_impact_test.go#L269). Keep the agent independent of remediation.
+Register the independent reviewer in `.codex/agents/`. Give it a short scenario with a starting view, objective, expected facts, forbidden claims and allowed actions. Have it inspect Explorer and the API before comparing its observations with [existing impact checks](../api/explorer/decision_information_impact_test.go#L269). Keep the agent independent of remediation.
 
 **Check** that an actual Codex invocation traces Transaction Completed from both ends, distinguishes the two previews below and leaves the catalog unchanged. Reading expected answers alone cannot satisfy the walkthrough.
 
@@ -40,9 +40,13 @@ Use a fresh project for Orders. Preview a 24-hour secret lifetime against the on
 
 ### 4. Challenge the Market Risk proposal and verify delivery
 
-Ask the agent to assess GPU and high-memory proposals for the same workload. Have it identify unsupported assumptions and the evidence needed to choose. Run all three cases from their documented starting points.
+Ask the agent to assess GPU and high-memory proposals for the same workload. Have it identify unsupported assumptions and the evidence needed to choose. Run all four cases from their documented starting points.
 
 **Check** that each run returns a concise verdict, observed facts, supporting paths or links, material unknowns and the smallest recommended correction. Distinguish data gaps, model limitations, application defects and agent errors. Treat missing access or evidence as inconclusive for the affected claim. Return findings in the session and keep repeatable checks in tests.
+
+### 5. Verify Okta access
+
+Use the [Okta case](../walkthroughs/README.md#okta) for the [agent team](../AGENTS.md#route-the-work). Compare internal and public access independently before reviewing combined coverage.
 
 ## Acceptance cases
 
@@ -51,3 +55,4 @@ Ask the agent to assess GPU and high-memory proposals for the same workload. Hav
 | Commercial Banking messaging | Increasing partitions from 12 to 24 preserves access. Subscription loss blocks Settlement Worker, Fraud Monitor and both downstream Fraud Alert subscribers. Direct checkout assessment remains available. |
 | Orders Secrets Rotation | Preview a policy conflict, correct it and release the change in isolation. Verify that only release changes the desired production selection. |
 | Market Risk compute | Both options need a container image. Only the GPU path requires GPU compatibility. The GPU proposal requires a fixed-snapshot benchmark within 20 minutes and results within 0.1% of baseline. Leave performance unverified without the benchmark. |
+| Okta access | Preview SSO for internal user access and SSO plus MFA for public access. Retain service paths and identify unknown coverage. |

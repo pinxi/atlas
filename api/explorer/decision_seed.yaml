@@ -195,6 +195,46 @@ records:
     includes: [Product/memgraph, Product/docker]
     provides: [Capability/graph-database]
     interfaces: {access: [read-write]}
+  Application/marketing:
+    name: Corporate Marketing Site
+    metadata:
+      description: Publish the corporate website as static pages and assets for public visitors.
+  Information/marketing-assets:
+    name: Marketing Site Assets
+    metadata:
+      classification: Dataset
+      description: Generated HTML, styles, scripts and media for the public website.
+  Capability/static-content-delivery:
+    name: Static Content Delivery
+    bucket: Networking
+    metadata: {description: Serve published pages and assets from an origin through an edge cache.}
+  Product/nestjs:
+    name: NestJS
+    metadata: {description: Node.js framework used by the site generator.}
+  Product/amazon-cloudfront:
+    name: Amazon CloudFront
+    metadata: {provider: AWS, icon: cloudfront}
+    provides: [Capability/static-content-delivery]
+  Blueprint/nestjs-static-generator/1.0.0:
+    name: NestJS Static Site Generator
+    metadata:
+      provider: AWS
+      hosting: Public Cloud
+      icon: fargate
+      purpose: Run NestJS as an ECS Fargate task that generates static files and exits.
+    specializes: Blueprint/fargate-batch-task/1.0.0
+    includes: [Product/nestjs]
+    architecture: {ingress: Disabled}
+  Blueprint/cloudfront-static-site/1.0.0:
+    name: CloudFront Static Site
+    metadata:
+      provider: AWS
+      hosting: Public Cloud
+      icon: cloudfront
+      purpose: Serve public pages over HTTPS with read-only access to a private S3 origin.
+    includes: [Product/amazon-cloudfront]
+    provides: [Capability/static-content-delivery]
+    architecture: {ingress: Internet-facing, viewerAccess: Anonymous}
   Platform/banking:
     name: Commercial Banking
     includes: [Application/transaction, Application/settlement, Application/operations, Application/regulatory]
@@ -888,6 +928,41 @@ releases:
         - {from: Application/atlas#api, to: Blueprint/container-service/1.0.0}
         - {from: Application/atlas#journal, to: Blueprint/decision-journal/1.0.0}
         - {from: Application/atlas#graph, to: Blueprint/graph-projection/1.0.0}
+  - id: marketing-site
+    name: Corporate Marketing Site
+    scopes: [Application/marketing]
+    scope:
+      objective: Publish a static website that remains available when the generator is stopped.
+    inputs:
+      requirements:
+        - id: public-delivery
+          appliesTo: [Application/marketing#site, Application/marketing#origin]
+          description: Visitors can read published content through CloudFront without signing in. Keep the S3 origin private.
+          criteria:
+            - description: After the Fargate task exits, a new visitor can retrieve a generated page and its assets through CloudFront on a cache miss.
+              evidence: [Public site smoke test]
+            - description: Anonymous requests directly to the S3 origin are denied.
+              evidence: [Origin access test]
+    target:
+      logical:
+        Application/marketing#generator:
+          name: Site Generator
+          description: Render the corporate pages and publish the static files to the origin.
+          produces: [{information: Information/marketing-assets, via: Application/marketing#origin}]
+        Application/marketing#origin:
+          name: Static Site Origin
+          description: Store generated content for the public site in a private S3 bucket.
+          manages: [Information/marketing-assets]
+          provides: [{capability: Capability/object-bucket, visibility: private}]
+        Application/marketing#site:
+          name: Public Website
+          description: Serve published content to visitors without invoking the generator.
+          consumes: [{information: Information/marketing-assets, via: Application/marketing#origin}]
+          provides: [{capability: Capability/static-content-delivery, visibility: external}]
+      bindings:
+        - {from: Application/marketing#generator, to: Blueprint/nestjs-static-generator/1.0.0}
+        - {from: Application/marketing#origin, to: Blueprint/protected-storage/1.0.0}
+        - {from: Application/marketing#site, to: Blueprint/cloudfront-static-site/1.0.0}
 examples:
   - id: orders-reporting-isolation
     name: Orders Reporting Isolation

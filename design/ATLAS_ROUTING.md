@@ -1,0 +1,33 @@
+# Atlas assignment routing
+
+Start an objective in Codex with `atlas_orchestrator` or in Claude Code with `claude --agent atlas-orchestrator`. Keep the initiating session responsible for the result. A specialist returns evidence to that session. On an explicit resume the new session takes responsibility after checking saved progress.
+
+## Choose before sharing
+
+1. Identify the role, allowed actions and data class before sharing the assignment. Include the question, task history, source material and anything reachable through tools. Use `synthetic` for this demo. [routing.toml](../agents/routing.toml) denies enterprise data by default. A trusted operator sets provider lists outside the imported data. Unknown classes are blocked. Never send credentials or raw personal data.
+2. Check the eligible routes with `scripts/atlas-agent modeler --client codex --data synthetic --plan` (Python 3.11+). Use the starting client first. Honor a required `--provider`, or pin it with `--model`. Override `--effort` for a specific assignment. Use medium for routine work and high for ambiguous dependencies. Keep changeable preferences outside native role files. For a cross-provider review pass `--author codex` or `--author claude` to exclude the author.
+3. For native work use the client’s actual role, model and tool controls. Check effective access before sharing. Only use native project sessions with providers allowed to read all reachable project context. A role prompt cannot restrict a writable shell. If the required boundary cannot be enforced, use a restricted evidence review or report a blocker. Never turn a review into permission to implement.
+4. For a single evidence assignment, run the helper below. It uses an empty working directory and selected inputs. It cannot perform edits or live checks. Use native Engineer for authorized edits and native Walkthrough for isolated runs. When a workspace operation is blocked, continue independent work. Never count an analysis as that operation.
+
+```sh
+printf '%s\n' 'Compare required external MFA with the supplied Storefront terms.' |
+  scripts/atlas-agent modeler --client claude --data synthetic --file web/okta.cjs --json
+printf '%s\n' 'Could this verifier pass a weaker proposal?' |
+  scripts/atlas-agent challenger --client codex --author codex --data synthetic --file web/okta.cjs
+```
+
+Supply reviewed repository files, one `--file` each, within 128 KiB including question and product scope. For synthetic reviews the existing `scripts/atlas-challenger FILE...` command pins Claude. Restrict evidence before launch. File checks do not redact secrets in allowed files or stdin.
+
+## UI work
+
+Route how a workflow looks and behaves to Frontend. Route API, data and already-defined repairs to Engineer. When both are needed, Engineer finishes the API part first and only one of them edits a given file at a time. Walkthrough verifies.
+
+Mobbin queries go to an outside service and must be generic patterns only. Access needs the operator's own sign-in in Claude Code. Mobbin access from Codex is unverified, so send a reference-backed change to Claude with `--provider claude`.
+
+## Delegation limits
+
+Only the orchestrator delegates. Claude specialists omit the Agent tool. In a native Codex session treat the no-delegation rule as an instruction. A local probe could spawn a third level with `max_depth = 2`. [Codex custom roles](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agent-file-schema) inherit the parent sandbox. Use `scripts/atlas-agent` when an evidence assignment must run without delegation. It disables Claude tools, runs Codex read-only with delegation and shell disabled, and rejects unexpected tool activity. For a required live operation that cannot run with the necessary restrictions, record a blocker.
+
+## Report and recover
+
+Record the requested and observed settings, attempted substitutions, evidence references, remaining unknowns and next action with the [task API](TASKS_API.md). Missing settings are unverified. For live edits, inspect the result of an interrupted write before retrying. A substitute must meet the original data, action and independence constraints. Never claim a required provider ran when that cannot be established.

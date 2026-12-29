@@ -1,0 +1,12 @@
+#!/bin/sh
+# Compatibility entry point for a Claude-only review of synthetic material.
+set -eu
+if [ "$#" -eq 0 ]; then
+  echo "Supply at least one repository artifact to review" >&2
+  exit 2
+fi
+for file in "$@"; do
+  shift
+  set -- "$@" "--file=$file"
+done
+exec "$(dirname "$0")/atlas-agent" challenger --client codex --provider claude --data synthetic "$@"

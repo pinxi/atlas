@@ -269,11 +269,12 @@ function Consumers({
 
 type Props = {
   hash: string;
+  taskToggle: React.ReactNode;
   expand: () => void;
   open: boolean;
   show: (open: boolean) => void;
 };
-export function BlueprintPerspectives({ hash, expand, open, show }: Props) {
+export function BlueprintPerspectives({ hash, expand, open, show, taskToggle }: Props) {
   const [route, query] = hash.split("?");
   const [, , id, version, rawView] = route.split("/");
   const catalog = workspace.catalog as Record<string, BlueprintChoice>;
@@ -318,6 +319,7 @@ export function BlueprintPerspectives({ hash, expand, open, show }: Props) {
           <PanelRight />
         </button>
       )}
+      {taskToggle}
     </div>
   );
   if (!bp)

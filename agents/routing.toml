@@ -1,0 +1,18 @@
+# Only assign synthetic examples to either provider out of the box.
+# List approved providers for each data class before handling real inventories.
+[data]
+synthetic = ["codex", "claude"]
+enterprise = []
+
+# One model and effort per platform, per role. Match these to local subscriptions.
+# Columns are Codex model, Codex effort, Claude model, Claude effort.
+[roles]
+orchestrator = ["gpt-6-astra", "high",   "opus",   "high"]
+product      = ["gpt-6-astra", "medium", "sonnet", "medium"]
+discovery    = ["gpt-6-astra", "medium", "sonnet", "medium"]
+modeler      = ["gpt-6-astra", "high",   "opus",   "high"]
+migration    = ["gpt-6-astra", "high",   "opus",   "high"]
+engineer     = ["gpt-6-astra", "medium", "sonnet", "medium"]
+frontend     = ["gpt-6-astra", "medium", "sonnet", "medium"]
+walkthrough  = ["gpt-6-astra", "medium", "sonnet", "medium"]
+challenger   = ["gpt-6-astra", "high",   "opus",   "high"]

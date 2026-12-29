@@ -135,6 +135,7 @@ export type Review = Revision & {
 };
 type Props = {
   hash: string;
+  taskToggle: React.ReactNode;
   open: boolean;
   expand: () => void;
   show: (value: boolean) => void;
@@ -859,6 +860,7 @@ function Workspace({
   open,
   show,
   expand,
+  taskToggle,
   selected,
   at,
   tab,
@@ -1081,6 +1083,7 @@ function Workspace({
             <PanelRight />
           </button>
         )}
+        {taskToggle}
       </div>
       <div className="page-title">
         <div className="title-mark">

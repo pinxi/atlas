@@ -1,0 +1,84 @@
+# Tasks and objectives
+
+Use the Tasks workspace or `/api/work` on the same Atlas instance. A person starts or resumes an objective in Codex or Claude Code. The orchestrator coordinates the work in that session. Saving a task does not launch an agent, approve a deployment or change the catalog.
+
+PostgreSQL stores current items and append-only activity separately from the architecture journal. They share the database's backup and reset lifecycle. No work records go to Memgraph. This workspace is for one operator and their agents. Identity and model details are caller-supplied. Use sanitized summaries and references. Never store credentials, raw imports or transcripts. Check [routing](ATLAS_ROUTING.md) before sharing context.
+
+## Start and resume
+
+1. Read `GET /api/work` to find existing tasks before creating work. The response has `objectives`, `tasks` and `activity` arrays. Activity is newest first. Each entry contains the request labels, UTC `at` and a complete saved `item` snapshot.
+2. Create the requested objective with its acceptance criteria. Reuse or add tasks. A task without an objective is a backlog item. Record a confirmed product gap as a Development task. A gap does not authorize implementation.
+3. At handoffs save the owner, findings, evidence references, blockers and next action. Record review outcomes and any provider substitutions. Leave unknown settings blank.
+4. On resume, `GET /api/work?id=OBJ-2` returns that objective, its current linked tasks, their transitive prerequisites and all corresponding activity. `?id=T-1` starts from a task. Neither query follows links back to other objectives. This filter does not enforce access control.
+5. Compare each linked snapshot with current evidence. Recheck changed sources, revisions or environments. Before closing, the orchestrator verifies each criterion and records the appropriate independent review. The API checks that criteria and evidence are present. It cannot judge their adequacy.
+
+## Save one item
+
+Send JSON to `POST /api/work` with a unique `requestId` (up to 150 bytes), `actor`, `kind` (`task` or `objective`), numeric `expected` version and `item`. The request limit is 128 KiB. Create with `expected: 0` and no ID. The server assigns a stable ID and version 1. Success returns the current workspace. Find the saved revision in `activity` by `requestId`.
+
+```json
+{
+  "requestId": "inventory-first-pass",
+  "actor": "atlas_orchestrator",
+  "kind": "task",
+  "expected": 0,
+  "summary": "Assigned the first inventory pass",
+  "requestedProvider": "codex",
+  "item": {
+    "title": "Inventory callers",
+    "owner": "atlas_discovery",
+    "status": "Ready",
+    "criteria": "List confirmed callers and unknowns",
+    "nextAction": "Compare the import with declared routes"
+  }
+}
+```
+
+Update with `item.id`, the version just read in `expected` and changed fields only. Omitted fields are preserved. Arrays replace the whole list. Clear with `[]` or an empty string. Avoid `null`. Substitute the returned IDs and versions in these examples.
+
+```json
+{
+  "requestId": "inventory-estimate",
+  "actor": "atlas_discovery",
+  "kind": "task",
+  "expected": 1,
+  "item": {
+    "id": "T-1",
+    "status": "In progress",
+    "evidence": "Import A identified 14 callers and 6 unmatched records",
+    "nextAction": "Confirm the unmatched records with the owner"
+  }
+}
+```
+
+```json
+{
+  "requestId": "estimate-objective",
+  "actor": "atlas_orchestrator",
+  "kind": "objective",
+  "expected": 0,
+  "item": {
+    "title": "Estimate migration scope",
+    "criteria": "State provisional caller counts and uncertainty",
+    "links": [{"taskId": "T-1", "version": 2}]
+  }
+}
+```
+
+The estimate keeps revision 2 even when another objective uses a later correction. Read pinned evidence from the activity entry with that `item.id` and `item.version`. Link version `0` selects the latest revision at save time. Prefer an explicit revision for reviewed evidence. Owner, priority and status on the live task are shared. Updating an objective's links changes only that objective. A completed estimate may reference ongoing discovery.
+
+## Fields and conflicts
+
+| Field | Accepted values |
+|---|---|
+| `title` | Required nonblank text |
+| `team` | `Architecture` (default) or `Development` |
+| `priority` | `Low`, `Normal` (default), `High` |
+| `status` | `Backlog` (default), `Ready`, `In progress`, `Blocked`, `Verification`, `Done`, `Cancelled` |
+| `owner`, `description`, `nextAction`, `blocker`, `criteria`, `evidence` | Text. Blocked requires a blocker. Done requires criteria and evidence. |
+| `refs` | Array of text references, such as a catalog subject, revision and sequence or a test artifact |
+| `dependsOn` | Tasks only. Distinct existing task IDs without cycles. Direct prerequisites must be Done when saving a Done task. |
+| `links` | Objectives only. One entry per linked task with `taskId` and numeric `version`. |
+| Optional request labels outside `item` | `summary`, `requestedProvider`, `requestedModel`, `requestedEffort`, observed `provider`, `model`, `effort` |
+
+Each accepted edit atomically saves a new version and one activity entry. On an uncertain response, look up the request ID in activity or replay the identical request. A replay returns the latest workspace without another edit. Errors have an `error` string. HTTP 400 indicates invalid input, 404 an unknown item, 409 a stale version or a request ID reused for a different change, and 503 unavailable storage. On conflict, reread the item, reconcile edits and use a new request ID. Never overwrite fresh work by blindly advancing `expected`.
