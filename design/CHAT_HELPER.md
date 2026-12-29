@@ -12,7 +12,8 @@ ATLAS_URL=http://127.0.0.1:18085 just chat --no-open # another Atlas, print the 
 ```
 
 It needs Python 3.11+ and a Claude Code claude.ai sign-in. It listens on 127.0.0.1:18099 (`--port`),
-prints and opens `{atlas}/#chat=PORT.TOKEN`, and stops with Ctrl-C. `--data` is required and names
+prints `{atlas}/#chat=PORT.TOKEN`, and stops with Ctrl-C. On macOS it also opens that link in the
+default browser, ignoring `$BROWSER`. Elsewhere, open the printed link yourself. `--data` is required and names
 the catalog's class in [routing](../.ai/routing.toml); `just chat` passes `synthetic`. `--origin URL`
 allows one more loopback Atlas. Without the helper, Atlas works as before.
 
@@ -25,6 +26,9 @@ Every request sends `Authorization: Bearer TOKEN`. POST bodies are `application/
 | `GET /status` | `{dataClass, clients: {claude, codex: {available, version, reportsSpecialists, reason}}}` |
 | `POST /runs` `{chatId, scope, question, client}` | NDJSON events. Closing the connection stops the run |
 | `POST /runs/{id}/stop` `{}` | `{id, status, result}`, returned after the processes are gone |
+
+The page must abort its request on `pagehide`. Otherwise the browser's back/forward cache keeps the
+run alive for about a minute.
 
 `chatId` is 8 to 64 letters, digits, `-` or `_`. `scope` is a record key in the current catalog.
 `question` is at most 4 KiB. A refusal is `{error}` with 400, 401, 403, 404, 409 (chat busy or client
@@ -48,6 +52,8 @@ survived: each must be a catalog record that a tool returned during that run.
 A follow-up in the same `chatId` resumes the Claude session if the previous run Finished. After a
 Stopped run it resumes the last Finished one. After a Failed run it starts fresh, even though
 `continuesRunId` still names the earlier run.
+
+Every role runs at medium effort, to keep answers quick, although routing lists high for some.
 
 **Interim until T-50:** the helper assigns run IDs and keeps chats and runs in memory. They are lost
 when it restarts, IDs start again at RUN-1, and the token changes.
@@ -74,13 +80,16 @@ when it restarts, IDs start again at RUN-1, and the token changes.
 Probed with codex-cli 0.153.4 against a local stand-in: with shell, apps, web, hooks and memories
 disabled it still offers `apply_patch` (blocked by the read-only sandbox, but offered), a script tool,
 MCP resource tools and others, and it sends `~/.codex/AGENTS.md`. Its MCP tools did run without any
-approval setting. Its `--json` stream reported no specialist: a spawn produced no item and the
-specialist's tool calls did not appear. Probe again before turning it on.
+approval setting. `codex exec --json` does not report specialists. The experimental `codex app-server`
+does separate their threads and has not been evaluated. Codex is off because its tool set cannot be
+reduced to the allowed one. Probe again before turning it on.
 
 ## Known limits
 
 - Script running on the Atlas origin, or another program running as the operator, can use the helper
   to start bounded read-only runs.
+- Other local accounts can see prompts, models and session IDs in the process list, but never the
+  token or question.
 - Questions and catalog facts go to Anthropic. Claude Code keeps each chat's session under
   `~/.claude/` after the helper exits.
 - A process that leaves the group and loses its parent within a second of starting could be missed.

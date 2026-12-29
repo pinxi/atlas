@@ -24,6 +24,7 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
+import webbrowser
 
 SCRIPT = Path(__file__).with_name("atlas-chat")
 loader = SourceFileLoader("atlas_chat", str(SCRIPT))
@@ -589,6 +590,7 @@ class Events(Case):
             ("RUN-1", f"Inspecting {name}"),
             ("RUN-1", "Asking Atlas modeler"),
             ("RUN-2", "Tracing what points to Risk API"),
+            ("RUN-2", "Atlas modeler is reviewing what it found"),
             ("RUN-2", "Atlas modeler is writing findings"),
             ("RUN-2", "Searching records"),
             ("RUN-1", "Writing the answer")])
@@ -618,6 +620,43 @@ class Events(Case):
             self.assertNotIn(private, log)
         later = self.events()
         self.assertEqual(later[0]["continuesRunId"], "RUN-1")
+
+    def test_activity_reports_writing_only_after_results(self):
+        look = {"key": "Application/risk"}
+        inspect = "mcp__atlas__inspect_record"
+        both = said("Looking", "a1")
+        both["message"]["content"] += use("m4", inspect, look)["message"]["content"]
+        events = self.run_to_end({"session": SESSION, "events": [
+            use("a1", "Agent", {"subagent_type": "atlas-modeler"}),
+            said("I will start by looking", "a1"),
+            use("m1", inspect, look, parent="a1"),
+            use("m2", inspect, look, parent="a1"),
+            got("m1", returned(), parent="a1"),
+            got("m2", returned(), parent="a1"),
+            use("m3", inspect, look, parent="a1"),
+            got("m3", returned(), parent="a1"),
+            both,
+            got("m4", returned(), parent="a1"),
+            said("Findings", "a1"),
+            said("More findings", "a1"),
+            final()]})
+        looking = f"Inspecting {chat.clean(HOSTILE, 60)}"
+        reviewing = "Atlas modeler is reviewing what it found"
+        self.assertEqual(
+            [e["text"] for e in events if e["type"] == "activity" and e["runId"] == "RUN-2"],
+            [looking, looking, reviewing, looking, reviewing, looking, reviewing,
+             "Atlas modeler is writing findings"])
+
+    def test_one_run_per_specialist_dispatch(self):
+        dispatch = use("a1", "Agent", {"subagent_type": "atlas-modeler"})
+        events = self.run_to_end({"session": SESSION, "events": [
+            use("m1", "mcp__atlas__inspect_record", {"key": "Application/risk"}, parent="a1"),
+            dispatch, dispatch, final()]})
+        children = [e for e in events if e["type"] == "run" and e["id"] != "RUN-1"]
+        self.assertEqual({e["id"] for e in children}, {"RUN-2"})
+        self.assertEqual((children[-1]["agent"], children[-1]["requestedModel"],
+                          children[-1]["requestedEffort"], children[-1]["status"]),
+                         ("atlas_modeler", "opus", "medium", "Failed"))
 
     def test_failed_tool_results_support_nothing(self):
         events = self.run_to_end({"session": SESSION, "events": [
@@ -709,6 +748,16 @@ class Unexpected(Case):
                 ([use("x", "Task", {})], "Unexpected agent dispatch")):
             with self.subTest(events=events):
                 self.killed({"events": events}, result)
+
+
+    def test_other_tool_use_blocks(self):
+        dispatch = use("a1", "Agent", {"subagent_type": "atlas-modeler"})
+        for kind, parent in (("server_tool_use", None), ("mcp_tool_use", None),
+                             ("server_tool_use", "a1"), ("mcp_tool_use", "a1")):
+            event = use("x", "web_search", {}, parent=parent)
+            event["message"]["content"][0]["type"] = kind
+            with self.subTest(kind=kind, parent=parent):
+                self.killed({"events": [dispatch, event]}, "Unexpected tool activity")
 
 
 class Ending(Case):
@@ -858,6 +907,26 @@ class Unconfirmed(Case):
             self.assertFalse(chat.end_processes(2 ** 22, {}, 0.1))
 
 
+    def test_end_covers_every_specialist_of_the_run(self):
+        self.plan(ANSWER)
+        self.start()
+        real = chat.Stream.read
+
+        def read(stream, event):
+            if event.get("type") == "result":
+                stream.new_run("atlas_modeler", stream.run)  # A run the stream no longer holds.
+            return real(stream, event)
+
+        stream_class = type("Forgetful", (chat.Stream,), {"read": read})
+        accepted = self.helper.accept({"chatId": "chat-0001", "scope": "Application/risk",
+                                       "question": "q", "client": "claude"})
+        events = []
+        with patch.object(chat, "Stream", stream_class):
+            self.helper.execute(accepted, lambda event: events.append(event) or True)
+        self.assertEqual([e["status"] for e in events if e.get("id") == "RUN-2"], ["Failed"])
+        self.assertNotIn("Running", [r["status"] for r in self.helper.runs.values()])
+
+
 class HelperKilled(Case):
     def test_sigkill_of_the_helper_leaves_nothing(self):
         self.plan({**HANG, "child": "group"})
@@ -916,6 +985,40 @@ class HelperKilled(Case):
         self.assertFalse(work.exists())
 
 
+class Opening(Case):
+    serial = True
+
+    def test_link_never_reaches_process_arguments(self):
+        browser = self.directory / "browser"
+        browser.write_text(f"#!{sys.executable}\nimport sys\nfrom pathlib import Path\n"
+                           "Path(__file__).with_suffix('.txt').write_text(repr(sys.argv))\n")
+        browser.chmod(0o700)
+        opened, real = [], subprocess.run
+
+        def run(command, *args, **kwargs):
+            if command[0] != "/usr/bin/osascript":
+                return real(command, *args, **kwargs)
+            opened.append((command, kwargs["input"]))
+
+        environ = {**self.environ, "BROWSER": f"{browser} %s", "ATLAS_URL": self.atlas.url}
+        for platform, expected in (("darwin", 1), ("linux", 0)):
+            opened.clear()
+            output = io.StringIO()
+            with patch.dict(os.environ, environ, clear=True), \
+                    patch.object(subprocess, "run", run), \
+                    patch.object(os, "popen", side_effect=AssertionError("shell opener")), \
+                    patch.object(sys, "platform", platform), \
+                    patch.object(webbrowser, "_tryorder", None), \
+                    patch.object(signal, "signal"), \
+                    patch.object(chat.Server, "serve_forever"), \
+                    contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+                chat.serve(["--data", "synthetic", "--port", "0"])
+            link = re.search(r"Open: (\S+)", output.getvalue())[1]
+            self.assertFalse((self.directory / "browser.txt").exists(), platform)
+            self.assertEqual(opened, [(["/usr/bin/osascript"], f'open location "{link}"')]
+                             * expected, platform)
+
+
 class Tools(Case):
     def call(self, *calls):
         requests = [{"jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -957,6 +1060,31 @@ class Tools(Case):
         self.assertEqual(len(json.loads(inward[0])["edges"]), 2)
         # One read for the whole run, and nothing else ever.
         self.assertEqual(self.atlas.requests, [("GET", "/api/explorer")])
+
+    def test_results_keep_derivation_lifecycle_and_condition_target(self):
+        lifecycle = {"status": "Published", "support": "Deprecated", "current": False}
+        catalog = chat.Catalog({
+            "sequence": 1,
+            "records": [{"key": "Product/a", "kind": "Product", "lifecycle": lifecycle},
+                        {"key": "Product/b", "kind": "Product"}],
+            "edges": [{"from": "Product/a", "type": "REQUIRES", "to": "Product/b",
+                       "properties": {"derived": True}},
+                      {"from": "Product/a", "type": "PROVIDES", "to": "Product/b",
+                       "properties": {"field": "x"}}],
+            "conditions": [{"subject": "Product/a", "status": "Unknown",
+                            "appliesTo": "provider", "provider": "Product/b"}]})
+        record = catalog.inspect_record("Product/a")
+        self.assertEqual(record["record"]["lifecycle"], lifecycle)
+        self.assertEqual(catalog.find_records("Product/a")["records"][0]["lifecycle"], lifecycle)
+        self.assertEqual(record["conditions"], [
+            {"status": "Unknown", "appliesTo": "provider", "provider": "Product/b"}])
+        for edges in (record["outgoing"], catalog.inspect_record("Product/b")["incoming"],
+                      catalog.trace_relationships("Product/a", "out")["edges"]):
+            self.assertEqual([e.get("derived") for e in edges], [True, None])
+        texts = chat.prompts(chat.ROOT)
+        for role, prompt in texts.items():
+            self.assertIn("declared or derived", prompt, role)
+            self.assertIn("result is truncated", prompt, role)
 
     def test_arguments_cannot_reach_paths_or_commands(self):
         results = self.call(
