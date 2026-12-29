@@ -1,6 +1,6 @@
 // The local chat helper and the chats kept while this tab is open. Contract: design/CHAT_HELPER.md.
 import { useSyncExternalStore } from "react";
-import { announceWork, readWork, workId, type Work, type Workspace } from "./work";
+import { announceWork, itemOf, objectiveOf, readWork, workChat, type Work, type Workspace } from "./work";
 
 export type Status = "Running" | "Finished" | "Failed" | "Stopped" | "Unknown";
 export type Run = {
@@ -22,6 +22,22 @@ export type Answer = {
   unknown: string[];
 };
 export type Created = { id: string; kind: string; title: string; status: string; created: boolean };
+type Noted = {
+  id: string;
+  version: number;
+  title: string;
+  status: string;
+  decisions: string[];
+  results: string;
+  questions: string[];
+};
+/** The saved records of an objective that a run started with. */
+export type Notes = {
+  objective?: Noted & { description: string; criteria: string };
+  tasks: (Noted & { latest?: number })[];
+  truncated: boolean;
+  reason: string;
+};
 export type Entry = {
   id: number;
   /** Retry sends the same one, so the helper can find work it already saved. */
@@ -31,6 +47,7 @@ export type Entry = {
   active: boolean;
   stopping: boolean;
   runs: Run[];
+  notes?: Notes;
   answer?: Answer;
   work?: { items: Created[]; error: string; unconfirmed: boolean };
   /** The helper is saving work, so Stop no longer has an effect. */
@@ -39,7 +56,7 @@ export type Entry = {
   lost: boolean;
   /** Atlas holds this run, so evidence can name it and work can be saved. Empty until the run says so. */
   recorded?: boolean;
-  evidence?: { state: "saving" | "saved" | "changed" | "failed"; text: string };
+  evidence?: { state: "saving" | "saved" | "changed" | "failed"; text: string; version?: number };
   refused?: string;
   stopError?: string;
 };
@@ -54,7 +71,7 @@ export type Chat = {
 type Client = { available: boolean; reason: string };
 
 export const chats = new Map<string, Chat>();
-export let helper: { state: "none" | "checking" | "ready" | "off"; claude?: Client; codex?: Client; canCreateWork?: boolean; workReason?: string } = { state: "none" };
+export let helper: { state: "none" | "checking" | "ready" | "off"; claude?: Client; codex?: Client; canCreateWork?: boolean; workReason?: string; sharesNotes?: boolean } = { state: "none" };
 export let said = { key: "", text: "" };
 export let linked = false;
 
@@ -154,10 +171,11 @@ export async function checkHelper() {
   try {
     const response = await call("/status", undefined, AbortSignal.timeout(10000));
     if (response.ok) {
-      const { clients, canCreateWork, workReason } = await response.json();
+      const { clients, canCreateWork, workReason, sharesNotes } = await response.json();
       next = {
         state: "ready", claude: client(clients?.claude), codex: client(clients?.codex),
         canCreateWork: canCreateWork === true || creates === used, workReason: text(workReason),
+        sharesNotes: sharesNotes === true,
       };
     }
   } catch { /* Not reachable. */ }
@@ -220,7 +238,9 @@ export async function ask(key: string, question: string, retry?: Entry) {
   addEventListener("pagehide", () => controller.abort(), { signal: controller.signal });
   try {
     const response = await call("/runs", {
-      chatId: chat.id, requestId: entry.requestId, scope: key, question, client: "claude",
+      chatId: chat.id, requestId: entry.requestId, scope: workChat.test(key) ? itemOf(key) : key, question, client: "claude",
+      // An older helper refuses a field it does not know.
+      ...(helper.sharesNotes && workChat.test(key) && objectiveOf(key) ? { objective: objectiveOf(key) } : {}),
       ...(entry.continues ? { continuesRunId: entry.continues } : {}),
     }, controller.signal);
     if (response.ok) await read(response, entry, controller);
@@ -245,7 +265,7 @@ export async function ask(key: string, question: string, retry?: Entry) {
   }[status] };
   changed();
   // Show the run on the open task, and any work saved before the connection was lost.
-  if (workId.test(key) || (entry.lost && entry.recorded !== false)) announceWork();
+  if (workChat.test(key) || (entry.lost && entry.recorded !== false)) announceWork();
 }
 
 function savedWork({ work }: Entry) {
@@ -287,6 +307,12 @@ async function read(response: Response, entry: Entry, controller: AbortControlle
 const reported = (value: unknown): Status =>
   (["Running", "Finished", "Failed", "Stopped"] as const).find((status) => status === value) || "Unknown";
 
+const noted = (item: any): Noted => ({
+  id: text(item?.id), version: Number(item?.version), title: text(item?.title), status: text(item?.status),
+  decisions: list(item?.decisions).map(text).filter(Boolean), results: text(item?.results),
+  questions: list(item?.questions).map(text).filter(Boolean),
+});
+
 function apply(event: any, entry: Entry) {
   const run = entry.runs.find((r) => r.id === (event.type === "run" ? event.id : event.runId));
   if (event.type === "run") {
@@ -315,6 +341,14 @@ function apply(event: any, entry: Entry) {
         text: text(fact?.text), refs: list(fact?.refs).map(text).filter(Boolean), supported: fact?.supported === true,
       })),
       unknown: list(event.unknown).map(text).filter(Boolean),
+    };
+  } else if (event.type === "notes") {
+    const { objective } = event;
+    entry.notes = {
+      objective: objective ? { ...noted(objective), description: text(objective.description), criteria: text(objective.criteria) } : undefined,
+      tasks: list(event.tasks).map((task) => ({ ...noted(task), latest: Number(task?.latest?.version) || undefined })),
+      truncated: event.truncated === true,
+      reason: text(event.reason),
     };
   } else if (event.type === "work") {
     entry.work = {
@@ -367,7 +401,7 @@ export function evidenceOf(entry: Entry) {
   return at.toLocaleDateString("en-CA") + " · Chat answer from " + run.id + "\n" + entry.answer.summary;
 }
 
-export async function saveEvidence(entry: Entry, item: Work) {
+export async function saveEvidence(key: string, entry: Entry, item: Work) {
   const added = evidenceOf(entry);
   if (!added || entry.evidence?.state === "saving" || entry.evidence?.state === "saved") return;
   const run = rootRun(entry)!;
@@ -392,13 +426,62 @@ export async function saveEvidence(entry: Entry, item: Work) {
       const event = work.activity.find((a) => a.requestId === requestId);
       const now = [...work.tasks, ...work.objectives].find((w) => w.id === item.id);
       if (!event && response.ok) throw Error();
-      entry.evidence = event ? { state: "saved", text: "Saved to " + item.id + " as v" + event.item.version + "." }
+      entry.evidence = event ? { state: "saved", text: "Saved to " + item.id + " as v" + event.item.version + ".", version: event.item.version }
         : { state: "changed", text: item.id + " changed to v" + now?.version + ", so nothing was saved. Review it, then save again." };
     } else entry.evidence = { state: "failed", text: "Not saved. " + (text(result?.error) || "Atlas answered " + response.status) + "." };
   } catch {
     entry.evidence = { state: "failed", text: "The save was not confirmed. Save again to check. It is added only once." };
   }
-  said = { key: item.id, text: entry.evidence.text };
+  said = { key, text: entry.evidence.text };
+  changed();
+  if (work) announceWork(work);
+}
+
+/* ---------- notes ---------- */
+
+/** The last attempt to move an objective to a newer version of a task, by "OBJ-1/T-2". */
+export const adoptions = new Map<string, { busy: boolean; done: boolean; text: string }>();
+
+/** Point one link of an objective at the task's current version. Everything else stays. */
+export async function adopt(key: string, objective: Work, task: Work) {
+  const id = objective.id + "/" + task.id;
+  const before = objective.links.find((link) => link.taskId === task.id);
+  if (!before || before.version >= task.version || adoptions.get(id)?.busy) return;
+  // The same change to the same version always has the same ID, so Atlas applies it once.
+  const requestId = ["chat-link", objective.id, "v" + objective.version, task.id, "v" + task.version].join("-");
+  adoptions.set(id, { busy: true, done: false, text: "" });
+  changed();
+  let work: Workspace | undefined;
+  let done = false;
+  let result = "The change was not confirmed. Try again to check. It is made only once.";
+  try {
+    const response = await fetch("/api/work", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        requestId, actor: "Explorer", kind: "objective", expected: objective.version,
+        summary: "Use " + task.id + " at v" + task.version + " instead of v" + before.version,
+        item: {
+          id: objective.id,
+          links: objective.links.map((link) => (link === before ? { ...link, version: task.version } : link)),
+        },
+      }),
+    });
+    const body = await response.json();
+    if (response.ok) {
+      const event = (body as Workspace).activity.find((a) => a.requestId === requestId);
+      if (!event) throw Error();
+      work = body;
+      done = true;
+      result = objective.id + " is now v" + event.item.version + " and uses " + task.id + " at v" + task.version +
+        " instead of v" + before.version + ". Nothing else changed.";
+    } else if (response.status === 409) {
+      work = await readWork();
+      const now = work.objectives.find((o) => o.id === objective.id);
+      result = objective.id + " changed to v" + now?.version + ", so this was not applied. Review it, then try again.";
+    } else result = "Not changed. " + (text(body?.error) || "Atlas answered " + response.status) + ".";
+  } catch { /* The result already says it was not confirmed. */ }
+  adoptions.set(id, { busy: false, done, text: result });
+  said = { key, text: result };
   changed();
   if (work) announceWork(work);
 }

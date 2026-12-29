@@ -74,6 +74,14 @@
 :is(.chat, .work-runs) .chat-subs { list-style: none; margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid #c9dbf2; }
 .chat .chat-created { list-style: none; padding: 0; }
 .chat .chat-created li a { font-weight: 600; }
+.chat-notes { margin-top: 8px; font-size: 12px; }
+.chat-notes summary { color: var(--dim); cursor: pointer; }
+.chat-notes > div { max-height: 300px; overflow: auto; margin-top: 6px; padding: 2px 10px 6px; background: #f4f8ff; }
+.chat-notes li small { display: inline; }
+.chat .chat-lines { white-space: pre-line; }
+.chat-newer { margin: 8px 0; padding-left: 10px; border-left: 3px solid #70a6f2; }
+.chat-newer button { font-size: 12px; padding: 5px 10px; }
+.chat-newer p > svg { width: 14px; height: 14px; vertical-align: -2px; }
 .chat-evidence { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); }
 .chat-evidence button { font-size: 12px; padding: 5px 10px; }
 .chat-evidence p > svg { width: 14px; height: 14px; vertical-align: -2px; }

@@ -43,6 +43,11 @@ export type Workspace = {
 export const workId = /^(T|OBJ)-\d+$/;
 export const workPath = (id: string) => (id.startsWith("OBJ-") ? "#tasks/" : "#tasks/backlog/") + id;
 
+/** A chat on a work item. A task opened under an objective has its own, such as OBJ-1/T-2. */
+export const workChat = /^(OBJ-\d+\/)?(T|OBJ)-\d+$/;
+export const itemOf = (key: string) => key.slice(key.indexOf("/") + 1);
+export const objectiveOf = (key: string) => (key.includes("/") ? key.slice(0, key.indexOf("/")) : "");
+
 /** The task or objective a Tasks address opens. */
 export function openWork(hash: string, data?: Workspace) {
   const [, scope, taskId] = hash.split("/");
