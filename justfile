@@ -48,7 +48,7 @@ test-blueprints:
     #!/bin/sh
     set -eu
     export COMPOSE_PROJECT_NAME=blueprint-test-$$-$(date +%s) PORT=0
-    trap 'docker compose down -v' EXIT
+    trap 'docker compose --profile tools down -v' EXIT
     just up
     docker compose run --rm -T -e ISOLATED_BLUEPRINT_TEST=1 browser sh -ec 'npm ci --no-audit && node unified-blueprint-check.cjs'
     docker compose restart api
