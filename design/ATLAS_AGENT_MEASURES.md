@@ -52,7 +52,7 @@ For each rate report numerator / known eligible denominator, unknown count and r
 
 Most groups hold one call, so these numbers can show a repeat failure but cannot rank clients, models or effort. The repeat also comes from one case, commit and day, with three different inputs.
 
-T-84 repeated the desktop case with eight live Claude calls per prompt, split between Product and Challenger. Version 1 was fenced in 8 of 8. Version 2, which asks for a bare array, was fenced in 0 of 8. Decisions and quotes passed in all 16. Codex has not been run on version 2.
+T-84 repeated the desktop case with eight live Claude calls per prompt, split between Product and Challenger. Version 1 was fenced in 8 of 8. Version 2, which asks for a bare array, was fenced in 0 of 8. Decisions and quotes passed in all 16. One Codex call per role on version 2 also returned a bare array and passed every check.
 
 ## When to ask the specialist
 
