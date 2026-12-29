@@ -10,6 +10,8 @@ const ago = (minutes) => new Date(Date.parse(now) - minutes * 60000).toISOString
 const use = (name, sessions, withTokens, inputTokens, withTime = sessions, extra = {}) => ({
   name, sessions, withTokens, withTime, inputTokens, cachedTokens: 0, outputTokens: 0, seconds: withTime * 600, ...extra,
 });
+const run = (id, status, fields = {}) => ({ id, recorder: "helper", client: "claude", agent: "atlas_engineer", parentRunId: "",
+  workedOn: [], status, startedAt: ago(12), endedAt: status === "Running" ? "" : ago(60), ...fields });
 const full = () => ({
   now, days: 7,
   work: {
@@ -22,6 +24,15 @@ const full = () => ({
       { id: "OBJ-90", title: "Example objective with a much longer title that has to wrap on a narrow screen without hiding progress", status: "In progress", done: 5, total: 8, blocked: ["T-901"] },
       { id: "OBJ-91", title: "Later objective", status: "Backlog", done: 0, total: 0, blocked: [] },
     ],
+  },
+  runs: {
+    readAt: now, ended: { Finished: 5, Failed: 1, Stopped: 1 },
+    running: [
+      run("RUN-12", "Running", { agent: "", parentRunId: "RUN-11", workedOn: [{ id: "T-904", version: 1 }] }),
+      run("RUN-11", "Running", { workedOn: [{ id: "T-903", version: 2 }, { id: "OBJ-90", version: 1 }] }),
+      run("RUN-10", "Running", { recorder: "session", client: "codex", agent: "atlas_test" }),
+    ],
+    recent: ["Finished", "Failed", "Stopped", "Finished", "Finished"].map((status, i) => run("RUN-" + (9 - i), status)),
   },
   sessions: {
     readAt: ago(4), recorded: 24, withTokens: 20, withTime: 24, inputTokens: 4120000, cachedTokens: 2884000, outputTokens: 80000, seconds: 15800,
@@ -71,6 +82,9 @@ async function verify() {
     const done = await task("Agree the scope", { status: "Done", criteria: "Agreed", evidence: "Agreed" });
     const goal = await save("objective", { title: "Pilot " + tag, team: "Development", priority: "Normal", status: "In progress",
       links: [asked, waiting, done].map((taskId) => ({ taskId, version: 1 })) });
+    const started = await page.request.post(base + "/api/runs", { data: { requestId: randomUUID(), expected: 0,
+      run: { recorder: "session", client: "codex", agent: "atlas_discovery", workedOn: [{ id: waiting, version: 1 }] } } });
+    expect(started.ok()).toBe(true);
     await page.goto(base + "/#tasks");
     const summary = await (await page.request.get(base + "/api/work/summary")).json();
     const question = card("Needs you").getByRole("link").filter({ hasText: tag });
@@ -78,6 +92,12 @@ async function verify() {
     await expect(question).toContainText("Holds up 1 task");
     await expect(card("Moving and stuck").getByRole("link").filter({ hasText: goal })).toContainText("1 of 3 done");
     await expect(card("Moving and stuck")).toContainText("Blocked: " + asked);
+    const live = card("Running agents").locator("li").filter({ hasText: (await started.json()).run.id });
+    await expect(live).toContainText("atlas_discovery");
+    await expect(live).toContainText("Codex · Reported by the session");
+    await expect(live).toContainText("Run the pilot " + tag);
+    await expect(live).toContainText("Started just now");
+    await expect(live.getByRole("link")).toHaveAttribute("href", "#tasks/backlog/" + waiting);
     expect(summary.work.states.Waiting).toBeGreaterThan(0);
     for (const state of ["Blocked", "Waiting", "Not started", "Verification"]) {
       const count = summary.work.states[state] ?? 0;
@@ -118,6 +138,18 @@ async function verify() {
     await expect(card("Capacity left")).toContainText("15% left · Low");
     await expect(card("Capacity left")).toContainText("100% left");
     await expect(card("Capacity left")).not.toContainText("just dev limits");
+    const agents = card("Running agents");
+    const badges = agents.locator("ul").first().locator(".work-state");
+    await expect(agents.getByRole("heading")).toHaveText("Running agents · 3");
+    await expect(badges).toHaveText(["Status unknown", "Status unknown", "Running"]);
+    await expect(agents).toContainText("Unidentified specialist");
+    await expect(agents).toContainText("Specialist for RUN-11");
+    await expect(agents).toContainText("runs with status unknown may have ended");
+    await expect(agents).toContainText("Nothing confirms that a run reported by its session");
+    await agents.locator("summary").press("Enter");
+    await expect(agents.locator("summary")).toHaveText("Ended in 7 days · 5 finished · 1 failed · 1 stopped");
+    await expect(agents.locator("details .work-state")).toHaveText(["Finished", "Failed", "Stopped", "Finished", "Finished"]);
+    await expect(agents.locator("details time").first()).toHaveText("Ended 1 h ago");
     const usage = card("Usage, last 7 days");
     await expect(usage.locator(".ov-totals")).toContainText("4.2M");
     await expect(usage.locator(".ov-totals")).toContainText("20 of 24 sessions reported this");
@@ -145,11 +177,24 @@ async function verify() {
       expect(await usage.locator("thead tr").evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(40);
       expect(await view.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
       if (shots) {
-        await page.setViewportSize({ width, height: width === 390 ? 2300 : 1500 });
+        await page.setViewportSize({ width, height: width === 390 ? 3300 : 1900 });
         await page.screenshot({ path: shots + "/full-" + width + ".png" });
       }
     }
     await page.setViewportSize({ width: 1380, height: 910 });
+
+    // A connected helper vouches for the runs it started. Losing it makes them unknown again.
+    let connected = true;
+    await page.route("http://127.0.0.1:9/status", (route) => connected ? route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" }, json: { clients: { claude: { available: true } }, canCreateWork: true },
+    }) : route.abort());
+    await page.goto(base + "/#chat=9." + "c0ffee".repeat(10) + "abcd");
+    await page.goto(base + "/#tasks");
+    await expect(badges).toHaveText(["Running", "Running", "Running"]);
+    await expect(agents).not.toContainText("may have ended");
+    connected = false;
+    await page.reload();
+    await expect(badges).toHaveText(["Status unknown", "Status unknown", "Running"]);
 
     // Old readings say so. A window that has reset is unknown, never full or empty.
     const old = full();
@@ -174,11 +219,16 @@ async function verify() {
     const empty = full();
     empty.work = { readAt: now, open: 0, states: {}, completed: 0, needsUser: [], objectives: [] };
     Object.assign(empty.sessions, { recorded: 0, withTokens: 0, withTime: 0, task: [], role: [], client: [] });
+    empty.runs = { readAt: now, running: [], ended: { Finished: 0, Failed: 0, Stopped: 0 }, recent: [] };
     await show(empty);
+    await expect(agents).toContainText("No agents recorded as running");
+    await expect(agents.locator("details")).toHaveCount(0);
     await expect(view).toContainText("Nothing is marked as needing you");
     await expect(view).toContainText("No open work");
     await expect(view).toContainText("No sessions recorded");
     if (shots) await page.screenshot({ path: shots + "/empty.png" });
+    await show({ ...full(), runs: undefined });
+    await expect(agents).toContainText("does not list runs");
     await show({ ...full(), sessions: null, limits: null, sessionsGap: "unavailable" });
     await expect(card("Capacity left")).toContainText("did not answer");
     await expect(usage).toContainText("just dev-graph-up");
@@ -195,7 +245,7 @@ async function verify() {
     await expect(view.getByRole("alert")).toContainText("Try refreshing");
     await expect(view.locator(".ov-card")).toHaveCount(0);
     expect(errors).toEqual([]);
-    console.log("Overview passed for saved work, gaps, stale, empty and failed readings, keyboard use and three widths.");
+    console.log("Overview passed for saved work, run states, gaps, stale, empty and failed readings, keyboard use and three widths.");
   } finally {
     await browser.close();
   }

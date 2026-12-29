@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
@@ -17,6 +18,7 @@ type workSummary struct {
 	Now      time.Time        `json:"now"`
 	Days     int              `json:"days"`
 	Work     workMeasures     `json:"work"`
+	Runs     runMeasures      `json:"runs"`
 	Sessions *sessionMeasures `json:"sessions"`
 	Limits   []clientLimits   `json:"limits"`
 	// Why sessions and limits are null: "off" or "unavailable".
@@ -74,6 +76,27 @@ type sessionMeasures struct {
 	Task   []usageGroup `json:"task"`
 	Role   []usageGroup `json:"role"`
 	Client []usageGroup `json:"client"`
+}
+
+// Agent runs as recorded. Only the page knows whether the chat helper that
+// watches a run is connected, so it decides when Running is unknown.
+type runMeasures struct {
+	ReadAt  time.Time      `json:"readAt"`
+	Running []runState     `json:"running"` // Newest first.
+	Ended   map[string]int `json:"ended"`   // By status, for runs that ended in the period.
+	Recent  []runState     `json:"recent"`  // The latest five of those.
+}
+
+type runState struct {
+	ID          string     `json:"id"`
+	Recorder    string     `json:"recorder"`
+	Client      string     `json:"client"`
+	Agent       string     `json:"agent"`
+	ParentRunID string     `json:"parentRunId"`
+	WorkedOn    []workedOn `json:"workedOn"`
+	Status      string     `json:"status"`
+	StartedAt   string     `json:"startedAt"`
+	EndedAt     string     `json:"endedAt"`
 }
 
 // Account-wide limits. They include work outside Atlas and never join its usage.
@@ -197,6 +220,32 @@ func summarizeWork(board workBoard, now time.Time, days int) workMeasures {
 		out.Objectives = append(out.Objectives, progress)
 	}
 	return out
+}
+
+func loadRuns(ctx context.Context, tx pgx.Tx, now time.Time, days int) (runMeasures, error) {
+	out := runMeasures{ReadAt: now, Running: []runState{}, Ended: map[string]int{"Finished": 0, "Failed": 0, "Stopped": 0}, Recent: []runState{}}
+	rows, err := tx.Query(ctx, `SELECT body FROM atlas_runs
+		WHERE body->>'status' = 'Running' OR NULLIF(body->>'endedAt', '')::timestamptz > $1
+		ORDER BY NULLIF(body->>'endedAt', '')::timestamptz DESC NULLS FIRST, length(id) DESC, id DESC`, now.AddDate(0, 0, -days))
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var run runState
+		if err := rows.Scan(&run); err != nil {
+			return out, err
+		}
+		if run.Status == "Running" {
+			out.Running = append(out.Running, run)
+			continue
+		}
+		out.Ended[run.Status]++
+		if len(out.Recent) < 5 {
+			out.Recent = append(out.Recent, run)
+		}
+	}
+	return out, rows.Err()
 }
 
 func (u *usage) add(other usage) {
@@ -397,6 +446,13 @@ func (api *atlasAPI) summaryAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	body := workSummary{Now: now, Days: days, Work: summarizeWork(board, now, days), SessionsGap: "off"}
+	if err := api.store.runSnapshot(ctx, func(tx pgx.Tx) (err error) {
+		body.Runs, err = loadRuns(ctx, tx, now, days)
+		return err
+	}); err != nil {
+		writeWork(ctx, w, nil, err, "Agent runs unavailable")
+		return
+	}
 	if api.development != nil {
 		body.SessionsGap = ""
 		var limits []devLimit

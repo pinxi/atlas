@@ -1,6 +1,6 @@
 # Dashboard measures
 
-The user agreed these on 2026-12-29 under T-99. OBJ-107 builds the page in Tasks. It covers Atlas development only, apart from account-wide client limits. `GET /api/work/summary` supplies the Tasks, session and limit measures. The Tasks **Overview** tab at `#tasks` shows them. Running agents are not built yet.
+The user agreed these on 2026-12-29 under T-99. OBJ-107 builds the page in Tasks. It covers Atlas development only, apart from account-wide client limits. `GET /api/work/summary` supplies the Tasks, session and limit measures. The Tasks **Overview** tab at `#tasks` shows them.
 
 ## Questions, in page order
 
@@ -26,7 +26,7 @@ The [Tasks guide](TASKS_API.md#start-and-resume) gives agents this rule. The use
 | Objective progress | Linked tasks Done / linked tasks not Cancelled, by live status | Tasks | Done does not prove quality |
 | Moving or stuck | Open tasks by status. Waiting means an unfinished prerequisite | Tasks | Depends on agents updating Tasks |
 | Completed | Tasks that reached Done in the period | Tasks activity | A count, not effort |
-| Running agents | Run records with status Running | [Run records](AGENT_RUN_RECORD.md) | Status unknown while the helper is disconnected. Desktop sessions are missing until T-91 |
+| Running agents | Run records with status Running. Those ended in the period are counted by outcome | [Run records](AGENT_RUN_RECORD.md) | Status unknown for a helper run while this page has no helper. Nothing confirms a run that its own session reported. Agents that record no run are missing |
 | Tokens | Input plus output, with cached tokens shown separately | [Recorded sessions](DEVELOPMENT_STACK.md) | Recorded sessions only |
 | Time | First to last recorded event in a session | Recorded sessions | Elapsed time, not working time. Parallel sessions overlap |
 
@@ -36,9 +36,10 @@ The [Tasks guide](TASKS_API.md#start-and-resume) gives agents this rule. The use
 
 ## Read the summary
 
-`GET /api/work/summary?days=7` returns `work`, `sessions` and `limits` with the time each was read. `days` accepts 1 to 90. It stores nothing.
+`GET /api/work/summary?days=7` returns `work`, `runs`, `sessions` and `limits` with the time each was read. `days` accepts 1 to 90. It stores nothing.
 
 - `work` comes from Tasks. `states` splits open tasks once each. Backlog and Ready become Waiting or Not started. `completed` counts a reopened task once.
+- `runs` lists every `running` record, counts those `ended` in the period by status and gives the latest five as `recent`. It leaves out results and session references.
 - `sessions` comes from the [development graph](DEVELOPMENT_STACK.md) when `ATLAS_DEV_GRAPH` is set. Otherwise it and `limits` are null and `sessionsGap` says `off` or `unavailable`. Tasks still answer.
 - `readAt` for sessions is the graph's last refresh. `just dev refresh` or `just trace` updates it. Atlas and `just dev sessions` do not.
 - A session that reported no request has unknown tokens. One known only from a task link or a graph query also has unknown time. `withTokens` and `withTime` count the measured sessions.
@@ -48,5 +49,3 @@ The [Tasks guide](TASKS_API.md#start-and-resume) gives agents this rule. The use
 ## Left out
 
 The user removed cost. Acceptance, rework, rankings and trends wait for enough evidence under the [agent measures](ATLAS_AGENT_MEASURES.md).
-
-`GET /api/runs` needs an ID or an item, so listing every running agent needs an API addition in T-105.

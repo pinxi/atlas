@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
+import { Badge } from "./ChatPanel";
+import { helper, useChat } from "./chat";
 import { workPath, type Workspace } from "./work";
 import "./overview.css";
 
@@ -10,6 +12,11 @@ type Use = {
 type Group = Use & { name: string; title?: string; sessions: number; shared?: number };
 const groupings = ["task", "role", "client"] as const;
 type By = (typeof groupings)[number];
+type RunState = {
+  id: string; recorder: string; client: string; agent: string; parentRunId: string;
+  workedOn: { id: string; version: number }[];
+  status: "Running" | "Finished" | "Failed" | "Stopped"; startedAt: string; endedAt: string;
+};
 type Summary = {
   now: string;
   days: number;
@@ -18,6 +25,7 @@ type Summary = {
     needsUser: { id: string; title: string; question: string; holding: number; since: string }[];
     objectives: { id: string; title: string; status: string; done: number; total: number; blocked: string[] }[];
   };
+  runs?: { readAt: string; running: RunState[]; ended: Record<string, number>; recent: RunState[] }; // An older API has none.
   sessions: (Use & { readAt: string; recorded: number } & Record<By, Group[]>) | null;
   limits: {
     client: string; readAt: string | null;
@@ -117,6 +125,60 @@ function Capacity({ data, now }: { data: Summary; now: number }) {
       <p className="ov-note">
         Your whole account, including work outside Atlas.
         {refresh && <> For current limits run <code>just dev limits</code>, then refresh.</>}
+      </p>
+    </Card>
+  );
+}
+
+function Running({ data, work, now }: { data: Summary; work: Workspace; now: number }) {
+  useChat();
+  const { runs } = data;
+  if (!runs) return (
+    <Card title="Running agents" wide>
+      <None title="Not available">This Atlas API does not list runs. Update it to see them here.</None>
+    </Card>
+  );
+  // Only the helper knows whether a run it started is still going.
+  const unsure = (run: RunState) => run.status === "Running" && run.recorder === "helper" && helper.state !== "ready";
+  const row = (run: RunState) => (
+    <li key={run.id}>
+      <Badge status={unsure(run) ? "Unknown" : run.status} />
+      <div>
+        <strong>{run.agent || (run.parentRunId ? "Unidentified specialist" : "Unidentified agent")}</strong>
+        <small>
+          {[run.id, clients[run.client] ?? run.client, run.parentRunId && "Specialist for " + run.parentRunId,
+            run.recorder === "session" && "Reported by the session"].filter(Boolean).join(" · ")}
+        </small>
+        <small>
+          {!run.workedOn.length && "No linked task"}
+          {run.workedOn.map(({ id }, i) => (
+            <span key={id}>{i > 0 && " · "}<a href={workPath(id)}>{id}</a> {
+              [...work.tasks, ...work.objectives].find((item) => item.id === id)?.title}</span>
+          ))}
+        </small>
+      </div>
+      <time dateTime={run.endedAt || run.startedAt} title={new Date(run.endedAt || run.startedAt).toLocaleString()}>
+        {run.endedAt ? "Ended " : "Started "}{ago(now - Date.parse(run.endedAt || run.startedAt))}
+      </time>
+    </li>
+  );
+  const ended = Object.values(runs.ended).reduce((sum, n) => sum + n, 0);
+  return (
+    <Card title="Running agents" count={runs.running.length} wide meta={<Age source="Run records" at={runs.readAt} now={now} />}>
+      {runs.running.length ? <ul className="ov-runs">{runs.running.map(row)}</ul>
+        : <None title="No agents recorded as running">Runs started from chat, or recorded by a session, appear here.</None>}
+      {ended > 0 && (
+        <details className="ov-ended">
+          <summary>Ended in {data.days} days · {["Finished", "Failed", "Stopped"].map((status) =>
+            runs.ended[status] + " " + status.toLowerCase()).join(" · ")}</summary>
+          <ul className="ov-runs">{runs.recent.map(row)}</ul>
+          {ended > runs.recent.length && <small>Showing the latest {runs.recent.length}.</small>}
+        </details>
+      )}
+      <p className="ov-note">
+        {runs.running.some(unsure) && "The chat helper is not connected, so runs with status unknown may have ended. "}
+        {runs.running.some((run) => run.recorder === "session") && "Nothing confirms that a run reported by its session is still going. "}
+        Agents that record no run are missing.
       </p>
     </Card>
   );
@@ -261,9 +323,7 @@ export function Overview({ work, filter }: { work: Workspace; filter: (status: s
             </p>
           </>}
         </Card>
-        <Card title="Running agents" wide>
-          <None title="Not available yet">Atlas cannot list running agents yet. Open a task or objective to see its saved runs.</None>
-        </Card>
+        <Running data={data} work={work} now={now} />
         <Usage data={data} now={now} />
       </div>
     </>
