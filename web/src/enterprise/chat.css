@@ -19,7 +19,7 @@
 .chat h3 { margin: 12px 0 4px; color: var(--dim); }
 .chat ul { margin: 4px 0; padding-left: 18px; }
 .chat li { margin: 5px 0; }
-.chat li a { display: inline; border: 0; padding: 0; background: none; color: var(--accent); text-decoration: underline; }
+.chat :is(li, p) a { display: inline; border: 0; padding: 0; background: none; color: var(--accent); text-decoration: underline; }
 .chat .task-heading h2 {
   flex: 1;
   min-width: 0;

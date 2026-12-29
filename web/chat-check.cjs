@@ -62,7 +62,7 @@ function fakeAtlas() {
 
 // The question decides what the helper does.
 function fakeHelper() {
-  const state = { canCreateWork: false, resumes: true, atlas: fakeAtlas(), runs: 0, requests: [], live: new Map(), closed: [], reject: false };
+  const state = { canCreateWork: false, runCanCreate: false, lateStop: false, resumes: true, atlas: fakeAtlas(), runs: 0, requests: [], live: new Map(), closed: [], reject: false };
   const server = http.createServer(async (request, response) => {
     const headers = {
       "Access-Control-Allow-Origin": request.headers.origin || "",
@@ -87,6 +87,13 @@ function fakeHelper() {
       } });
     }
     const stopping = /^\/runs\/(RUN-\d+)\/stop$/.exec(request.url);
+    if (stopping && state.lateStop) {
+      state.saving();
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      state.live.get(stopping[1])("Finished", "Answered", { summary: "Done.", known: [], unknown: [] },
+        { items: [state.atlas.add("task", { title: "Saved despite Stop" })] });
+      return reply(200, { id: stopping[1], status: "Finished", result: "Answered" });
+    }
     if (stopping) {
       state.live.get(stopping[1])("Stopped", "Stopped on request");
       return reply(200, { id: stopping[1], status: "Stopped", result: "Stopped on request" });
@@ -99,6 +106,7 @@ function fakeHelper() {
       type: "run", id, parentRunId, continuesRunId: "", client: "claude", agent, status, result,
       startedAt: "2026-01-02T18:04:05Z", endedAt: "", model: "", requestedModel: "", requestedEffort: "", version: 1,
       workedOn: item ? [{ id: item.id, version: item.version }] : [],
+      ...(parentRunId ? {} : { canCreateWork: state.runCanCreate }),
       ...(body.continuesRunId ? { resumed: state.resumes } : {}),
     });
     const root = "RUN-" + ++state.runs;
@@ -112,12 +120,13 @@ function fakeHelper() {
     const end = (status, result, answer, work) => {
       for (const [id, agent] of children) send(run(id, root, agent, status, status === "Finished" ? "Returned findings to the orchestrator" : "End not observed"));
       if (answer) send({ type: "answer", runId: root, sequence: state.sequence, ...answer });
-      if (work) send({ type: "work", runId: root, error: "", ...work });
+      if (work) send({ type: "work", runId: root, error: "", unconfirmed: false, ...work });
       send(run(root, "", "atlas_orchestrator", status, result));
       send({ type: "end", runId: root, status, result });
       response.end();
     };
     state.live.set(root, end);
+    state.saving = () => send({ type: "activity", runId: root, text: "Saving to the backlog" });
     response.on("close", () => state.closed.push(root));
     send({ type: "heartbeat" });
     send(run(root, "", "atlas_orchestrator", "Running"));
@@ -140,6 +149,22 @@ function fakeHelper() {
       const first = make(1, "task", "Part one");
       return end("Finished", "Answered", short, first.created
         ? { items: [first], error: "Atlas stopped answering before the second task was saved" } : { items: [first, make(2, "task", "Part two")] });
+    }
+    if (body.question === "add unconfirmed") return end("Finished", "Answered", short, { items: [], unconfirmed: true,
+      error: "Atlas did not confirm the save" });
+    if (body.question === "add some unconfirmed") return end("Finished", "Answered", short, { unconfirmed: true,
+      items: [make(1, "task", "Confirmed part")], error: "Atlas did not confirm the rest" });
+    if (body.question === "add after restart") {
+      return end("Finished", "Answered", short, { items: [{ ...make(1, "task", "Kept part"), created: false }],
+        error: "Saved 1 of 3 before the helper restarted. Ask for the missing ones by name." });
+    }
+    if (body.question === "save slowly") {
+      state.saving();
+      return state.finish = () => end("Finished", "Answered", short, { items: [make(1, "task", "Saved slowly")] });
+    }
+    if (body.question === "save then drop") {
+      state.saving();
+      return setTimeout(() => response.destroy(), 100);
     }
     if (body.question === "add nothing") return end("Finished", "Answered", short, { items: [], error: "The proposal had no criteria" });
     if (body.question === "add then drop") {
@@ -176,7 +201,7 @@ async function checkWork(browser) {
   const { state, server, port } = await fakeHelper();
   const { atlas } = state;
   try {
-    state.canCreateWork = true;
+    state.canCreateWork = state.runCanCreate = true;
     const page = await browser.newPage({ viewport: { width: 1380, height: 910 } });
     page.setDefaultTimeout(8000);
     const problems = [];
@@ -373,7 +398,9 @@ async function checkWork(browser) {
 
     // Partial failure: Retry reuses the request and completes it.
     await ask("add in parts");
-    await expect(task.last()).toContainText("Atlas stopped answering before the second task was saved");
+    const partly = card("Some work was not saved");
+    await expect(partly).toContainText("Atlas stopped answering before the second task was saved");
+    await expect(partly).toContainText("Part one");
     await shot("partial");
     await button("Retry").press("Enter");
     await expect(card("Work created").getByRole("listitem")).toHaveCount(2);
@@ -382,6 +409,52 @@ async function checkWork(browser) {
     expect(atlas.tasks.filter((t) => t.title.startsWith("Part "))).toHaveLength(2);
     await ask("add nothing");
     await expect(card("No work was saved")).toContainText("The proposal had no criteria");
+
+    // Atlas saved a task but its answer was lost. The page does not claim that nothing was saved.
+    await ask("add unconfirmed");
+    const unsure = card("Not confirmed");
+    await expect(unsure).toContainText("Atlas did not confirm the save");
+    await expect(unsure).toContainText("Check the backlog, or Retry. It won't create a second one.");
+    await expect(card("No work was saved")).toHaveCount(1);
+    await expect(live).toHaveText(/Saving was not confirmed\.$/);
+    await shot("not-confirmed");
+    await button("Retry").click();
+    await expect(unsure).toHaveCount(2);
+    expect(asked().at(-1)).toEqual(asked().at(-2));
+    await expect(unsure.last().getByRole("link", { name: "the backlog" })).toHaveAttribute("href", "#tasks/backlog");
+    await ask("add some unconfirmed");
+    await expect(card("Some work is not confirmed")).toContainText("Confirmed part");
+
+    // After a helper restart, the saved items do not read as the whole request.
+    await ask("add after restart");
+    await expect(partly.last()).toContainText("Saved 1 of 3 before the helper restarted. Ask for the missing ones by name.");
+    await expect(partly.last()).toContainText("Already created by this request");
+    await expect(card("Already created by this request")).toHaveCount(0);
+    await shot("after-restart");
+
+    // Stop has no effect once saving starts.
+    await ask("save slowly");
+    const active = card("Run Running");
+    await expect(active).toContainText("Saving to the backlog");
+    await expect(active).toContainText("Saving…");
+    await expect(button("Stop run")).toHaveCount(0);
+    await expect(chat).toContainText("New requests are unavailable until the work is saved.");
+    await expect(field).toBeFocused();
+    await shot("saving");
+    state.finish();
+    await expect(task.last()).toContainText("Saved slowly");
+    await expect(chat.getByText("Saving…")).toHaveCount(0);
+    state.lateStop = true;
+    await ask("hold");
+    await expect(active).toContainText("Unidentified specialist");
+    await button("Stop run").press("Enter");
+    await expect(active).toContainText("Saving…");
+    await expect(button("Stopping…")).toHaveCount(0);
+    await expect(task.last()).toContainText("Saved despite Stop");
+    await expect(chat).toContainText("Stop came too late. The run was already saving work.");
+    state.lateStop = false;
+    await ask("save then drop");
+    await expect(chat).toContainText("Work was being saved, so it may be in the backlog. Retry will not create a second one.");
 
     // The connection drops after the save.
     await ask("add then drop");
@@ -394,10 +467,10 @@ async function checkWork(browser) {
     expect(atlas.tasks.filter((t) => t.title === "Saved before the drop")).toHaveLength(1);
     // Editing makes a new request, even with the same words.
     await ask("drop");
-    await expect(card("Run status unknown")).toContainText("a task may have been created");
+    await expect(card("Run status unknown").last()).toContainText("a task may have been created");
     await button("Edit request").click();
     await field.press("Enter");
-    await expect(card("Run status unknown")).toHaveCount(2);
+    await expect(card("Run status unknown")).toHaveCount(3);
     expect(asked().at(-1).requestId).not.toBe(asked().at(-2).requestId);
 
     // Work created while a task view is already open.
@@ -413,6 +486,33 @@ async function checkWork(browser) {
     await expect(view.locator(".work-row").filter({ hasText: "Saved before the drop" })).toHaveCount(1);
     expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state])))
       .not.toMatch(/add|drop|Market Risk/);
+
+    // /status says no, but the run says it can create work. The run is right.
+    state.canCreateWork = false;
+    await page.reload();
+    await page.goto(base + "/#tasks/backlog/" + done);
+    await button("Open chat").click();
+    await expect(chat).toContainText("Chat reads the catalog and changes nothing.");
+    await button("Tell me about this").click();
+    await expect(field).toHaveAttribute("placeholder", "Ask or request work");
+    await expect(button("Save to evidence")).toBeVisible();
+    await ask("drop");
+    await expect(card("Run status unknown")).toContainText("a task may have been created");
+    // Losing the connection reads /status again. The run still counts.
+    await expect(field).toHaveAttribute("placeholder", "Ask or request work");
+    await page.goto(base + "/#tasks/backlog/" + one);
+    await expect(chat).toContainText("A request for work creates a task");
+    // The other way round: the run says it cannot.
+    state.runCanCreate = false;
+    state.canCreateWork = true;
+    await ask("drop");
+    await expect(card("Run status unknown")).toBeVisible();
+    await expect(card("Run status unknown")).not.toContainText("may have been created");
+    await button("Tell me about this").click();
+    await expect(answer).toBeVisible();
+    await expect(button("Save to evidence")).toHaveCount(0);
+    state.runCanCreate = true;
+    await page.goto(base + "/#tasks/backlog");
 
     // Narrow: the chat covers the task and gives focus back.
     await page.setViewportSize({ width: 390, height: 844 });

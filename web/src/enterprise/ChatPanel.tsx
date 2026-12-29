@@ -51,7 +51,8 @@ const progress = (run: Run) =>
   run.status === "Running" ? run.activity || "Working"
     : run.status === "Unknown" ? run.activity && "Last reported: " + run.activity : run.result;
 
-const maybeSaved = "If you asked for work, a task may have been created. Retry will not create a second one. An edited request could.";
+const maybeSaved = (entry: Entry) => (entry.saving ? "Work was being saved, so it may be in the backlog."
+  : "If you asked for work, a task may have been created.") + " Retry will not create a second one. An edited request could.";
 
 function Retry({ entry, chat, retry, edit }: { entry: Entry; chat: Chat; retry: () => void; edit: () => void }) {
   const why = blocked(chat);
@@ -81,7 +82,7 @@ function RunCard({ entry, actions }: { entry: Entry; actions: ReactNode }) {
           ended without an answer. {run && progress(run)}</p>
         : status === "Finished" ? entry.lost && !entry.active && <p>The connection to the helper was lost after the run finished.</p>
         : <p>{run ? progress(run) : "Starting"}</p>}
-      {!entry.active && entry.lost && entry.recorded && !entry.work && <p>{maybeSaved}</p>}
+      {!entry.active && entry.lost && entry.recorded !== false && !entry.work && <p>{maybeSaved(entry)}</p>}
       {entry.continues && run?.resumed !== undefined && (
         <small>{run.resumed ? "Continued from " + entry.continues + "."
           : "The session for " + entry.continues + " is not on this computer, so this started without it."}</small>
@@ -103,9 +104,11 @@ function RunCard({ entry, actions }: { entry: Entry; actions: ReactNode }) {
       {entry.stopError && <p className="work-warning"><CircleAlert />{entry.stopError}</p>}
       {entry.active && run && (
         <div className="chat-row chat-actions">
-          <button aria-disabled={entry.stopping} onClick={() => stop(entry)}>
-            <Square />{entry.stopping ? "Stopping…" : "Stop run"}
-          </button>
+          {entry.saving ? <span>Saving…</span> : (
+            <button aria-disabled={entry.stopping} onClick={() => stop(entry)}>
+              <Square />{entry.stopping ? "Stopping…" : "Stop run"}
+            </button>
+          )}
         </div>
       )}
       {(!entry.answer || (entry.lost && !entry.work)) && actions}
@@ -113,10 +116,13 @@ function RunCard({ entry, actions }: { entry: Entry; actions: ReactNode }) {
   );
 }
 
-function CreatedCard({ items, error, actions }: { items: Created[]; error: string; actions: ReactNode }) {
+function CreatedCard({ items, error, unconfirmed, actions }: {
+  items: Created[]; error: string; unconfirmed: boolean; actions: ReactNode;
+}) {
   // An objective is saved after its tasks but reads first.
   const list = [...items].sort((a, b) => +(b.kind === "objective") - +(a.kind === "objective"));
-  const heading = !list.length ? "No work was saved" : list.every((item) => !item.created)
+  const heading = unconfirmed ? (list.length ? "Some work is not confirmed" : "Not confirmed")
+    : !list.length ? "No work was saved" : error ? "Some work was not saved" : list.every((item) => !item.created)
     ? "Already created by this request" : list.length === 1 ? (list[0].kind === "objective" ? "Objective" : "Task") + " created" : "Work created";
   return (
     <div className="chat-card" role="group" aria-label={heading}>
@@ -130,18 +136,16 @@ function CreatedCard({ items, error, actions }: { items: Created[]; error: strin
                 <span className="work-state" data-status={item.status}>{item.status}</span>
               </div>
               <a href={workPath(item.id)}>{item.title}</a>
-              {!item.created && list.some((other) => other.created) && <small>Already created by this request</small>}
+              {!item.created && (error || unconfirmed || list.some((other) => other.created)) && <small>Already created by this request</small>}
             </li>
           ))}
         </ul>
       )}
       {list.length > 0 && list.every((item) => item.status === "Backlog") &&
         <p>Not started. Creating work does not run it or approve a change.</p>}
-      {error && <>
-        <p className="work-warning"><CircleAlert />{error}</p>
-        <p>Retry saves what is missing and does not repeat what is listed here.</p>
-        {actions}
-      </>}
+      {error && <p className="work-warning"><CircleAlert />{error}</p>}
+      {unconfirmed && <p>Check <a href="#tasks/backlog">the backlog</a>, or Retry. It won't create a second one.</p>}
+      {(error || unconfirmed) && actions}
     </div>
   );
 }

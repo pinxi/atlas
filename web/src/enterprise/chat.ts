@@ -32,11 +32,13 @@ export type Entry = {
   stopping: boolean;
   runs: Run[];
   answer?: Answer;
-  work?: { items: Created[]; error: string };
+  work?: { items: Created[]; error: string; unconfirmed: boolean };
+  /** The helper is saving work, so Stop no longer has an effect. */
+  saving: boolean;
   /** The helper has not reported the end. Work may have been saved without the page hearing of it. */
   lost: boolean;
-  /** Atlas holds this run, so evidence can name it. */
-  recorded: boolean;
+  /** Atlas holds this run, so evidence can name it and work can be saved. Empty until the run says so. */
+  recorded?: boolean;
   evidence?: { state: "saving" | "saved" | "changed" | "failed"; text: string };
   refused?: string;
   stopError?: string;
@@ -73,6 +75,8 @@ export const useChat = () => useSyncExternalStore(subscribe, () => version);
 
 const saved = "atlas-chat";
 let connection: { port: number; token: string } | undefined;
+// The connection on which a run reported that it can create work. Its /status can lag behind.
+let creates: typeof connection;
 
 function parse(link: string | null) {
   const [, port, token] = /^(\d{1,5})\.([A-Za-z0-9_-]{16,200})$/.exec(link || "") || [];
@@ -153,7 +157,7 @@ export async function checkHelper() {
       const { clients, canCreateWork, workReason } = await response.json();
       next = {
         state: "ready", claude: client(clients?.claude), codex: client(clients?.codex),
-        canCreateWork: canCreateWork === true, workReason: text(workReason),
+        canCreateWork: canCreateWork === true || creates === used, workReason: text(workReason),
       };
     }
   } catch { /* Not reachable. */ }
@@ -193,7 +197,8 @@ export const rootRun = (entry: Entry) => entry.runs.find((run) => !run.parentRun
 export function blocked(chat: Chat) {
   if (helper.state === "checking") return "Connecting to the local helper.";
   if (helper.state !== "ready" || !helper.claude?.available) return "Chat is unavailable.";
-  return chat.entries.some((entry) => entry.active)
+  const entry = chat.entries.find((entry) => entry.active);
+  return entry?.saving ? "New requests are unavailable until the work is saved." : entry
     ? "New requests are unavailable while a run is in progress. Stop it or wait." : "";
 }
 
@@ -204,7 +209,7 @@ export async function ask(key: string, question: string, retry?: Entry) {
   const entry: Entry = {
     id: ++entries, requestId: retry?.requestId || newId(), continues: retry ? retry.continues : chat.continues?.id || "",
     question, active: true, stopping: false, runs: [],
-    lost: true, recorded: helper.canCreateWork === true,
+    lost: true, saving: false,
   };
   chat.entries.push(entry);
   chat.notice = "";
@@ -225,6 +230,7 @@ export async function ask(key: string, question: string, retry?: Entry) {
     }
   } catch { /* Whatever was not reported stays unknown. */ }
   controller.abort();
+  // Keep saving set when the connection is lost: the save may have gone through.
   entry.active = entry.stopping = false;
   for (const run of entry.runs) if (run.status === "Running") run.status = "Unknown";
   const status = entry.refused ? "Not started" : rootRun(entry)?.status || "Unknown";
@@ -239,14 +245,14 @@ export async function ask(key: string, question: string, retry?: Entry) {
   }[status] };
   changed();
   // Show the run on the open task, and any work saved before the connection was lost.
-  if (workId.test(key) || (entry.lost && entry.recorded)) announceWork();
+  if (workId.test(key) || (entry.lost && entry.recorded !== false)) announceWork();
 }
 
 function savedWork({ work }: Entry) {
   if (!work) return "";
   const made = work.items.filter((item) => item.created).map((item) => item.id);
   return (made.length ? " Created " + made.join(", ") + ", not started." : "") +
-    (work.error ? " Some work was not saved." : "");
+    (work.unconfirmed ? " Saving was not confirmed." : work.error ? " Some work was not saved." : "");
 }
 
 async function read(response: Response, entry: Entry, controller: AbortController) {
@@ -293,8 +299,14 @@ function apply(event: any, entry: Entry) {
     };
     if (run) Object.assign(run, next);
     else entry.runs.push(next);
+    if (!next.parentRunId && typeof event.canCreateWork === "boolean") {
+      entry.recorded = event.canCreateWork;
+      creates = event.canCreateWork ? connection : undefined;
+      if (helper.canCreateWork !== event.canCreateWork) helper = { ...helper, canCreateWork: event.canCreateWork, workReason: "" };
+    }
   } else if (event.type === "activity" && run) {
     run.activity = text(event.text);
+    if (!run.parentRunId && run.activity === "Saving to the backlog") entry.saving = true;
   } else if (event.type === "answer") {
     entry.answer = {
       sequence: Number(event.sequence),
@@ -311,6 +323,7 @@ function apply(event: any, entry: Entry) {
         created: item?.created === true,
       })),
       error: text(event.error),
+      unconfirmed: event.unconfirmed === true,
     };
     announceWork();
   } else if (event.type === "end") {
@@ -321,7 +334,7 @@ function apply(event: any, entry: Entry) {
 
 export async function stop(entry: Entry) {
   const run = rootRun(entry);
-  if (!run || !entry.active || entry.stopping) return;
+  if (!run || !entry.active || entry.stopping || entry.saving) return;
   entry.stopping = true;
   entry.stopError = "";
   changed();
@@ -333,7 +346,11 @@ export async function stop(entry: Entry) {
   } catch {
     error = "The helper did not answer";
   }
-  if (error) {
+  if (entry.saving) {
+    entry.stopping = false;
+    entry.stopError = "Stop came too late. The run was already saving work.";
+    changed();
+  } else if (error) {
     entry.stopping = false;
     entry.stopError = "Stop was not confirmed. " + error + ".";
     changed();
