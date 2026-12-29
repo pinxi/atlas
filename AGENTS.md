@@ -39,6 +39,8 @@ For a tool-free evidence review, use `scripts/atlas-agent challenger` as describ
 
 ## Develop and verify
 
+For development impact, use [atlas-graph](.ai/skills/atlas-graph/SKILL.md) to trace a file to Tasks, runs and checks. Verify the source revisions before routing work. Use [reviewed memory](design/AGENT_MEMORY.md) only after the blind pass. Current product principles take precedence.
+
 Ask Codex to “Use atlas_walkthrough to check Okta.” Follow the [walkthrough guide](walkthroughs/README.md). For a full walkthrough run `just walkthrough all` for Banking, Orders, Market Risk and Okta from a running local Atlas. Orders always creates its own disposable stack.
 
 - Follow [engineering guidance](design/ENGINEERING.md) and the [interface guide](design/DESIGN_SYSTEM.md). Prefer a focused check for the behavior changed.

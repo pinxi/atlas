@@ -53,7 +53,7 @@ The evaluation harness prepares both review packets offline. Only pass two accep
 
 ## Recovery
 
-The same check creates a native snapshot of the disposable atlas_memory instance and copies it to a temporary directory. It removes that instance and its anonymous volumes before starting a second container. The target must have no nodes. Leave its schema empty too, because creating indexes first makes Memgraph reject recovery. Copy the original snapshot filename, give the container's database user ownership of that copy and recover without FORCE. A fresh MCP client must recall the correction and the prior version must remain available through the history API.
+Run `scripts/check-agent-memory.py` without arguments in the pilot environment to check snapshot recovery. It copies the snapshot to a temporary directory and removes the original container and volumes. Recovery uses a fresh, empty instance with no indexes, preserves the filename and restores file ownership to the database user. A fresh MCP client must recall the correction and the history API must return the prior version.
 
 For an independent check, compare the running Explorer's sorted `.current` JSON before and after the run. Also compare the file names, sizes and modification times under the native Codex memories and Claude project memory directories without reading their content. The recovery fixture needs no connection to Atlas and no native client settings. Only its own Docker container IDs and temporary files are used for recovery and cleanup.
 
