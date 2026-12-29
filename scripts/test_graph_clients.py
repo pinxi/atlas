@@ -24,10 +24,20 @@ class Permissions(unittest.TestCase):
                 self.assertEqual(roles["test"], "Bash")
                 self.assertEqual(list(roles.values()).count("Bash"), 6)
 
-    def test_rejects_role_expansion(self):
+    def fixture(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         for folder in (".ai", ".codex/agents", ".claude/agents", ".agents/skills", ".claude/skills"):
             shutil.copytree(clients.ROOT / folder, root / folder, symlinks=True)
+        return root
+
+    def test_custom_route_preserves_builtin_permissions(self):
+        root = self.fixture()
+        with (root / ".ai/routing.toml").open("a") as routes:
+            routes.write('\ncustom = ["demo", "medium", "demo", "medium"]\n')
+        self.assertEqual(list(clients.policies(root)), list(clients.policies(clients.ROOT)))
+
+    def test_rejects_role_expansion(self):
+        root = self.fixture()
         for file, before, after in (
             (".codex/agents/atlas-challenger.toml", "shell_tool = false", "shell_tool = true"),
             (".claude/agents/atlas-challenger.md", "tools: []", "tools: Bash"),
