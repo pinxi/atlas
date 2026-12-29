@@ -168,6 +168,9 @@ def run(args):
 
 
 if __name__ == "__main__":
+    # Some desktop shells retain Git's count after filtering out its key pairs.
+    if "GIT_CONFIG_KEY_0" not in os.environ:
+        os.environ.pop("GIT_CONFIG_COUNT", None)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="HEAD", help="revision before the change")
     parser.add_argument("--full", action="store_true", help="sample all offline suites and integrate app edits")
