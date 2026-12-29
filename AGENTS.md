@@ -40,6 +40,8 @@ For an evidence review, use `scripts/atlas-agent challenger` as described in [th
 
 ## Develop and verify
 
+Before changing code, tests, UI, infrastructure, configuration, documentation, prompts, skills or agent definitions, resolve or create a matching Development task in [Tasks](design/TASKS_API.md) at `/api/work`. A standalone task suffices. Reuse the same task ID across retries, worktrees, delegated work and both clients, and record its scope, intended checks and cleanup. Skip this for read-only questions. If Tasks is unavailable, resume against an existing verifiable ID or defer new edits.
+
 Before each update, name the behavior at risk and the smallest credible check. Keep the [verification scope](design/TASKS_API.md#verification-scope) current as the diff changes. Run it on the final revision. Keep simple checks with the implementer. The runner cleans up its own disposable resources.
 
 Before editing, use [atlas-graph](.ai/skills/atlas-graph/SKILL.md) to find affected tasks, callers, checks and lessons from Git, Tasks and source. The development graph is optional. Verify the source revisions before routing work. Use [reviewed memory](design/AGENT_MEMORY.md) only after the blind pass. Current product principles take precedence.
