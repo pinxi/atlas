@@ -58,7 +58,6 @@ def inventory():
     return int(failed)
 
 
-
 GRAPH = "atlas-graph"
 SKILLS = {"codex": Path(".agents/skills"), "claude": Path(".claude/skills")}
 
@@ -152,6 +151,97 @@ def register(role, client, enable):
 
 
 
+def retired(role):
+    return definition(role).with_suffix(".md.retired")
+
+
+def role_files(role):
+    paths = [definition(role), retired(role)]
+    for client in CLIENTS:
+        path = client_path(role, client)
+        paths += [path, disabled(path)]
+    return paths
+
+
+def transition(role, action, new=None, dry_run=False, approved=False):
+    """Preview the same bounded set of edits that apply will perform."""
+    files = role_files(role)
+    routed = tomllib.loads(ROUTING.read_text())["roles"]
+    deleting = action == "delete"
+    source = retired(role) if deleting else definition(role)
+    if not source.is_file() or any(path.is_symlink() for path in files):
+        raise ValueError(f"Expected a regular {source}")
+    if new and (new in routed or any(path.exists() or path.is_symlink() for path in role_files(new))):
+        raise ValueError(f"Destination already in use: {new}")
+    references = re.compile(r"\batlas[_-]" + role + r"\b")
+    active = [Path("AGENTS.md"), Path("CLAUDE.md"), *Path(".ai/skills").glob("*/SKILL.md"),
+              *Path(".ai/policies").glob("*.md"), *DEFINITIONS.glob("*.md")]
+    for folder, suffix in CLIENTS.values():
+        active.extend(folder.glob(f"*{suffix}"))
+    for path in active:
+        if path not in files and references.search(path.read_text()):
+            raise ValueError(f"Review active reference in {path} before {action}")
+    changes = {}
+    if deleting:
+        if role in routed or definition(role).exists() or role in registered_roles():
+            raise ValueError("Cannot delete an active role")
+        if not approved and not dry_run:
+            raise ValueError("Deleting a retired role requires --approve-delete")
+        for path in files:
+            if path.exists():
+                changes[path] = None
+    else:
+        if retired(role).exists():
+            raise ValueError("Conflicting retired definition")
+        if role in routed:
+            target = ROUTING.read_text()
+            line = rf"(?m)^{role}\s*=.*\n?"
+            replacement = lambda m: m[0].replace(role, new, 1) if new else ""
+            changed, count = re.subn(line, replacement, target)
+            if count != 1 or set(tomllib.loads(changed)["roles"]) != (routed.keys() - {role}) | ({new} if new else set()):
+                raise ValueError("Review route before changing it")
+            changes[ROUTING] = changed
+        for client in CLIENTS:
+            validate_refs(role, client)
+            path = client_path(role, client)
+            off = disabled(path)
+            if path.exists() and off.exists():
+                raise ValueError(f"Duplicate registration for {client}")
+            if path.exists() or off.exists():
+                validate_native(role, client, path if path.exists() else off)
+        if new:
+            for old, dest in zip(files, role_files(new)):
+                if old.exists():
+                    changes[dest] = references.sub(lambda m: m[0][:6] + new, old.read_text())
+                    changes[old] = None
+        else:
+            changes[retired(role)] = source.read_text()
+            changes[source] = None
+            for client in CLIENTS:
+                path = client_path(role, client)
+                if path.exists():
+                    changes[disabled(path)] = path.read_text()
+                    changes[path] = None
+    before = {p: p.read_text() if p.exists() else None for p in changes}
+    for path, text in changes.items():
+        print("remove" if text is None else "write", path)
+    if dry_run:
+        return
+    try:
+        for path, text in changes.items():
+            if text is None:
+                path.unlink()
+            else:
+                path.write_text(text)
+    except BaseException:
+        for path, text in before.items():
+            if text is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_text(text)
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -169,6 +259,14 @@ def main():
             cmd.add_argument("purpose", nargs="?", default="")
         if action == "update":
             cmd.add_argument("file", type=Path)
+    for action in ("rename", "retire", "delete"):
+        cmd = commands.add_parser(action)
+        cmd.add_argument("role")
+        cmd.add_argument("--dry-run", action="store_true")
+        if action == "rename":
+            cmd.add_argument("new")
+        if action == "delete":
+            cmd.add_argument("--approve-delete", action="store_true")
     args = parser.parse_args()
     try:
         if args.action == "list":
@@ -181,8 +279,11 @@ def main():
             raise ValueError("Expected a regular role definition")
         if args.action in ("register", "unregister"):
             return register(role, args.client, args.action == "register")
+        if args.action in ("rename", "retire", "delete"):
+            return transition(role, args.action, getattr(args, "new", None), args.dry_run,
+                              getattr(args, "approve_delete", False))
         if args.action == "create":
-            if role in registered_roles() or role in tomllib.loads(ROUTING.read_text())["roles"]:
+            if retired(role).exists() or role in registered_roles() or role in tomllib.loads(ROUTING.read_text())["roles"]:
                 raise ValueError(f"Role already in use: {role}")
             title = role.replace("_", " ").title()
             purpose = args.purpose.strip() or "Describe the assigned responsibility before registration."

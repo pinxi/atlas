@@ -49,6 +49,18 @@ agent-unregister role client:
 agent-skill action client name:
     @python3 -B .ai/scripts/agents.py skill "$@"
 
+[positional-arguments]
+agent-rename role new *args:
+    @python3 -B .ai/scripts/agents.py rename "$@"
+
+[positional-arguments]
+agent-retire role *args:
+    @python3 -B .ai/scripts/agents.py retire "$@"
+
+[positional-arguments]
+agent-delete role *args:
+    @python3 -B .ai/scripts/agents.py delete "$@"
+
 # Inspect Tasks and local Git without starting or updating work.
 [positional-arguments]
 status *args:
