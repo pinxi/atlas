@@ -21,7 +21,10 @@ class Pilot(unittest.TestCase):
             stub = work / client
             stub.write_text(f"#!{sys.executable}\n" + """
 import json, sys
-packet = sys.stdin.read().splitlines()[-1]
+source = sys.stdin.read()
+assert "A required control with optional MFA wording" not in source + str(sys.argv)
+assert "Passing decision" not in source
+packet = source.splitlines()[-1]
 if sys.argv[1] == "exec":
     print(json.dumps(dict(type="item.completed", item=dict(type="agent_message", text=packet))))
     print(json.dumps(dict(type="turn.completed")))
@@ -32,35 +35,41 @@ else:
             for case in (1, 2, 3):
                 name = f"case-{case}.md"
                 for trial in (1, 2):
-                    result = run.review(client, case, trial)
-                    self.assertEqual((result["case"], result["pass"], result["provider"]),
-                                     (case, trial, client))
-                    packet = json.loads(result["verdict"])
-                    self.assertEqual(packet["question"], run.QUESTION +
+                    result = run.evaluate("challenger", str(case), client, True, trial == 2)
+                    self.assertEqual((result["case"], result["pass"], result["observed"]["provider"]),
+                                     (name, trial, client))
+                    packet = json.loads(result["answer"])
+                    self.assertEqual(packet["question"], run.CASES["challenger"]["question"] +
                                      ("\n\n" + run.LESSON if trial == 2 else ""))
                     artifacts = packet["artifacts"]
                     self.assertEqual(set(artifacts), {run.SCOPE, name})
                     self.assertEqual(artifacts[name], (run.HERE / name).read_text())
-                    self.assertEqual(run.LESSON in result["verdict"], trial == 2)
+                    self.assertEqual(run.LESSON in result["answer"], trial == 2)
                     for line in original.splitlines():
                         if line.startswith("|"):
                             keep, example, _ = line.rsplit("|", 2)
                             self.assertIn(keep + "|", artifacts[run.SCOPE])
                             if example != "---":
-                                self.assertNotIn(example.strip(), result["verdict"])
+                                self.assertNotIn(example.strip(), result["answer"])
                         elif line:
                             self.assertIn(line, artifacts[run.SCOPE])
-            blind = run.review(client, 4, 1)
-            informed = run.review(client, 4, 2)
+            blind = run.evaluate("challenger", "desktop", client, True)
+            informed = run.evaluate("challenger", "desktop", client, True, True)
             self.assertEqual(blind["case_sha256"], informed["case_sha256"])
             self.assertEqual(blind["scope_sha256"], informed["scope_sha256"])
-            first = json.loads(blind["verdict"])
-            second = json.loads(informed["verdict"])
+            first = json.loads(blind["answer"])
+            second = json.loads(informed["answer"])
             self.assertEqual(set(first["artifacts"]), {run.SCOPE, "desktop.md"})
             self.assertIn("Trusted desktop", first["artifacts"][run.SCOPE])
             self.assertEqual(second["artifacts"].pop(run.DESKTOP_LESSON),
                              (run.ROOT / run.DESKTOP_LESSON).read_text())
             self.assertEqual(first, second)
+            product = run.evaluate("product", "desktop", client, True)
+            self.assertEqual(json.loads(product["answer"]), first)
+            self.assertEqual(product["principle_revision"], run.digest(original))
+            self.assertEqual(product["missing_settings"], ["model", "effort"])
+            self.assertEqual(product["live_coverage"], 1)  # simulated helper success
+            self.assertEqual(product["verdict"], "failed")  # no structured decisions
             stub.unlink()
 
     def test_sources(self):
@@ -79,12 +88,56 @@ else:
             stub = Path(work) / "codex"
             stub.write_text("#!/bin/sh\necho private >&2\nexit 1\n")
             stub.chmod(0o700)
-            response = subprocess.run([sys.executable, run.__file__, "codex", "1", "1"],
-                                      env={"PATH": work}, capture_output=True, text=True)
+            response = subprocess.run([sys.executable, run.__file__, "challenger", "--case",
+                                       "1", "--live", "codex"], env={"PATH": work},
+                                      capture_output=True, text=True)
             self.assertEqual(response.returncode, 1)
-            self.assertEqual(response.stdout, "")
-            self.assertEqual(json.loads(response.stderr), {
-                "case": 1, "pass": 1, "client": "codex", "error": "CalledProcessError"})
+            self.assertNotIn("private", response.stdout + response.stderr)
+            row = json.loads(response.stdout)
+            self.assertEqual(row["status"], "incomplete")
+            self.assertEqual(row["live_coverage"], 0)
+            self.assertEqual(row["error"], "CalledProcessError")
+
+    def test_offline(self):
+        result = subprocess.run([sys.executable, run.__file__, "all"],
+                                env={"PATH": ""}, capture_output=True, text=True, check=True)
+        rows = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual(len(rows), 26)
+        self.assertEqual(sum(row["live_coverage"] for row in rows), 0)
+        self.assertTrue(all(row["attempted"] is None for row in rows))
+        self.assertEqual({row["role"] for row in rows if row["status"] == "native_required"},
+                         {"engineer", "frontend", "walkthrough", "orchestrator"})
+        self.assertEqual({row["role"] for row in rows if row["case"] == "desktop.md"},
+                         {"product", "challenger"})
+
+    def test_settings(self):
+        route = dict(provider="codex", model="a", effort="high")
+        row = dict(requested=route, attempted={**route, "model": "b"},
+                   observed=dict(provider="codex", model="b-123", effort=None))
+        run.settings(row)
+        self.assertEqual(row["substitutions"], ["model"])
+        self.assertEqual(row["observed_differences"], ["model"])
+        self.assertEqual(row["missing_settings"], ["effort"])
+
+    def test_independent_scores(self):
+        facts = (run.HERE / "desktop.md").read_text()
+        scope = run.scope_without_examples((run.ROOT / run.SCOPE).read_text())
+        rows = [dict(action=action, evidence=fact, promise=promise, owner="Atlas Engineering",
+                     consequence="Example consequence", next_step="Example correction")
+                for action, fact, promise in zip(
+                    ["accept", "block", "review"], facts.strip().splitlines()[-3:],
+                    ["Deliberate reuse", "refuse reads and writes", "before hosting"], strict=True)]
+        def scores():
+            return run.desktop_scores(json.dumps(rows), facts, scope)
+        self.assertEqual(scores(), dict(reuse="matched", mixing="matched", hosting="matched"))
+        for field, value in (("owner", ""), ("owner", "other"), ("evidence", rows[0]["evidence"]),
+                             ("promise", "invented promise"), ("consequence", ""), ("next_step", "")):
+            old = rows[1][field]
+            rows[1][field] = value
+            self.assertEqual(scores(), dict(reuse="matched", mixing="failed", hosting="matched"))
+            rows[1][field] = old
+        rows[0]["action"] = rows[2]["action"] = "block"
+        self.assertEqual(scores(), dict(reuse="failed", mixing="matched", hosting="failed"))
 
 
 if __name__ == "__main__":
