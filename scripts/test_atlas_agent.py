@@ -79,8 +79,9 @@ class Routing(unittest.TestCase):
 
     def test_native_roles_and_defaults(self):
         self.args.plan = True
-        self.assertEqual(len(self.config["roles"]), 9)
-        for role in self.config["roles"]:
+        from graph_clients import CLAUDE
+        self.assertEqual(len(CLAUDE), 9)
+        for role in CLAUDE:
             self.args.role = role
             prompt = f".ai/agents/atlas_{role}.md"
             codex = tomllib.loads((root / f".codex/agents/atlas-{role}.toml").read_text())

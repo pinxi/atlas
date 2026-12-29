@@ -150,7 +150,6 @@ def register(role, client, enable):
     print(path)
 
 
-
 def retired(role):
     return definition(role).with_suffix(".md.retired")
 
@@ -242,10 +241,69 @@ def transition(role, action, new=None, dry_run=False, approved=False):
         raise
 
 
+def check(selected):
+    sys.path.insert(0, str(Path("scripts").resolve()))
+    from graph_clients import CLAUDE, policies
+
+    routed = tomllib.loads(ROUTING.read_text())["roles"]
+    if selected and selected not in routed:
+        raise ValueError(f"Unknown active role {selected}")
+    if registered_roles() != routed.keys():
+        raise ValueError("Check role routing against native registrations")
+    for client, (folder, suffix) in CLIENTS.items():
+        for path in folder.glob(f"*{suffix}"):
+            if suffix == ".toml":
+                identity = tomllib.loads(path.read_text()).get("name", "")
+                role = identity.removeprefix("atlas_")
+            else:
+                names = re.findall(r"^name: (.*)$", path.read_text().partition("\n---\n")[0], re.M)
+                if len(names) != 1:
+                    raise ValueError(f"Missing or duplicate identity in {path}")
+                role = names[0].removeprefix("atlas-")
+            if role not in routed or path != client_path(role, client):
+                raise ValueError(f"Unexpected or duplicate identity in {path}")
+        for link in SKILLS[client].iterdir():
+            if link.is_symlink() and not (link / "SKILL.md").samefile(
+                    Path(".ai/skills", link.name, "SKILL.md")):
+                raise ValueError(f"Broken skill {link}")
+    for path in map(Path, (".codex/config.toml", ".claude/settings.json", ".mcp.json")):
+        if path.exists() and re.search(r"capture|context.graph|sessions.graph", path.read_text(), re.I):
+            raise ValueError(f"Check for automatic capture in {path}")
+    # Enforce the same access matrix used by the native graph probes.
+    for client, role, access in policies(Path.cwd()):
+        if not selected or selected == role:
+            print(role, client, access)
+    for role, route in routed.items():
+        if (len(route) != 4 or not all(isinstance(s, str) and s.strip() for s in route)
+                or any(value not in ("low", "medium", "high") for value in route[1::2])):
+            raise ValueError(f"Invalid route for {role}")
+        for client in CLIENTS:
+            path = client_path(role, client)
+            validate_native(role, client, path)
+            validate_refs(role, client)
+            if disabled(path).exists():
+                raise ValueError(f"Conflicting registration for {role}")
+            if role == "challenger" and re.search(
+                    r"atlas-graph|dev_graph\.py|bolt://|mcp__|graph_clients\.py",
+                    definition(role).read_text() + path.read_text()):
+                raise ValueError("Challenger must only use supplied evidence")
+            if role not in CLAUDE:
+                if client == "codex":
+                    keys = tomllib.loads(path.read_text()).keys()
+                    if keys != {"name", "description", "developer_instructions"}:
+                        raise ValueError(f"Review access for {path}")
+                else:
+                    lines = path.read_text().partition("\n---\n")[0].splitlines()
+                    if len(lines) != 4 or lines[-1] != "tools: Read, Grep, Glob":
+                        raise ValueError(f"Review access for {path}")
+    print(f"Validated {len(routed)} roles in both clients")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("list")
+    commands.add_parser("check").add_argument("selected", nargs="?")
     skill = commands.add_parser("skill")
     skill.add_argument("action_name", choices=("register", "unregister"))
     skill.add_argument("client", choices=CLIENTS)
@@ -269,6 +327,8 @@ def main():
             cmd.add_argument("--approve-delete", action="store_true")
     args = parser.parse_args()
     try:
+        if args.action == "check":
+            return check(args.selected)
         if args.action == "list":
             return inventory()
         if args.action == "skill":
