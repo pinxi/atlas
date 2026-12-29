@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK_ID = re.compile(r"\bT-[0-9]+\b")
+CLASSES = ("Product", "Architecture", "Engineering", "Defect", "Agent",
+           "Skill", "Orchestration", "Evaluation", "Memory")
 CLOSED = {"Done", "Cancelled"}
 
 
@@ -119,6 +121,7 @@ def reconcile(data, repo, root):
                     integrated[ref] = None
         items.append(dict(summary(task), assessment=state, dependsOn=task.get("dependsOn", []),
                           waitingOn=wait, pins=pins[key], branches=branches,
+                          classes=[name for name in CLASSES if "class:" + name in refs],
                           worktrees=links, referencedOnMain=integrated))
     return dict(objectives=[summary(o) for o in objectives], tasks=items)
 
@@ -181,6 +184,8 @@ def display(report):
             label += f' ({t["status"]})'
         print(" ", t["id"], label, t["priority"], t["title"], t["owner"] or "unassigned",
               ", ".join(ids) or "unlinked")
+        if t["classes"]:
+            print("    classes", ", ".join(t["classes"]))
         if t["waitingOn"]:
             print("    unfinished dependencies", ", ".join(t["waitingOn"]))
         for note in (t["blocker"], t["nextAction"]):

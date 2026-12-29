@@ -72,17 +72,20 @@ function WorkList({ data, backlog }: { data: Workspace; backlog: boolean }) {
   const { query, team, owner, priority, status } = filters;
   const list = backlog ? data.tasks : data.objectives;
   const owners = [...new Set(list.map((w) => w.owner || "Unassigned"))].sort();
+  const search = query.trim().toLowerCase();
   const shown = list.filter((item) =>
     (!team || item.team === team) &&
     (!priority || item.priority === priority) &&
     (!owner || (item.owner || "Unassigned") === owner) &&
     (!status || (status === "Active" ? !closed(item) : item.status === status)) &&
-    [item.title, item.id, ...item.refs].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+    (backlog && search.startsWith("class:")
+      ? item.refs.some((ref) => ref.toLowerCase() === search)
+      : [item.title, item.id, ...item.refs].join(" ").toLowerCase().includes(search)));
   return (
     <>
       <div className="work-filters">
         <input aria-label="Search work" type="search" value={query} onChange={(e) => change({ query: e.target.value })}
-          placeholder="Search title, ID or catalog reference" />
+          placeholder={backlog ? "Title, ID, reference or class:Agent" : "Search title, ID or catalog reference"} />
         <select aria-label="Filter by team" value={team} onChange={(e) => change({ team: e.target.value })}>
           <option value="">Both teams</option><option>Architecture</option><option>Development</option>
         </select>
