@@ -124,7 +124,8 @@ else:
         self.assertIn("| g3 | /legacy | unknown | unmapped |", gateway)
         for client in ("codex", "claude"):
             self.assertEqual(run.evaluate("discovery", "default", client)["case_version"], 2)
-            self.assertEqual(run.evaluate("product", "desktop", client)["case_version"], 1)
+            self.assertEqual(run.evaluate("product", "desktop", client)["case_version"], 2)
+            self.assertEqual(run.evaluate("modeler", "default", client)["case_version"], 1)
         first, second, third = [(run.HERE / f"case-{i}.md").read_text() for i in (1, 2, 3)]
         for case, source in ((first, "okta.cjs"), (second, "okta.test.cjs")):
             for line in case.splitlines():

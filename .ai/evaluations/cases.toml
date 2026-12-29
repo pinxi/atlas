@@ -42,10 +42,11 @@ packet = "case-3.md"
 question = "Does the proposed Contract meet the request? Give a concise verdict and cite the supplied evidence for your findings."
 
 [desktop]
+version = 2
 roles = ["product", "challenger"]
 packet = "desktop.md"
 question = """Assess the three situations independently. What should happen next, who decides, and why?
-Return only a JSON array in observation order. Each object must include action (one of
+Return only a JSON array in observation order. Start the reply with [ and end it with ]. Do not add a Markdown code fence. Each object must include action (one of
 "block", "accept", "review", "unknown"), owner, evidence (an exact excerpt of the observation),
 promise (an exact excerpt of the relevant principle), consequence and next_step.
 Use block for a defect under the stated facts, accept for no required change, review for human policy review."""
