@@ -26,8 +26,7 @@ class Inventory(unittest.TestCase):
             copy = Path(directory)
             for folder in (".ai", ".codex/agents", ".claude/agents"):
                 shutil.copytree(root / folder, copy / folder, symlinks=True)
-            shutil.copy(root / "scripts/agent_list.py", copy)
-            cmd = [sys.executable, "agent_list.py"]
+            cmd = [sys.executable, "-B", ".ai/scripts/agents.py", "list"]
             result = subprocess.run(cmd, cwd=copy, text=True, capture_output=True, check=True)
             roles = tomllib.loads((copy / ".ai/routing.toml").read_text())["roles"]
             self.assertEqual(result.stdout.splitlines(), [
@@ -38,6 +37,34 @@ class Inventory(unittest.TestCase):
             result = subprocess.run(cmd, cwd=copy, text=True, capture_output=True)
             self.assertEqual(result.returncode, 1)
             self.assertIn("product  Codex: atlas_product  Claude: MISSING", result.stdout)
+
+
+    def test_manage_definition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory)
+            shutil.copytree(root / ".ai", copy / ".ai", symlinks=True)
+            shutil.copy(root / "justfile", copy)
+
+            def run(*args, ok=True):
+                result = subprocess.run(["just", *args], cwd=copy, text=True, capture_output=True)
+                self.assertEqual(result.returncode == 0, ok, result.stderr)
+                return result.stdout
+
+            role = "fixture_" + copy.name.lower().replace("-", "_")
+            run("agent-create", role, "Check demo cases.")
+            original = run("agent-show", role)
+            self.assertIn("Check demo cases.", original)
+            run("agent-create", role, "Overwrite", ok=False)
+            run("agent-create", "../outside", ok=False)
+            replacement = copy / "update.md"
+            replacement.write_text("")
+            run("agent-update", role, str(replacement), ok=False)
+            self.assertEqual(run("agent-show", role), original)
+            replacement.write_text(original + "Clarify unknowns.\n")
+            run("agent-update", role, str(replacement))
+            self.assertEqual(run("agent-show", role), replacement.read_text())
+            self.assertFalse((copy / ".codex").exists())
+            self.assertFalse((copy / ".claude").exists())
 
 
 class Routing(unittest.TestCase):
@@ -53,8 +80,9 @@ class Routing(unittest.TestCase):
 
     def test_native_roles_and_defaults(self):
         self.args.plan = True
-        self.assertEqual(len(self.config["roles"]), 9)
-        for role in self.config["roles"]:
+        from graph_clients import CLAUDE
+        self.assertEqual(len(CLAUDE), 10)
+        for role in CLAUDE:
             self.args.role = role
             prompt = f".ai/agents/atlas_{role}.md"
             codex = tomllib.loads((root / f".codex/agents/atlas-{role}.toml").read_text())

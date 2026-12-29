@@ -19,9 +19,47 @@ test:
     docker compose run --rm -T tools go vet ./explorer
     docker compose run --rm -T browser sh -ec 'npm ci --no-audit && npx tsc'
 
-# List local registrations for each routed role. Missing or invalid names fail the check.
+# Check native registrations, including roles missing from one client.
 agent-list:
-    @python3 -B scripts/agent_list.py
+    @python3 -B .ai/scripts/agents.py list
+
+[positional-arguments]
+agent-show role:
+    @python3 -B .ai/scripts/agents.py show "$@"
+
+# Scaffold a shared definition without registering it.
+[positional-arguments]
+agent-create role purpose='':
+    @python3 -B .ai/scripts/agents.py create "$@"
+
+# Replace the shared definition from a reviewed Markdown file.
+[positional-arguments]
+agent-update role file:
+    @python3 -B .ai/scripts/agents.py update "$@"
+
+[positional-arguments]
+agent-register role client:
+    @python3 -B .ai/scripts/agents.py register "$@"
+
+[positional-arguments]
+agent-unregister role client:
+    @python3 -B .ai/scripts/agents.py unregister "$@"
+
+[positional-arguments]
+agent-skill action client name:
+    @python3 -B .ai/scripts/agents.py skill "$@"
+
+[positional-arguments]
+agent-rename role new *args:
+    @python3 -B .ai/scripts/agents.py rename "$@"
+
+[positional-arguments]
+agent-retire role *args:
+    @python3 -B .ai/scripts/agents.py retire "$@"
+
+[positional-arguments]
+agent-delete role *args:
+    @python3 -B .ai/scripts/agents.py delete "$@"
 
 # Inspect Tasks and local Git without starting or updating work.
 [positional-arguments]
@@ -30,6 +68,11 @@ status *args:
 
 test-status:
     python3 -B -m unittest discover -s scripts -p 'test_atlas_status.py'
+
+# Preview change-specific checks. Add --run to execute.
+[positional-arguments]
+verify *args:
+    @python3 -B scripts/verify.py "$@"
 
 # Prepare one synthetic role offline unless a live client is explicitly selected.
 [positional-arguments]
@@ -41,7 +84,20 @@ agent-evaluate role *args:
 agents-evaluate *args:
     @python3 -B scripts/agent-evaluation/run.py all "$@"
 
+[positional-arguments]
+agent-check role='':
+    @python3 -B .ai/scripts/agents.py check "$@"
+    @just test-agents
+
+agents-check:
+    @just agent-check
+
 test-agents:
+    python3 -B -m unittest discover -s scripts -p 'test_verify.py'
+    python3 -B -m unittest discover -s scripts -p 'test_disposable.py'
+    python3 -B -m unittest discover -s scripts -p 'test_agent_lifecycle.py'
+    python3 -B -m unittest discover -s scripts -p 'test_graph_clients.py'
+    python3 -B -m unittest discover -s scripts -p 'test_graph_workflows.py'
     python3 -B -m unittest discover -s scripts -p 'test_atlas_agent.py'
     python3 -B scripts/agent-evaluation/test_run.py
 
@@ -56,8 +112,8 @@ test-chat:
 e2e:
     #!/bin/sh
     set -eu
-    export COMPOSE_PROJECT_NAME=explorer-test-$$-$(date +%s) PORT=0
-    trap 'docker compose --profile tools down -v' EXIT
+    . scripts/disposable_stack.sh
+    disposable_stack explorer-test
     # The storage test projects its own journal. Run it before the API starts
     # projecting the seeded one into the same graph.
     docker compose up -d --wait db graph
@@ -72,8 +128,8 @@ e2e:
 benchmark-api:
     #!/bin/sh
     set -eu
-    export COMPOSE_PROJECT_NAME=atlas-benchmark-$$-$(date +%s)
-    trap 'docker compose --profile tools down -v' EXIT
+    . scripts/disposable_stack.sh
+    disposable_stack atlas-benchmark
     docker compose up -d --wait db graph
     docker compose run --rm -T tools go test ./explorer -run '^$' -bench '^BenchmarkDecision$' -benchmem -count=3
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test ./explorer -run '^TestDecisionHTTPRegression$' -bench '^BenchmarkExplorerHTTP$' -benchtime=80x -count=1 -v
@@ -81,8 +137,8 @@ benchmark-api:
 test-blueprints:
     #!/bin/sh
     set -eu
-    export COMPOSE_PROJECT_NAME=blueprint-test-$$-$(date +%s) PORT=0
-    trap 'docker compose --profile tools down -v' EXIT
+    . scripts/disposable_stack.sh
+    disposable_stack blueprint-test
     just up
     docker compose run --rm -T -e ISOLATED_BLUEPRINT_TEST=1 browser sh -ec 'npm ci --no-audit && node unified-blueprint-check.cjs'
     docker compose restart api

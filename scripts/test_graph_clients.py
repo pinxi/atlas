@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -12,7 +13,7 @@ import graph_clients as clients
 class Permissions(unittest.TestCase):
     def test_native_access(self):
         rows = list(clients.policies(clients.ROOT))
-        self.assertEqual(len(rows), 18)
+        self.assertEqual(len(rows), 20)
         for client in clients.CLIENTS:
             roles = {role: access for name, role, access in rows if name == client}
             self.assertEqual(roles.pop("challenger"), "tool-free packet, blind first pass")
@@ -21,16 +22,31 @@ class Permissions(unittest.TestCase):
             else:
                 self.assertEqual({k for k, v in roles.items() if v == "sanitized packet"},
                                  {"discovery", "migration", "product"})
-                self.assertEqual(list(roles.values()).count("Bash"), 5)
+                self.assertEqual(roles["test"], "Bash")
+                self.assertEqual(list(roles.values()).count("Bash"), 6)
 
-    def test_rejects_role_expansion(self):
+    def fixture(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         for folder in (".ai", ".codex/agents", ".claude/agents", ".agents/skills", ".claude/skills"):
             shutil.copytree(clients.ROOT / folder, root / folder, symlinks=True)
+        return root
+
+    def test_custom_route_preserves_builtin_permissions(self):
+        root = self.fixture()
+        routing = root / ".ai/routing.toml"
+        if "custom" not in tomllib.loads(routing.read_text())["roles"]:
+            with routing.open("a") as routes:
+                routes.write('\ncustom = ["demo", "medium", "demo", "medium"]\n')
+        self.assertEqual(list(clients.policies(root)), list(clients.policies(clients.ROOT)))
+
+    def test_rejects_role_expansion(self):
+        root = self.fixture()
         for file, before, after in (
             (".codex/agents/atlas-challenger.toml", "shell_tool = false", "shell_tool = true"),
             (".claude/agents/atlas-challenger.md", "tools: []", "tools: Bash"),
             (".claude/agents/atlas-product.md", "Glob", "Glob, Bash"),
+            (".claude/agents/atlas-test.md", "Bash", "Bash, Edit"),
+            (".claude/agents/atlas-orchestrator.md", "Agent(atlas-test), ", ""),
             (".claude/agents/atlas-engineer.md", "Write", "Write, mcp__other__run_query"),
         ):
             path = root / file
@@ -39,7 +55,7 @@ class Permissions(unittest.TestCase):
             with self.subTest(file=file), self.assertRaises(ValueError):
                 list(clients.policies(root))
             path.write_text(text)
-        self.assertEqual(len(list(clients.policies(root))), 18)
+        self.assertEqual(len(list(clients.policies(root))), 20)
 
 
 ARGS = {"query": "Cypher OPTIONAL MATCH", "limit": 1, "product": "database"}

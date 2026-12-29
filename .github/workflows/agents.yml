@@ -1,0 +1,23 @@
+name: Atlas agent checks
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1'
+permissions:
+  contents: read
+jobs:
+  agents:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: extractions/setup-just@v2
+      - if: github.event_name != 'schedule'
+        run: just agents-check
+      - if: github.event_name == 'schedule'
+        run: just verify --full --run

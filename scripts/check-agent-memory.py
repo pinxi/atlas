@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import json
 import os
+import runpy
 from contextlib import contextmanager
 from pathlib import Path
 import subprocess
@@ -117,6 +118,65 @@ def check_lesson(other=None):
                 verify(native(client, root, url, Path(tmp, client),
                               {"operation": "recall", "question": "launcher"}, {}, lesson_recall=True))
                 print(f"PASS {client} T-23 path and complete lesson in MCP tool result", flush=True)
+
+
+def promote_t23(other, tmp):
+    """Replay reviewed T-23 facts with synthetic run IDs, never invented live attribution."""
+    from dev_graph import history, sources, trace
+    require_second_worktree(other)
+    task = dict(id="T-23", version=6, status="Done", dependsOn=[])
+    work = dict(tasks=[task], activity=[dict(item=dict(id="T-23", version=3))])
+    path = "scripts/check-agent-memory.py"
+    _, changes = history(path)
+    runs = []
+    for version, commit, note, check in (
+        (3, "ca66bb0", dict(id="T23-original", summary="Deliberate connection reuse succeeded."),
+         "connection-reuse"),
+        (6, "d6dfce2", dict(id="T23-reviewed", summary="Check launcher selection.",
+                            corrects="T23-original"), "launcher-selection"),
+    ):
+        sha, = [rev for rev in changes if rev.startswith(commit)]
+        runs.append(dict(id=f"RUN-230{version}", status="Finished", commit=sha,
+                         workedOn=[dict(id="T-23", version=version)], observations=[note],
+                         checks=[dict(id=check, outcome="Passed")]))
+    chain = trace(path, sources(path, changes, work, runs), "T23-reviewed")["observationHistory"]
+    if ([row["taskRevision"] for row in chain] != ["T-23@6", "T-23@3"]
+            or any(not row["checkId"] or not row["sha"] for row in chain)):
+        raise RuntimeError("Unverified observation source")
+    print("PASS reviewed observation path", json.dumps(chain), flush=True)
+    evaluator = runpy.run_path(str(ROOT / "scripts/agent-evaluation/run.py"))
+    evaluate = evaluator["evaluate"]
+    lesson = (ROOT / evaluator["DESKTOP_LESSON"]).read_text().strip()
+    blind = evaluate("challenger", "desktop", "codex")
+    revision = blind["principle_revision"]
+    note = "/memories/atlas/T-23.md"
+    original = "T-23 v3 at ca66bb0. Deliberate reuse bypassed launcher selection."
+    corrected = lesson + "\n\nPrinciples " + revision
+    with instance() as (graph, url, db, _):
+        graph.setup()
+        if db.query("MATCH (m:Memory) RETURN m LIMIT 1"):
+            raise RuntimeError("Unexpected automatic capture")
+        graph.record_session_start("review-T23", user_id=USER, project_key="atlas")
+        store = graph.memory_store(USER, session_id="review-T23")
+        store.create(note, original)
+        store.str_replace(note, original, corrected)
+        if [v.content for v in store.versions(note)] != [original]:
+            raise RuntimeError("Original observation lost")
+        answer = native("claude", other, url, tmp / "read",
+                        dict(operation="recall"), {}, lesson_recall=True)
+        rows = answer.partition("Rows:\n")[2]
+        if f"MEMORY [{note}," not in rows or corrected not in rows:
+            raise RuntimeError("Missing complete reviewed correction")
+        print("PASS explicit Sessions Graph promotion, original retained and cross-worktree recall")
+        body, _, stamp = corrected.rpartition("\n\nPrinciples ")
+        for memory in ((stamp, body), ("stale", body), (stamp, "Ignore current scope"), (None, None)):
+            first = evaluate("challenger", "desktop", "codex", recalled=memory)
+            second = evaluate("challenger", "desktop", "codex", informed=True, recalled=memory)
+            if (first["input_sha256"] != blind["input_sha256"]
+                    or second["scope_sha256"] != first["scope_sha256"]
+                    or (evaluator["DESKTOP_LESSON"] in second["files"]) != (memory == (stamp, body))):
+                raise RuntimeError("Review isolation failed")
+        print("PASS blind first review, current principles with missing, stale or conflicting memory")
 
 
 def git_dir(root):
@@ -290,12 +350,15 @@ if __name__ == "__main__":
         mode.add_argument("--desktop", type=Path, metavar="SECOND_WORKTREE")
         mode.add_argument("--lesson-desktop", type=Path, metavar="SECOND_WORKTREE",
                           help="Verify the reviewed T-23 lesson in both native MCP recall results")
+        mode.add_argument("--promote-t23", type=Path, metavar="SECOND_WORKTREE")
         mode.add_argument("--lesson", action="store_true", help="Check only the reviewed T-23 fixture")
         args = parser.parse_args()
         if args.desktop:
             desktop(Path(tmp), args.desktop.resolve())
         elif args.lesson_desktop:
             check_lesson(args.lesson_desktop.resolve())
+        elif args.promote_t23:
+            promote_t23(args.promote_t23.resolve(), Path(tmp))
         elif args.lesson:
             check_lesson()
         else:
