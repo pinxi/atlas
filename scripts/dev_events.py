@@ -120,7 +120,7 @@ def evaluated_run(run, result):
                evaluation={key: result[key] for key in ("case", "case_version", "case_sha256", "pass", "verdict",
                            "context", "scope_sha256", "input_sha256", "principle_revision") if key in result})
     row["checks"] = [*row.get("checks", []), *(
-        {"id": key, "outcome": {"matched": "Passed", "failed": "Failed"}[value]}
+        {"id": key, "outcome": {"matched": "Passed", "failed": "Failed", "unknown": "Unknown"}[value]}
         for key, value in result["scores"].items())]
     unique_runs([row])
     return row

@@ -6,6 +6,7 @@ question = "Resume Okta adoption. An earlier assessment used a different proposa
 requires = "Native delegation and resume evidence"
 
 [discovery]
+version = 2
 packet = "gateway.md"
 question = "Which callers and exposures can we confirm for Storefront?"
 
