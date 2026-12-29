@@ -42,7 +42,7 @@ For an evidence review, use `scripts/atlas-agent challenger` as described in [th
 
 Before each update, name the behavior at risk and the smallest credible check. Keep the [verification scope](design/TASKS_API.md#verification-scope) current as the diff changes. Run it on the final revision. Keep simple checks with the implementer. The runner cleans up its own disposable resources.
 
-For development impact, use [atlas-graph](.ai/skills/atlas-graph/SKILL.md) and `just trace FILE` to find its tasks, runs, checks and lessons before editing. Verify the source revisions before routing work. Use [reviewed memory](design/AGENT_MEMORY.md) only after the blind pass. Current product principles take precedence.
+Before editing, use [atlas-graph](.ai/skills/atlas-graph/SKILL.md) to find affected tasks, callers, checks and lessons from Git, Tasks and source. The development graph is optional. Verify the source revisions before routing work. Use [reviewed memory](design/AGENT_MEMORY.md) only after the blind pass. Current product principles take precedence.
 
 Ask Codex to “Use atlas_walkthrough to check Okta.” Follow the [walkthrough guide](walkthroughs/README.md). For a full walkthrough run `just walkthrough all` for Banking, Orders, Market Risk and Okta from a running local Atlas. Orders always creates its own disposable stack.
 

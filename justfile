@@ -64,13 +64,22 @@ agent-retire role *args:
 agent-delete role *args:
     @python3 -B .ai/scripts/agents.py delete "$@"
 
-# Start the development graph and telemetry collector. Data stays in ~/.atlas-dev and a Docker volume.
-dev-up:
+# Start the telemetry collector. Data stays in ~/.atlas-dev.
+dev-up: (_dev-start "collector")
+
+# Also start the optional development graph and refresh it. Its data stays in a Docker volume.
+dev-graph-up: (_dev-start "collector graph")
+    @just dev refresh
+
+_dev-start services:
     @mkdir -p "$ATLAS_DEV_HOME/telemetry"
     @test -x "{{dev_python}}" || python3 -m venv "$ATLAS_DEV_HOME/venv"
     @"{{dev_python}}" -c 'import memgraph_toolbox' 2>/dev/null || "{{dev_python}}" -m pip install -q memgraph-toolbox==0.2.4
-    docker compose -f dev/compose.yaml up -d --wait
-    @just dev refresh
+    @# Another port would replace a container that sessions are using.
+    @for want in graph:7687:${ATLAS_DEV_BOLT:-17687} collector:4318:${ATLAS_DEV_OTLP:-4318}; do \
+        now=$(docker compose -f dev/compose.yaml port "$(echo $want | cut -d: -f1)" "$(echo $want | cut -d: -f2)" 2>/dev/null || true); \
+        case "$now" in ""|*:"${want##*:}") ;; *) echo "Already running on $now. Run just dev-down first to change ports." >&2; exit 1;; esac; done
+    docker compose -f dev/compose.yaml up -d --wait {{services}}
 
 # Stop both. The graph volume and telemetry files stay.
 dev-down:

@@ -17,7 +17,7 @@ PostgreSQL stores current items and append-only activity separately from the arc
 
 Before work, put a short plan in the task's `nextAction` or in the working plan for an untracked edit. For example, “Engineer checks client permission mapping with test_graph_clients.py. Defer the role suite while registrations stay unchanged. Run it if routing changes.” Include affected callers, the criterion at risk and who cleans up any fixtures.
 
-Use [development graph paths](DEVELOPMENT_GRAPH.md) to find callers and prior runs. Confirm coverage in Git, Tasks, source and tests. Treat missing links as unknown. Revise the plan when intent, diff or risk changes, a check fails or branches integrate. Record material changes at handoff. A routing edit in this example replaces the narrow check with one full agent check.
+Find callers and prior runs in Git, Tasks, source and tests. Treat missing links as unknown. Revise the plan when intent, diff or risk changes, a check fails or branches integrate. Record material changes at handoff. A routing edit in this example replaces the narrow check with one full agent check.
 
 Before closure, compare the actual final diff with the plan. In `evidence`, identify the tested revision and any local edits, owner, commands, outcomes, elapsed time, reused or deferred checks and reasons, cleanup and residual risk. Recheck on the merged revision. [Test selection and cleanup](ENGINEERING.md#select-the-smallest-check) cover runner responsibilities.
 

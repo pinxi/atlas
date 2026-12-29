@@ -32,7 +32,7 @@ Run `go -C api test ./explorer -run '^TestTelemetry(OTLP|Disabled)$'` for the lo
 
 Preview `just verify --base REV [planned paths...]` before editing. Use the commit before work began. Planned paths add to the Git diff, including local edits and untracked files. Check the [scope](TASKS_API.md#verification-scope) against graph callers and source. Add missing behavior checks from the table. Use `--run` to execute. A pass covers the listed commands only. Review manual gaps. Unmapped paths and failures return nonzero.
 
-Selection starts from file names. API files that use a database add `just test-storage`, which takes under a minute on a throwaway stack. The [running graph](DEVELOPMENT_STACK.md) can add tests that import a changed file or usually change with it. It never removes a check. `reasons` explains each selected check and `deferred` each skipped one. If the graph is unavailable the report says so.
+Selection starts from file names. API files that use a database add `just test-storage`, which takes under a minute on a throwaway stack. Git adds tests that import a changed file or usually change with it. `reasons` explains each selected check and `deferred` each skipped one.
 
 After changing a selection rule, run `python3 -B scripts/check_selection.py`. It plants each [saved fault](../.ai/evaluations/selection.toml) in its own clone and reports what the selected checks caught. The full set takes a few minutes because one fault runs `just e2e`. Narrow it with `--only ID`, or use `--selector REV` to compare an earlier selector. Save new faults before changing the rules.
 
