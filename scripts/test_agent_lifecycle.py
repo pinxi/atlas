@@ -4,6 +4,7 @@ import io
 import json
 import tomllib
 from pathlib import Path
+import re
 import runpy
 from unittest.mock import patch
 import shutil
@@ -18,8 +19,12 @@ ROOT = Path(__file__).resolve().parents[1]
 class Lifecycle(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # The operator may already have registered our example names.
+        omit = shutil.ignore_patterns("atlas_demo.md*", "atlas-demo.*", "atlas_trial.md*", "atlas-trial.*")
         for folder in (".ai", ".claude", ".agents", ".codex", "scripts"):
-            shutil.copytree(ROOT / folder, self.root / folder, symlinks=True)
+            shutil.copytree(ROOT / folder, self.root / folder, symlinks=True, ignore=omit)
+        routes = self.root / ".ai/routing.toml"
+        routes.write_text(re.sub(r"(?m)^(demo|trial)\s*=.*\n?", "", routes.read_text()))
         for name in ("AGENTS.md", "CLAUDE.md", "justfile"):
             shutil.copy(ROOT / name, self.root)
         self.baseline = self.state()
