@@ -75,7 +75,7 @@ def settings(record):
                                       observed[k] != attempted[k]]
 
 
-def evaluate(role, case, client, live=False, informed=False):
+def evaluate(role, case, client, live=False, informed=False, *, recalled=None):
     spec = DESKTOP if case == "desktop" else CASES[role]
     packet = f"case-{case}.md" if case in ("1", "2", "3") else spec["packet"]
     facts = (HERE / packet).read_text()
@@ -101,9 +101,13 @@ def evaluate(role, case, client, live=False, informed=False):
         files = [packet]
         if informed:
             if case == "desktop":
-                (work / DESKTOP_LESSON).parent.mkdir()
-                shutil.copyfile(ROOT / DESKTOP_LESSON, work / DESKTOP_LESSON)
-                files.append(DESKTOP_LESSON)
+                # Only the reviewed text can enter pass two. Stale or conflicting
+                # memory leaves the mandatory current scope as the sole guidance.
+                approved = (ROOT / DESKTOP_LESSON).read_text()
+                if recalled is None or recalled == (digest(original), approved.strip()):
+                    (work / DESKTOP_LESSON).parent.mkdir()
+                    (work / DESKTOP_LESSON).write_text(approved)
+                    files.append(DESKTOP_LESSON)
             else:
                 question += "\n\n" + LESSON
         helper = runpy.run_path(str(work / "scripts/atlas-agent"))

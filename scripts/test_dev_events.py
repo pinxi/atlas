@@ -72,7 +72,9 @@ class Events(unittest.TestCase):
         self.assertNotIn("Recheck working directory", str(data))
         self.assertIn(("Observation:OBS-2","CORRECTS","Observation:OBS-1"), data[1])
         self.assertIn(("Run:RUN-9","CONTINUES","Run:RUN-8"), data[1])
-        result = trace(FILE, data)
+        result = trace(FILE, data, "OBS-2")
+        self.assertEqual([(r["observation"], r["run"]) for r in result["observationHistory"]],
+                         [("OBS-2", "RUN-9"), ("OBS-1", "RUN-8")])
         self.assertEqual([a["task"] for a in result["anchors"]], ["T-1","T-1"])
         old, new = [r for r in result["evidence"] if r["task"] == "T-1"]
         self.assertEqual(old["savedVersions"], [2])
