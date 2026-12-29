@@ -117,7 +117,7 @@ function NotesLine({ notes, chat, work }: { notes: Notes; chat: string; work?: W
     reason, truncated && "Earlier text in these notes was cut",
   ].filter(Boolean) as string[];
   const first = warnings[0]?.replace(/\.$/, "") || (behind ? objective.id + " uses an older " + behind.id
-    : newer.length && counted(newer.length, "task") + (newer.length === 1 ? " has" : " have") + " newer work");
+    : newer.length > 0 && counted(newer.length, "task") + (newer.length === 1 ? " has" : " have") + " newer work");
   // Under the objective a task shows the evidence the objective uses.
   const href = (id: string) => (live?.links.some((link) => link.taskId === id) ? "#tasks/" + objective.id + "/" + id : workPath(id));
   const source = ({ id, version }: { id: string; version: number }) => <a href={href(id)}>{id} at v{version}</a>;

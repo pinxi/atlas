@@ -857,6 +857,14 @@ class Events(Case):
         self.assertEqual(events[-1]["status"], "Finished")
         self.assertNotIn("stray", json.dumps(events))
 
+    def test_misplaced_work_is_reported(self):
+        stream = chat.Stream({"id": "RUN-1"}, type("Catalog", (), {"sequence": 7, "records": {}}), None, work=True)
+        event = final()
+        event["structured_output"]["tasks"] = [{"title": "Clean up", "criteria": "Clean"}]
+        stream.result(event)
+        with self.assertRaises(ValueError):
+            chat.checked_work(stream.proposal, set(), "Application/risk", ())
+
     def test_no_answer(self):
         for plan, result in (
                 ({"events": []}, "The client ended without an answer"),

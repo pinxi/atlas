@@ -611,6 +611,7 @@ async function checkNotes(browser) {
       await field.fill(question);
       await field.press("Enter");
       await expect(answer).toHaveCount(count + 1);
+      for (const text of await line.allTextContents()) expect(text).toMatch(/open questions?(\. .+)?$/);
     };
     const shot = async (name) => { if (shots) await page.screenshot({ path: shots + "/" + name + ".png" }); };
 
