@@ -173,11 +173,14 @@ export async function ask(key: string, question: string) {
   said = { key, text: "Run started." };
   changed();
   const controller = new AbortController();
+  // A page kept for the Back button would otherwise hold the run open.
+  addEventListener("pagehide", () => controller.abort(), { signal: controller.signal });
   try {
     const response = await call("/runs", { chatId: chat.id, scope: key, question, client: "claude" }, controller.signal);
     if (response.ok) await read(response, entry, controller);
     else entry.refused = await refusal(response);
   } catch { /* Whatever was not reported stays unknown. */ }
+  controller.abort();
   entry.active = entry.stopping = false;
   for (const run of entry.runs) if (run.status === "Running") run.status = "Unknown";
   const status = entry.refused ? "Not started" : rootRun(entry)?.status || "Unknown";
