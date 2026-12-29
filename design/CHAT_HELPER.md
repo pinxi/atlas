@@ -43,9 +43,9 @@ confirmed), 502 (Atlas unavailable or did not record the run) or 503.
 | Event `type` | Fields |
 |---|---|
 | `run` | `id, version, parentRunId, continuesRunId, client, agent, workedOn, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`, `resumed` once known, and on the chat's own run `canCreateWork`. Sent again on each change. Replace by `id` |
-| `notes` | `runId, objective, tasks, truncated, reason`, once after the first `run`. See [Shared notes](#shared-notes). Not sent for a catalog record |
+| `notes` | `runId, open, objective, tasks, truncated, reason`, once after the first `run`. See [Shared notes](#shared-notes). Not sent for a catalog record |
 | `activity` | `runId, text`. Written by the helper from the tool and record names |
-| `answer` | `runId, sequence, summary, known: [{text, refs, supported}], unknown: [string]`. Only for a Finished run |
+| `answer` | `runId, sequence, summary, known: [{text, refs, supported, basis}], unknown: [string]`. Only for a Finished run |
 | `work` | `runId, items: [{id, kind, title, status, version, created}], error, unconfirmed`. After `answer`, when there are items or an error to show. `created: false` means an earlier attempt at this request saved it. `unconfirmed: true` means Atlas may hold items not listed |
 | `heartbeat` | none. Ignore |
 | `end` | `runId, status, result`. Always last |
@@ -55,7 +55,8 @@ specialist. An empty `agent` means the client did not identify it: show attribut
 `result` is a short helper-written reason. Render every string as text, including record names and
 keys, and build links from `refs` with the page's own routes. `supported: false` means no ref
 survived: each must be a catalog record, task or objective that a tool returned during that run, or
-one in `scope` or the notes.
+one in `scope` or the notes. `basis` is `catalog`, or `work` when only tasks or objectives support the
+entry: that comes from saved work and was not checked in the catalog. It is empty without refs.
 
 A follow-up in the same `chatId` resumes the Claude session if the previous run Finished. After a
 Stopped run it resumes the last Finished one. After a Failed run it starts fresh, or from the
@@ -93,22 +94,30 @@ With an Atlas that has no `/api/runs`, chat answers questions with runs in memor
 ## Shared notes
 
 A chat on a task or objective starts with what the objective's other tasks have saved. Fixed code
-takes it from one `GET /api/work` response. No model writes it and it is stored nowhere. Each linked task is
+takes it from one `GET /api/work` response. No model writes it. Each linked task is
 read from activity at the version the objective pins, so the objective's ID and version reproduce the
 notes. If the live task is newer, `latest` gives its version and status only.
 
 - **Objective:** the one in `scope`, the request's `objective`, or the only one that links the task.
   With none or several, `objective` is `null` and `reason` says why. The run's `workedOn` pins it.
 - **Objective fields:** `id, version, title, status, description, criteria, decisions, results, questions`.
+- **Open item:** `open` is `{id, version, pinned, cut}`. `scope` holds this item as it is now, with its own
+  `decisions` and `questions`. `pinned` is the version the objective uses, or `null`. Long fields in
+  `scope` keep their end and start with `[earlier text cut]`, and then `cut` is true.
 - **Task fields:** `id, version, title, status, decisions, results, questions`, and `latest: {version, status}`
   when there is one. The task in `scope` is left out. If activity lacks the pinned version, `results` says so.
 - **Lines:** evidence starting `Decision:` or `Open question:` goes to `decisions` or `questions`, and
   the rest to `results`. A blocker, and the next action unless Done or Cancelled, are questions
-  starting `Blocker:` and `Next action:`.
-- **Limit:** 12 KiB. Results are cut first and marked `[cut]`, then long lists end in `[3 not shown]`.
-  If tasks are left out, `reason` counts them. `truncated` is true for any of these.
+  starting `Blocker:` and `Next action:`. A quoted line starting `>` always goes to `results`, and the
+  page quotes every answer it saves, so an answer cannot become a decision.
+- **Limit:** 12 KiB. Cuts keep the newest text. Results are cut first and start with
+  `[earlier text cut]`. Then long lines end in `[cut]` and lists start with `[3 earlier not shown]`. If
+  the first tasks are left out, `reason` counts them. `truncated` is true for any of these.
 
-The notes go with every question, and the model is told that the newest replace earlier ones.
+The notes go with every question, and the model is told that the newest replace earlier ones and any
+answer based on them. A resumed chat still holds its earlier messages, so start a new chat to leave
+them behind. Neither Atlas nor the helper stores the notes, but Claude Code keeps each chat's session,
+including them, under `~/.claude/`.
 
 A session is resumed only for the same objective, or if it has held no objective's notes. The helper
 keeps the objective's ID in `sessions/ID.objective`, because two chats can continue the same saved run.
