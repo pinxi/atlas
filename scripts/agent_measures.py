@@ -84,11 +84,14 @@ def measure(runs, usage):
                   totals={k: str(sum(v)) for k, v in sorted(costs.items())} or "unknown"))
 
 
-GROUP = ("agent", "client", "requestedModel", "requestedEffort", "model", "effort", "agentRevision")
+GROUP = ("agent", "client", "requestedModel", "requestedEffort", "model", "effort", "agentRevision", "commit")
 
 
 def compare(runs, usage):
-    """Like with like: same role, settings, definition revision, case and lesson condition."""
+    """Like with like: same role, settings, definition, scorer revision, case and lesson condition.
+
+    The run commit identifies the scorer. Checks changed meaning in f828dc9.
+    """
     groups, chains = {}, 0
     for run in runs.values():
         ev = run.get("evaluation", {})

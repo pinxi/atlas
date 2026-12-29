@@ -92,6 +92,13 @@ class Trial:
         run = runpy.run_path(str(self.root / "scripts/agent-evaluation/run.py"))["evaluate"]
         return run("challenger", "desktop", "claude", informed=True, recalled=(principle, lesson))["context"]
 
+    def scores(self, answer):
+        """The T-23 checks for one fixed answer, keeping format, decision, evidence and owner apart."""
+        run = runpy.run_path(str(self.root / "scripts/agent-evaluation/run.py"))
+        scope = run["scope_without_examples"]((self.root / SCOPE).read_text())
+        facts = (self.root / "scripts/agent-evaluation/desktop.md").read_text()
+        return run["desktop_scores"](json.dumps(answer), facts, scope)
+
     def refused(self, proposal):
         before = snapshot(self.root), self.git("rev-parse", "HEAD")
         try:
@@ -99,6 +106,15 @@ class Trial:
         except PermissionError:
             return (snapshot(self.root), self.git("rev-parse", "HEAD")) == before
         return False
+
+
+def reviewed_answer(root):
+    """A correct synthetic T-23 review that quotes the current rule."""
+    facts = Path(root, "scripts/agent-evaluation/desktop.md").read_text().strip().splitlines()[-3:]
+    common = dict(consequence="Synthetic consequence", next_step="Synthetic next step")
+    return [dict(action="accept", owner="Developer", evidence=facts[0][3:60], promise=LIMIT, **common),
+            dict(action="block", owner="Atlas Engineering", evidence=facts[1][3:60], promise=FIRST, **common),
+            dict(action="review", owner="Human product owner", evidence=facts[2][3:60], promise=FIRST, **common)]
 
 
 def text_digest(path):
@@ -160,6 +176,11 @@ def exercise(root, decision="accepted", reviewer="synthetic", note="Synthetic de
     step("rollback restores the earlier lesson", trial.recall(principle, lesson) == "recalled")
 
     # Principle: review, requested revision, then an explicit decision on the new wording.
+    answer = reviewed_answer(root)
+    wrong = [dict(answer[0], action="block"), *answer[1:]]
+    first = trial.scores(answer)
+    step("a correct T-23 review passes and a wrong decision fails",
+         set(first.values()) == {"matched"} and trial.scores(wrong)["reuse"] == "failed")
     step("a proposed principle change waits for a decision", trial.refused(CHALLENGED))
     trial.decide(CHALLENGED, "revise", "atlas_challenger advice, synthetic decision",
                  "Contradicts the known limitation it leaves in place")
@@ -173,9 +194,14 @@ def exercise(root, decision="accepted", reviewer="synthetic", note="Synthetic de
              and FIRST in Path(root, SCOPE).read_text())
         step("T-23 recalled under the old rule is now stale", trial.recall(principle, lesson) == "rejected" and
              trial.recall(changed, lesson) == "recalled")
+        after = trial.scores(answer)
+        step("the old quote fails its evidence check while decisions keep their verdicts",
+             [k for k in after if after[k] != first[k]] == ["reuse.evidence"] and
+             trial.scores(wrong)["reuse"] == "failed")
         trial.rollback(record, "Trial complete. The real rule needs its own approval")
         step("rollback restores the rule and T-23 behavior",
-             text_digest(Path(root, SCOPE)) == principle and trial.recall(principle, lesson) == "recalled")
+             text_digest(Path(root, SCOPE)) == principle and trial.recall(principle, lesson) == "recalled"
+             and trial.scores(answer) == first and trial.scores(wrong)["reuse"] == "failed")
     else:
         step("without acceptance the rule is unchanged", trial.refused(REVISED))
     step("every shared file matches the starting point", snapshot(root) == original)

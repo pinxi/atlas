@@ -32,7 +32,7 @@ class Measures(unittest.TestCase):
 
     def test_only_like_runs_share_a_group(self):
         base = RUNS[0]
-        for change in (dict(client="claude"), dict(agentRevision="b" * 40), dict(requestedEffort="high"),
+        for change in (dict(client="claude"), dict(agentRevision="b" * 40), dict(commit="d" * 40), dict(requestedEffort="high"),
                        dict(evaluation={**base["evaluation"], "case_sha256": "d" * 64}),
                        dict(evaluation={**base["evaluation"], "context": "helpful", "pass": 2})):
             with self.subTest(change=change):

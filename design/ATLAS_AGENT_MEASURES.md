@@ -46,6 +46,21 @@ For each rate report numerator / known eligible denominator, unknown count and r
 - 16 of 21 scored verdicts passed, with 27 unknown. Every failure is the desktop case. Four share one cause, Claude fencing its JSON.
 - Returned calls averaged 41.41 seconds in Claude and 19.31 in Codex. The Codex mean over all calls, 7.81, is low only because failed calls end quickly.
 - No lesson condition shows a gain. The numbered cases already passed blind.
+- These runs used the combined scorer at 48ba5fc, which failed all three decisions on one format error. Since f828dc9 format, decision, evidence and owner are separate checks. Keep the two apart. The tool groups by commit.
+- The nine returned Codex calls predate the T-82 context fix, so their isolation is unverified. Their answers stand.
 - Tokens and cost are unknown (0/48). Stale recall was never exercised live.
 
-Most groups hold one call, so these numbers can show a repeat failure but cannot rank clients, models or effort.
+Most groups hold one call, so these numbers can show a repeat failure but cannot rank clients, models or effort. The repeat also comes from one commit, day and prompt.
+
+## When to ask the specialist
+
+T-37 compared direct source checks, the bounded query and mgagent on synthetic cases (traces at 02f162e, seeded faults at 00592cc).
+
+| Case | Source walk and bounded query | Specialist |
+|---|---|---|
+| Eight file traces | Agreed on all eight. One had no links in either, so it shows only shared absence. One reported its hop limit. | Not needed |
+| Reversed dependency in the projection | Disagreed, 4 tasks against 2 | Not run |
+| Chain of 15 hops | Disagreed, 16 tasks against 13. The query reported its limit. | Not needed |
+| Reversed architecture edge | The regression named the wrong direction | Two wrong answers, then two correct after the prompt gave both nodes and the template. Later unavailable. |
+
+Current routing stays. Proposed threshold, **not approved**: ask mgagent for a diagnosis only when a source check and the bounded query still disagree after checking reported limits, or a failing regression has not located the fault. Comparing two readings of the same store cannot reveal a wrong edge, so start from source. This would narrow the current rule, which sets no threshold. It leaves optimization requests as they are. No recorded case shows that mgagent helps, and its tokens and cost are unknown.
