@@ -318,8 +318,8 @@ export function ChatPanel({ scope, item, work, hint, close }: {
           <div className="chat-entry" key={entry.id}>
             <div className="chat-said"><span className="chat-hidden">You asked: </span>{entry.question}</div>
             <RunCard entry={entry} actions={actions(entry)} />
-            {entry.answer && <AnswerCard entry={entry} item={item} />}
             {entry.work && <CreatedCard {...entry.work} actions={actions(entry)} />}
+            {entry.answer && <AnswerCard entry={entry} item={item} />}
             {chat.notice && entry === chat.entries.at(-1) && <small>{chat.notice}</small>}
           </div>
         ))}
