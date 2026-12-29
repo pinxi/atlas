@@ -69,8 +69,9 @@ def packet(args, source):
     return instructions, json.dumps(dict(question=question, artifacts=artifacts)), list(artifacts)
 
 
-def invoke(route, instructions, data):
+def invoke(route, instructions, data, telemetry=({}, [])):
     model, effort = route["model"], route["effort"]
+    telemetry_env, codex_telemetry = telemetry
     if route["provider"] == "claude":
         cmd = ["claude", "--print", "--output-format", "stream-json", "--verbose", "--tools", "",
                "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "",
@@ -87,9 +88,10 @@ def invoke(route, instructions, data):
                         "multi_agent", "skill_search", "image_generation", "view_image",
                         "memories", "computer_use", "browser_use", "remote_plugin", "goals"):
             cmd.extend(["--disable", feature])
+        cmd.extend(codex_telemetry)
         cmd.append("-")
         data = instructions + "\n" + data
-    env = os.environ.copy()
+    env = {**os.environ, **telemetry_env}
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory) / "work"
         work.mkdir()
@@ -132,11 +134,14 @@ def run(args, settings, source):
         return {"role": args.role, "eligible": candidates}
     if args.role == "orchestrator":
         raise ValueError("Start an objective in the native client")
+    import dev_stack
     instructions, data, files = packet(args, source)
     failed = []
     for route in candidates:
         try:
-            answer, observed = invoke(route, instructions, data)
+            # Metadata only, and only while the local collector runs. The packet is unchanged.
+            answer, observed = invoke(route, instructions, data,
+                                      dev_stack.optional(route["provider"], args.role, args.work))
         except (OSError, subprocess.SubprocessError) as exc:
             # Never include prompts, provider output or credentials in errors.
             failed.append({**route, "error": type(exc).__name__})
@@ -162,6 +167,7 @@ def main():
     parser.add_argument("--model")
     parser.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"))
     parser.add_argument("--file", action="append", default=[])
+    parser.add_argument("--work", default="", help="pinned task for telemetry, such as T-1@2")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()

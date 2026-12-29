@@ -1,0 +1,38 @@
+# Keep Atlas signals only. Clients can send tool arguments and output by default,
+# so accept a short list of events and strip content and account details here.
+receivers:
+  otlp:
+    protocols:
+      http: {endpoint: 0.0.0.0:4318}
+processors:
+  filter/api:
+    traces: {span: ['resource.attributes["service.name"] != "atlas-api"']}
+    metrics: {metric: ['resource.attributes["service.name"] != "atlas-api"']}
+    logs: {log_record: ['resource.attributes["service.name"] != "atlas-api"']}
+  filter/agents:
+    logs:
+      log_record:
+        - 'resource.attributes["atlas.role"] == nil'
+        - 'attributes["event.name"] == nil'
+        - 'not IsMatch(attributes["event.name"], "^(api_request|api_error|tool_result|subagent_completed|codex\\.(sse_event|tool_result|conversation_starts))$")'
+        - 'attributes["event.name"] == "codex.sse_event" and attributes["event.kind"] != "response.completed"'
+  resource/agents:
+    attributes:
+      - {pattern: '^(host|user|process)\.', action: delete}
+  attributes/agents:
+    actions:
+      - {pattern: '^(user|organization|auth|mcp_server|host)[._]', action: delete}
+      - {pattern: '(?i)(prompt$|prompt_text|response$|argument|output$|input$|parameter|content|body|command|message|stack|^error$|url|path)', action: delete}
+exporters:
+  file/api:
+    path: /telemetry/api.jsonl
+    rotation: {max_megabytes: 50, max_backups: 5}
+  file/agents:
+    path: /telemetry/agents.jsonl
+    rotation: {max_megabytes: 50, max_backups: 20}
+service:
+  pipelines:
+    traces: {receivers: [otlp], processors: [filter/api], exporters: [file/api]}
+    metrics: {receivers: [otlp], processors: [filter/api], exporters: [file/api]}
+    logs/api: {receivers: [otlp], processors: [filter/api], exporters: [file/api]}
+    logs/agents: {receivers: [otlp], processors: [filter/agents, resource/agents, attributes/agents], exporters: [file/agents]}

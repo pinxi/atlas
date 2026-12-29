@@ -1,7 +1,7 @@
 # Source from a repository-root test recipe running under sh -eu.
 disposable_stack() {
     run_id=$(python3 -c 'import uuid; print(uuid.uuid4().hex)')
-    export COMPOSE_PROJECT_NAME="$1-$run_id" COMPOSE_FILE=compose.yaml PORT=0
+    export COMPOSE_PROJECT_NAME="$1-$run_id" COMPOSE_FILE=compose.yaml PORT=0 OTEL_SDK_DISABLED=true
     readonly COMPOSE_PROJECT_NAME COMPOSE_FILE
     echo "Disposable project $COMPOSE_PROJECT_NAME"
     trap 'exit 129' HUP

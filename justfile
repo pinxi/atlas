@@ -1,3 +1,6 @@
+export ATLAS_DEV_HOME := env("ATLAS_DEV_HOME", home_directory() / ".atlas-dev")
+dev_python := ATLAS_DEV_HOME / "venv/bin/python"
+
 principles:
     @cat .ai/policies/ATLAS_PRODUCT_SCOPE.md
 
@@ -61,6 +64,28 @@ agent-retire role *args:
 agent-delete role *args:
     @python3 -B .ai/scripts/agents.py delete "$@"
 
+# Start the development graph and telemetry collector. Data stays in ~/.atlas-dev and a Docker volume.
+dev-up:
+    @mkdir -p "$ATLAS_DEV_HOME/telemetry"
+    @test -x "{{dev_python}}" || python3 -m venv "$ATLAS_DEV_HOME/venv"
+    @"{{dev_python}}" -c 'import memgraph_toolbox' 2>/dev/null || "{{dev_python}}" -m pip install -q memgraph-toolbox==0.2.4
+    docker compose -f dev/compose.yaml up -d --wait
+    @just dev refresh
+
+# Stop both. The graph volume and telemetry files stay.
+dev-down:
+    docker compose -f dev/compose.yaml down
+
+# refresh, sessions, recall TOPIC, work TASK or agent CLIENT TASK
+[positional-arguments]
+dev *args:
+    @env -u GIT_CONFIG_COUNT "{{dev_python}}" -B scripts/dev_stack.py "$@"
+
+# Trace a file to tasks, checks, lessons and sessions in the running graph.
+[positional-arguments]
+trace *args:
+    @env -u GIT_CONFIG_COUNT "{{dev_python}}" -B scripts/dev_graph.py "$@"
+
 # Inspect Tasks and local Git without starting or updating work.
 [positional-arguments]
 status *args:
@@ -112,6 +137,7 @@ test-agents:
     python3 -B -m unittest discover -s scripts -p 'test_agent_retrospective.py'
     python3 -B -m unittest discover -s scripts -p 'test_agent_measures.py'
     python3 -B -m unittest discover -s scripts -p 'test_check_improvement.py'
+    python3 -B -m unittest discover -s scripts -p 'test_dev_stack.py'
     python3 -B scripts/agent-evaluation/test_run.py
 
 # Start the local helper for the web chat. Set ATLAS_URL for another Atlas. Ctrl-C stops it.

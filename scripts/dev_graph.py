@@ -1,4 +1,4 @@
-"""Trace a repository path to Tasks and recorded checks in a disposable graph."""
+"""Trace a repository path to Tasks and recorded checks in the development graph."""
 import argparse
 import hashlib
 import json
@@ -230,13 +230,75 @@ def trace(path, data, observation=None):
             raise RuntimeError("Development graph unavailable") from exc
 
 
+def summary(db, result, head):
+    """A short answer for an agent. Closed downstream work is counted, open work is listed."""
+    direct = sorted({a["task"] for a in result["anchors"]})
+    chains = {}
+    for chain in result["dependentPaths"]:
+        if chain[-1] not in direct and len(chain) < len(chains.get(chain[-1], chain + [""])):
+            chains[chain[-1]] = chain
+    tasks = {r["task"]: r for r in db.query(
+        "MATCH (t:Task) WHERE t.name IN $names RETURN t.name AS task, t.title AS title, t.status AS status, "
+        "t.owner AS owner, t.version AS version", {"names": direct + list(chains)})}
+    closed = [t for t in chains if tasks[t]["status"] in ("Done", "Cancelled")]
+    runs = {}
+    for row in result["evidence"]:
+        if row["run"] and row["task"] in direct:
+            run = runs.setdefault(row["run"], dict(run=row["run"], task=f"{row['task']}@{row['inputVersion']}",
+                                                   agent=row["agent"], client=row["client"], status=row["runStatus"],
+                                                   verdict=row["verdict"], failedChecks=[]))
+            if row["outcome"] == "Failed":
+                run["failedChecks"].append(row["checkId"].partition("/")[2])
+    notable = [r for r in runs.values() if r["failedChecks"] or r["verdict"] == "failed"]
+    grouped = {}
+    for gap in result["gaps"]:
+        name, split, reason = gap.partition(": ")
+        grouped.setdefault(reason if split else gap, []).append(name[:12] if split else "")
+    return dict(
+        head=head, directTasks=[tasks[t] for t in direct],
+        commits=sorted({(a["sha"][:12], a["task"]) for a in result["anchors"] if a["source"] == "subject"}),
+        openDependents=[dict(tasks[t], chain=chains[t]) for t in sorted(chains) if t not in closed],
+        closedDependents=len(closed), runs=len(runs), failedRuns=notable[:20],
+        gaps=[reason if names == [""] else f"{len(names)} × {reason}: {', '.join(names[:4])}"
+              + (" …" if len(names) > 4 else "") for reason, names in sorted(grouped.items())])
+
+
+def live(path, changes, data, full=False):
+    """Read the persistent graph. Its commits cover every local branch."""
+    import dev_stack
+    recorded = dev_stack.record("query", path=path)
+
+    def read(db):
+        result = query(db, path, data)
+        direct = sorted({a["task"] for a in result["anchors"]})
+        away = sorted({a["sha"][:12] for a in result["anchors"] if a["sha"] not in changes})
+        if away:
+            result["gaps"].append("On another local branch, not in HEAD: " + ", ".join(away))
+        if not recorded:
+            result["gaps"].append("This query is not attributed to a client session")
+        return dict(result if full else summary(db, result, git(ROOT, "rev-parse", "--short=12", "HEAD")),
+                    lessons=[r["path"] for r in dev_stack.recall(db, path)],
+                    sessions=db.query("""
+            MATCH (s:Session)-[:WORKED_ON]->(v:Revision)-[:REVISION_OF]->(t:Task) WHERE t.name IN $tasks
+            RETURN s.name AS session, s.role AS role, v.name AS work, s.seconds AS seconds,
+                   s.inputTokens AS inputTokens, s.outputTokens AS outputTokens, s.costUsd AS costUsd
+            ORDER BY session, work LIMIT 50""", {"tasks": direct}))
+
+    result, gaps = dev_stack.use(read)
+    return dict(result, gaps=gaps + result["gaps"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file")
     parser.add_argument("--observation", help="Trace a reviewed observation back to its original checks")
     parser.add_argument("--runs", type=Path, help="Reviewed JSON array of run evidence")
     parser.add_argument("--work", type=Path, help="Offline /api/work JSON snapshot")
+    parser.add_argument("--full", action="store_true", help="Show every row instead of a summary")
+    parser.add_argument("--disposable", action="store_true", help="Build a throwaway graph instead of using the running one")
     args = parser.parse_args()
+    # Replayed or synthetic evidence never enters the running graph.
+    replay = args.disposable or args.work or args.runs or args.observation
     try:
         head, changes = history(args.file)
         if args.work:
@@ -248,21 +310,30 @@ def main():
                     or target.hostname not in ("localhost", "127.0.0.1", "::1")
                     or target.query or target.fragment):
                 raise ValueError("Use a local Atlas URL")
-            with urllib.request.urlopen(url + "/api/work", timeout=8) as response:
-                work = json.load(response)
+            try:
+                with urllib.request.urlopen(url + "/api/work", timeout=8) as response:
+                    work = json.load(response)
+            except OSError:
+                if replay:
+                    raise
+                work = None  # The running graph still holds the last refresh.
         runs = json.loads(args.runs.read_text()) if args.runs else []
-        data = sources(args.file, changes, work, runs)
+        data = sources(args.file, changes, work, runs) if work else ({}, set(), [])
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
         parser.error(f"Check Git path, Tasks and reviewed evidence ({type(exc).__name__}); impact unknown")
     try:
-        result = trace(args.file, data, args.observation)
-    except (ImportError, OSError, subprocess.SubprocessError, RuntimeError) as exc:
+        result = trace(args.file, data, args.observation) if replay else live(args.file, changes, data, args.full)
+    except Exception as exc:
+        if not isinstance(exc, (ImportError, OSError, subprocess.SubprocessError, RuntimeError)) and (
+                type(exc).__module__.split(".")[0] != "neo4j"):
+            raise
         print(json.dumps(dict(head=head, file=args.file, mentions=changes,
                               gaps=[f"Graph unavailable ({type(exc).__name__}). Check Tasks and Git directly."])))
         return 1
     nodes, links, gaps = data
     digest = hashlib.sha256(json.dumps([nodes, sorted(links), gaps], sort_keys=True).encode()).hexdigest()
-    print(json.dumps(dict(head=head, file=args.file, projectionInput=digest, **result), indent=2))
+    print(json.dumps(dict(dict(head=head, file=args.file, projectionInput=digest) if replay or args.full
+                          else dict(file=args.file), **result), indent=2 if replay or args.full else None))
     return 0
 
 

@@ -15,6 +15,8 @@ import tomllib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.append(str(ROOT / "scripts"))
+from dev_stack import optional as telemetry
 SCOPE = ".ai/policies/ATLAS_PRODUCT_SCOPE.md"
 DESKTOP_LESSON = ".ai/lessons/T-23.md"
 SECOND_PASS = "This is the second, informed pass."
@@ -167,7 +169,7 @@ def evaluate(role, case, client, live=False, informed=False, *, recalled=None, l
         elif live:
             result["attempted"] = route
             try:
-                answer, model = helper["invoke"](route, prompt, data)
+                answer, model = helper["invoke"](route, prompt, data, telemetry(client, role))
                 if not isinstance(answer, str) or not answer.strip():
                     raise ValueError("Empty answer")
             except (OSError, subprocess.SubprocessError, ValueError, KeyError,

@@ -1,0 +1,22 @@
+# Development graph and telemetry. Separate from the Atlas stack and its catalog.
+name: atlas-dev
+services:
+  graph:
+    image: memgraph/memgraph:3.15.0
+    command: ["--telemetry-enabled=false"]
+    ports: ["127.0.0.1:${ATLAS_DEV_BOLT:-17687}:7687"]
+    volumes: [graph:/var/lib/memgraph]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'RETURN 1;' | mgconsole"]
+      interval: 3s
+      retries: 30
+  collector:
+    image: otel/opentelemetry-collector:0.123.0
+    ports: ["127.0.0.1:${ATLAS_DEV_OTLP:-4318}:4318"]
+    volumes:
+      - ./collector.yaml:/etc/otelcol/config.yaml:ro
+      - ${ATLAS_DEV_HOME:?Start with just dev-up}/telemetry:/telemetry
+    restart: unless-stopped
+volumes:
+  graph:

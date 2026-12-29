@@ -1,0 +1,45 @@
+# Development stack
+
+A local graph and telemetry collector for work on Atlas itself. It runs beside Atlas as the Compose project `atlas-dev` and never touches the architecture graph or catalog. Data stays on this desktop.
+
+```sh
+just dev-up                  # start both and refresh the graph
+just dev work T-1            # link this Claude Code or Codex session to a task
+just trace justfile          # tasks, open dependents, failed runs, lessons and sessions for a file
+just dev recall launcher     # reviewed lessons by topic or file
+just dev agent codex T-1 --role atlas_test -- exec "..."   # start a client with telemetry
+just dev sessions            # duration, tokens, cost and tool failures per session
+just dev-down                # stop both and keep the data
+```
+
+## What is in the graph
+
+Every query first compares the graph with its sources and replaces it in one transaction if they changed. If Tasks is down, the answer comes from the last refresh and says when that was. A wiped graph rebuilds to the same digest.
+
+| Nodes | Source of truth |
+|---|---|
+| Objective, Task, Revision | Tasks in PostgreSQL |
+| Commit, File | Git, all local branches |
+| Run, Check, Evaluation | Reviewed records in `.ai/evaluations/` |
+| Lesson | `.ai/lessons/*.md` committed to local main |
+| Session | Collector files, `just dev work` and graph queries |
+
+A Lesson links to the tasks it names and the files it mentions. To correct one, change the file in Git. The graph keeps the current text and the number of revisions. A draft never enters the graph. Lessons are context only. [Product scope](../.ai/policies/ATLAS_PRODUCT_SCOPE.md) wins any conflict and blind reviews receive no lessons.
+
+A Session is a client's own session ID, not a second run record. Saved [run records](AGENT_RUN_RECORD.md) can name it in `sessionRef`. Missing values stay null. Codex reports no cost. A query from a client started inside another client is not attributed.
+
+## What is collected
+
+The collector listens on 127.0.0.1:4318. It keeps signals from `atlas-api` and from clients started with an Atlas role, and drops everything else. Agent records are limited to requests, errors, tool results and completed subagents.
+
+Codex sends tool arguments and output even when prompts are redacted. The [collector](../dev/collector.yaml) removes these along with prompts, responses, error text, account details and host names. Check that list again when either client is upgraded. A new content field under an unlisted name would reach the local file, though never the graph.
+
+Files are in `~/.atlas-dev/telemetry` and rotate at 50 MB. API files keep five backups and agent files keep 20, so the oldest sessions eventually leave the graph.
+
+To export from the running Atlas, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` in its `.env` and recreate the API. Disposable test stacks do not export.
+
+## Limits
+
+- A sandboxed Codex session has no network and must ask for approval to reach Tasks or the graph.
+- Interactive desktop sessions and the chat helper send no telemetry. `just dev work` still links a desktop session to its task.
+- Replays with `--runs`, `--work` or `--observation` use a [disposable graph](DEVELOPMENT_GRAPH.md), so test evidence never enters this one.
