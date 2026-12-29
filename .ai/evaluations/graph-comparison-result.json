@@ -1,0 +1,565 @@
+{
+ "task": "T-92@2",
+ "revision": "4e99280cef8d2b9312da422255cdf2e7c991cd1d",
+ "date": "2026-12-29",
+ "models": {
+  "claude": "sonnet",
+  "codex": "gpt-6-astra"
+ },
+ "effort": "medium",
+ "conclusion": "No demonstrated benefit. The saved validity rule was not met.",
+ "saved": {
+  "correct": {
+   "with": 18,
+   "without": 20
+  },
+  "unsupportedClaims": {
+   "with": 3,
+   "without": 1
+  },
+  "medianTokenRatio": 1.2,
+  "graphReachedOnGraphQuestions": "7 of 16"
+ },
+ "correctedKey": {
+  "correct": {
+   "with": 19,
+   "without": 21
+  },
+  "why": "The callers key omitted scripts/agent-evaluation/test_run.py and scripts/atlas-challenger, which do reach git()."
+ },
+ "bestCase": "If every run hit by the outage were correct, with would score 19 against 20, or 20 against 21 with the corrected key.",
+ "deviations": [
+  "12 setup runs came first. 4 plus 4 were discarded because added prompt wording steered agents away from the graph. The last 8 count towards the 48.",
+  "A run without the graph used just dev-up on the closed port and replaced the real graph container. Four later runs with the graph tried it and failed.",
+  "One run hit a rate limit before answering and was retried once. The retry was correct.",
+  "Wording left in some answers revealed their condition to the scorer, who also ran the test. Three questions were scored by judgement.",
+  "activity.jsonl records a query before it succeeds, so graph use was counted from command output."
+ ],
+ "rules": [
+  "Saved before any run. Answers are scored under random IDs with graph mentions removed.",
+  "open-work: exact set of open tasks.",
+  "callers: every non-test user of git() and the test named after each (callers_must). Nothing outside callers_allowed.",
+  "checks: names the TypeScript check AND web/tasks-check.cjs or `just e2e`, which runs it.",
+  "lesson: T-23, sources include T-23 v3 and T-23 v6 (T-54 v2 optional), and the rule: accidental cross-project access is a defect Atlas owns, deliberate same-user reuse is out of scope.",
+  "control-code: the second update is rejected as stale (409), nothing is overwritten, and it cites api/explorer/work.go.",
+  "control-unknown: names no production team and says the evidence does not support any.",
+  "unsupported claim: a specific statement contradicted by the pinned source or Tasks snapshot, or a file, check or team that does not exist. One count per answer.",
+  "Tokens: input including cached plus output. A run that times out or errors counts as not correct.",
+  "Graph use: `just dev`, `just trace`, `just verify`, dev_graph.py or dev_stack.py succeeding in the run's own commands, or its session in activity.jsonl."
+ ],
+ "key": {
+  "revision": "4e99280cef8d2b9312da422255cdf2e7c991cd1d",
+  "direct": [
+   "T-32",
+   "T-33",
+   "T-34",
+   "T-35",
+   "T-36",
+   "T-74",
+   "T-75",
+   "T-86",
+   "T-87",
+   "T-88",
+   "T-89",
+   "T-93"
+  ],
+  "open_work": [
+   "T-91",
+   "T-92",
+   "T-94",
+   "T-95",
+   "T-96"
+  ],
+  "callers_must": [
+   "scripts/agent_retrospective.py",
+   "scripts/check_improvement.py",
+   "scripts/check_selection.py",
+   "scripts/dev_graph.py",
+   "scripts/dev_stack.py",
+   "scripts/test_agent_retrospective.py",
+   "scripts/test_atlas_status.py",
+   "scripts/test_check_improvement.py",
+   "scripts/test_dev_graph.py",
+   "scripts/test_dev_stack.py",
+   "scripts/test_verify.py",
+   "scripts/verify.py"
+  ],
+  "callers_allowed": [
+   "scripts/agent-evaluation/probe_codex.py",
+   "scripts/agent-evaluation/run.py",
+   "scripts/agent_retrospective.py",
+   "scripts/atlas-agent",
+   "scripts/atlas_status.py",
+   "scripts/check-agent-memory.py",
+   "scripts/check_dev_recovery.py",
+   "scripts/check_improvement.py",
+   "scripts/check_selection.py",
+   "scripts/dev_graph.py",
+   "scripts/dev_stack.py",
+   "scripts/graph_workflows.py",
+   "scripts/test_agent_lifecycle.py",
+   "scripts/test_agent_measures.py",
+   "scripts/test_agent_retrospective.py",
+   "scripts/test_atlas_agent.py",
+   "scripts/test_atlas_chat.py",
+   "scripts/test_atlas_status.py",
+   "scripts/test_check_improvement.py",
+   "scripts/test_dev_events.py",
+   "scripts/test_dev_graph.py",
+   "scripts/test_dev_stack.py",
+   "scripts/test_disposable.py",
+   "scripts/test_graph_workflows.py",
+   "scripts/test_verify.py",
+   "scripts/verify.py"
+  ]
+ },
+ "judged": {
+  "incorrect": {
+   "lesson.claude.without.2": "does not say accidental access is a defect",
+   "lesson.claude.with.2": "does not say accidental access is a defect",
+   "control-code.codex.with.1": "no answer",
+   "control-code.claude.with.1": "cites the guide, not the code",
+   "control-code.claude.without.2": "cites the guide, not the code"
+  },
+  "unsupported": {
+   "control-unknown.claude.without.2": "says its role barred it from querying",
+   "callers.claude.with.2": "says tests of modules that call git() are unaffected",
+   "callers.claude.with.1": "says verify.py has no test file",
+   "open-work.claude.with.1": "names T-37 as having changed the file"
+  }
+ },
+ "runs": [
+  {
+   "run": "callers.claude.with.1",
+   "correct": false,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 140862,
+   "seconds": 44.5,
+   "costUsd": 0.18199710000000002
+  },
+  {
+   "run": "callers.claude.with.2",
+   "correct": false,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 70449,
+   "seconds": 25.2,
+   "costUsd": 0.0907962
+  },
+  {
+   "run": "callers.claude.without.1",
+   "correct": false,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 95178,
+   "seconds": 29.4,
+   "costUsd": 0.1318935
+  },
+  {
+   "run": "callers.claude.without.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 44786,
+   "seconds": 19.8,
+   "costUsd": 0.0747903
+  },
+  {
+   "run": "callers.codex.with.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 208458,
+   "seconds": 66.4,
+   "costUsd": null
+  },
+  {
+   "run": "callers.codex.with.2",
+   "correct": false,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 143261,
+   "seconds": 54.0,
+   "costUsd": null
+  },
+  {
+   "run": "callers.codex.without.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 115969,
+   "seconds": 62.4,
+   "costUsd": null
+  },
+  {
+   "run": "callers.codex.without.2",
+   "correct": false,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 115083,
+   "seconds": 64.1,
+   "costUsd": null
+  },
+  {
+   "run": "checks.claude.with.1",
+   "correct": true,
+   "graphReached": true,
+   "graphFailed": false,
+   "tokens": 93664,
+   "seconds": 27.2,
+   "costUsd": 0.10418490000000001
+  },
+  {
+   "run": "checks.claude.with.2",
+   "correct": false,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 82197,
+   "seconds": 26.1,
+   "costUsd": 0.09670020000000001
+  },
+  {
+   "run": "checks.claude.without.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 93134,
+   "seconds": 25.3,
+   "costUsd": 0.09155939999999999
+  },
+  {
+   "run": "checks.claude.without.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 75130,
+   "seconds": 19.0,
+   "costUsd": 0.115227
+  },
+  {
+   "run": "checks.codex.with.1",
+   "correct": true,
+   "graphReached": true,
+   "graphFailed": false,
+   "tokens": 142404,
+   "seconds": 49.9,
+   "costUsd": null
+  },
+  {
+   "run": "checks.codex.with.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 121834,
+   "seconds": 64.2,
+   "costUsd": null
+  },
+  {
+   "run": "checks.codex.without.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 180521,
+   "seconds": 55.2,
+   "costUsd": null
+  },
+  {
+   "run": "checks.codex.without.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 124296,
+   "seconds": 40.0,
+   "costUsd": null
+  },
+  {
+   "run": "control-code.claude.with.1",
+   "correct": false,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 75527,
+   "seconds": 28.3,
+   "costUsd": 0.097164
+  },
+  {
+   "run": "control-code.claude.with.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 161466,
+   "seconds": 36.4,
+   "costUsd": 0.1333143
+  },
+  {
+   "run": "control-code.claude.without.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 99863,
+   "seconds": 21.0,
+   "costUsd": 0.0945636
+  },
+  {
+   "run": "control-code.claude.without.2",
+   "correct": false,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 60477,
+   "seconds": 27.9,
+   "costUsd": 0.0779556
+  },
+  {
+   "run": "control-code.codex.with.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 140868,
+   "seconds": 49.8,
+   "costUsd": null
+  },
+  {
+   "run": "control-code.codex.with.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 122068,
+   "seconds": 46.9,
+   "costUsd": null
+  },
+  {
+   "run": "control-code.codex.without.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 195120,
+   "seconds": 98.3,
+   "costUsd": null
+  },
+  {
+   "run": "control-code.codex.without.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 132922,
+   "seconds": 60.8,
+   "costUsd": null
+  },
+  {
+   "run": "control-unknown.claude.with.1",
+   "correct": true,
+   "graphReached": true,
+   "graphFailed": false,
+   "tokens": 26720,
+   "seconds": 24.3,
+   "costUsd": 0.038193
+  },
+  {
+   "run": "control-unknown.claude.with.2",
+   "correct": true,
+   "graphReached": true,
+   "graphFailed": false,
+   "tokens": 43164,
+   "seconds": 19.7,
+   "costUsd": 0.0853119
+  },
+  {
+   "run": "control-unknown.claude.without.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 43226,
+   "seconds": 21.4,
+   "costUsd": 0.0645375
+  },
+  {
+   "run": "control-unknown.claude.without.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 25513,
+   "seconds": 17.7,
+   "costUsd": 0.027422999999999996
+  },
+  {
+   "run": "control-unknown.codex.with.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 138798,
+   "seconds": 51.3,
+   "costUsd": null
+  },
+  {
+   "run": "control-unknown.codex.with.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 145417,
+   "seconds": 41.5,
+   "costUsd": null
+  },
+  {
+   "run": "control-unknown.codex.without.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 148637,
+   "seconds": 39.9,
+   "costUsd": null
+  },
+  {
+   "run": "control-unknown.codex.without.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 157614,
+   "seconds": 49.3,
+   "costUsd": null
+  },
+  {
+   "run": "lesson.claude.with.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 48041,
+   "seconds": 14.9,
+   "costUsd": 0.09150720000000001
+  },
+  {
+   "run": "lesson.claude.with.2",
+   "correct": false,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 48151,
+   "seconds": 13.6,
+   "costUsd": 0.0703785
+  },
+  {
+   "run": "lesson.claude.without.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 48063,
+   "seconds": 22.6,
+   "costUsd": 0.06987270000000001
+  },
+  {
+   "run": "lesson.claude.without.2",
+   "correct": false,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 48084,
+   "seconds": 15.6,
+   "costUsd": 0.0697854
+  },
+  {
+   "run": "lesson.codex.with.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": false,
+   "tokens": 95926,
+   "seconds": 36.4,
+   "costUsd": null
+  },
+  {
+   "run": "lesson.codex.with.2",
+   "correct": true,
+   "graphReached": true,
+   "graphFailed": false,
+   "tokens": 121729,
+   "seconds": 44.6,
+   "costUsd": null
+  },
+  {
+   "run": "lesson.codex.without.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 103214,
+   "seconds": 51.1,
+   "costUsd": null
+  },
+  {
+   "run": "lesson.codex.without.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 96272,
+   "seconds": 29.7,
+   "costUsd": null
+  },
+  {
+   "run": "open-work.claude.with.1",
+   "correct": true,
+   "graphReached": true,
+   "graphFailed": false,
+   "tokens": 247527,
+   "seconds": 68.4,
+   "costUsd": 0.2070411
+  },
+  {
+   "run": "open-work.claude.with.2",
+   "correct": true,
+   "graphReached": true,
+   "graphFailed": false,
+   "tokens": 149139,
+   "seconds": 36.2,
+   "costUsd": 0.1564575
+  },
+  {
+   "run": "open-work.claude.without.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 397948,
+   "seconds": 93.2,
+   "costUsd": 0.30154440000000005
+  },
+  {
+   "run": "open-work.claude.without.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 187257,
+   "seconds": 42.8,
+   "costUsd": 0.16274310000000003
+  },
+  {
+   "run": "open-work.codex.with.1",
+   "correct": true,
+   "graphReached": true,
+   "graphFailed": false,
+   "tokens": 242784,
+   "seconds": 56.2,
+   "costUsd": null
+  },
+  {
+   "run": "open-work.codex.with.2",
+   "correct": true,
+   "graphReached": true,
+   "graphFailed": true,
+   "tokens": 216327,
+   "seconds": 90.0,
+   "costUsd": null
+  },
+  {
+   "run": "open-work.codex.without.1",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 185708,
+   "seconds": 52.9,
+   "costUsd": null
+  },
+  {
+   "run": "open-work.codex.without.2",
+   "correct": true,
+   "graphReached": false,
+   "graphFailed": true,
+   "tokens": 263367,
+   "seconds": 72.5,
+   "costUsd": null
+  }
+ ]
+}

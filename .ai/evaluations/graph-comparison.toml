@@ -1,5 +1,5 @@
 # T-92 plan. Compare the same assignments with and without the development graph.
-# Not run. Thresholds were saved before any result and need the user's go-ahead.
+# Run on 2026-12-29 after the user approved it. See graph-comparison-result.json. Thresholds are unchanged.
 [design]
 clients = ["claude", "codex"]
 repeats = 2
