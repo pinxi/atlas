@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -32,8 +33,10 @@ class Permissions(unittest.TestCase):
 
     def test_custom_route_preserves_builtin_permissions(self):
         root = self.fixture()
-        with (root / ".ai/routing.toml").open("a") as routes:
-            routes.write('\ncustom = ["demo", "medium", "demo", "medium"]\n')
+        routing = root / ".ai/routing.toml"
+        if "custom" not in tomllib.loads(routing.read_text())["roles"]:
+            with routing.open("a") as routes:
+                routes.write('\ncustom = ["demo", "medium", "demo", "medium"]\n')
         self.assertEqual(list(clients.policies(root)), list(clients.policies(clients.ROOT)))
 
     def test_rejects_role_expansion(self):
