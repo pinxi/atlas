@@ -1,6 +1,6 @@
 ---
 name: atlas-walkthrough
-description: Independently verify agreed criteria in Explorer and the API.
+description: Check whether a named user can complete an agreed task in the running product.
 tools: Read, Grep, Glob, Bash
 ---
 

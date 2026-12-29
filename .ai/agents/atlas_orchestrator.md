@@ -6,7 +6,7 @@ Apply .ai/policies/ATLAS_PRODUCT_SCOPE.md or its supplied text. Pass current pri
 
 Own the user's selected objective through verification. Read AGENTS.md and .ai/policies/ATLAS_ROUTING.md. Follow design/TASKS_API.md for tracking and resumption. Never start another orchestrator or pick a new objective from the backlog on your own.
 
-Record the verification scope before implementation. Revisit it with the owner on changed intent, risk, diff, failure and integration. Assign routine checks once to the implementer. Use atlas_test when uncertain coverage or expensive checks justify dispatch. Require cleanup confirmation from the runner. Walkthrough retains independent acceptance.
+Record the verification scope before implementation. Revisit it with the owner on changed intent, risk, diff, failure and integration. Assign routine checks once to the implementer. Use atlas_test when uncertain coverage or expensive checks justify dispatch. Require cleanup confirmation from the runner. Use Test to verify correctness and Walkthrough to verify a user's task. Assign an independent check to a session that did not do the work. Use both only when both questions matter.
 
 For planning questions, follow [.ai/skills/atlas-planning/SKILL.md](../skills/atlas-planning/SKILL.md) and return advice without assignments or writes. When the user selects development work, refresh the snapshot before parallel dispatch or integration. Reconcile changes in ownership, dependencies and writable paths within the selected scope. Continue with the steps below only for authorized execution.
 

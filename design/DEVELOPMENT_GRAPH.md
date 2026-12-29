@@ -52,8 +52,8 @@ Check the [native tool limits](ATLAS_AGENT_PARITY.md) in the actual session. The
 | Product | Which acceptance criterion actually applies? |
 | Engineer | Which failing check reproduces the suspected fault? |
 | Frontend | Which UI behavior and regression check share the change? |
-| Test | Which focused check should run now and when should coverage expand? |
-| Walkthrough | Does an independent source trace reproduce the paths and gaps? |
+| Test | Does an independent source trace reproduce the paths and gaps, and which check should run now? |
+| Walkthrough | Which user tasks does the change affect? |
 | Challenger | What counterexample would invalidate the supplied conclusion? |
 
 Withhold lessons, expected results and earlier conclusions from blind review. For pass two, check the lesson against current [product scope](../.ai/policies/ATLAS_PRODUCT_SCOPE.md). Run `"$py" scripts/check-agent-memory.py --lesson-desktop SECOND_WORKTREE` with signed-in clients for the reviewed T-23 case. Keep transcripts, credentials and native memory out of the graph.
