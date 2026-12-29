@@ -4,6 +4,7 @@ services:
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-false}
+      ATLAS_DEV_GRAPH: ${ATLAS_DEV_GRAPH:-}
     depends_on:
       db: {condition: service_healthy}
       graph: {condition: service_started}

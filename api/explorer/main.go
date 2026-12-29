@@ -23,6 +23,8 @@ var groupPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 type atlasAPI struct {
 	store atlasStore
+	// The development graph, or nil. Only the work summary reads it.
+	development neo4j.DriverWithContext
 }
 
 func (api *atlasAPI) routes() http.Handler {
@@ -35,6 +37,7 @@ func (api *atlasAPI) routes() http.Handler {
 	mux.HandleFunc("/api/entities/{entity...}", api.decisionAPI)
 	mux.HandleFunc("GET /api/work", api.workAPI)
 	mux.HandleFunc("POST /api/work", api.workAPI)
+	mux.HandleFunc("GET /api/work/summary", api.summaryAPI)
 	mux.HandleFunc("GET /api/runs", api.runsAPI)
 	mux.HandleFunc("POST /api/runs", api.runsAPI)
 	return mux
@@ -61,6 +64,12 @@ func main() {
 		log.Print("OpenTelemetry initialization failed, continuing without export")
 	}
 	api := &atlasAPI{store: atlasStore{db: db, graph: driver}}
+	if url := os.Getenv("ATLAS_DEV_GRAPH"); url != "" {
+		// Connects on first use, so Atlas starts and serves without it.
+		if api.development, err = neo4j.NewDriverWithContext(url, neo4j.NoAuth()); err != nil {
+			log.Print("ATLAS_DEV_GRAPH is not a valid address, continuing without session usage")
+		}
+	}
 	server := &http.Server{Addr: ":8000", Handler: telemetry.wrap(api.routes())}
 	done := make(chan error, 1)
 	go func() { done <- server.ListenAndServe() }()

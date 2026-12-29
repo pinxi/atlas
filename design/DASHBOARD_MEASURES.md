@@ -1,6 +1,6 @@
 # Dashboard measures
 
-The user agreed these on 2026-12-29 under T-99. OBJ-107 builds the page in Tasks. It covers Atlas development only, apart from account-wide client limits. None of it is implemented yet.
+The user agreed these on 2026-12-29 under T-99. OBJ-107 builds the page in Tasks. It covers Atlas development only, apart from account-wide client limits. `GET /api/work/summary` supplies the Tasks and session measures. The page, account limits and running agents are not built yet.
 
 ## Questions, in page order
 
@@ -33,6 +33,16 @@ Agents do not set this reference yet. Their instructions need wording the user h
 - Show the source, period, age and measured / recorded sessions with each number. The default period is 7 days. Missing data is unknown, never zero.
 - Count a session on several tasks once in totals. Show it as shared on each task and never split it. Show a session without a task as unlinked.
 - Keep account limits apart from Atlas usage.
+
+## Read the summary
+
+`GET /api/work/summary?days=7` returns `work` and `sessions` with the time each was read. `days` accepts 1 to 90. It stores nothing.
+
+- `work` comes from Tasks. `states` splits open tasks once each. Backlog and Ready become Waiting or Not started. `completed` counts a reopened task once.
+- `sessions` comes from the [development graph](DEVELOPMENT_STACK.md) when `ATLAS_DEV_GRAPH` is set. Otherwise it is null and `sessionsGap` says `off` or `unavailable`. Tasks still answer.
+- `readAt` for sessions is the graph's last refresh. A `just dev` or `just trace` query refreshes it. Atlas does not.
+- A session that reported no request has unknown tokens. One known only from a task link or a graph query also has unknown time. `withTokens` and `withTime` count the measured sessions.
+- A session belongs to the period it started in.
 
 ## Left out
 
