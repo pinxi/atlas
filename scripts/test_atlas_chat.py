@@ -712,7 +712,7 @@ class Command(Case):
             self.assertIn("Evidence-only assignment", agent["prompt"])
             self.assertIn("Atlas product scope", agent["prompt"])
         self.assertIn("# Orchestrator", value("--system-prompt"))
-        self.assertIn("will be created and not started", value("--system-prompt"))
+        self.assertIn("Only the operator can choose", value("--system-prompt"))
         self.assertNotIn("nothing was created", value("--system-prompt"))
 
     def test_run_directory_starts_empty_and_keeps_nothing(self):
@@ -787,7 +787,6 @@ class Events(Case):
             ("RUN-1", "Asking Atlas modeler"),
             ("RUN-2", "Tracing what points to Risk API"),
             ("RUN-2", "Atlas modeler is reviewing what it found"),
-            ("RUN-2", "Atlas modeler is writing findings"),
             ("RUN-2", "Searching records"),
             ("RUN-1", "Writing the answer")])
         self.assertLessEqual(len(name), 60)
@@ -816,7 +815,7 @@ class Events(Case):
         later = self.events()
         self.assertEqual(later[0]["continuesRunId"], "RUN-1")
 
-    def test_activity_reports_writing_only_after_results(self):
+    def test_specialist_text_does_not_predict_the_end_of_lookups(self):
         look = {"key": "Application/risk"}
         inspect = "mcp__atlas__inspect_record"
         both = said("Looking", "a1")
@@ -839,8 +838,7 @@ class Events(Case):
         reviewing = "Atlas modeler is reviewing what it found"
         self.assertEqual(
             [e["text"] for e in events if e["type"] == "activity" and e["runId"] == "RUN-2"],
-            [looking, looking, reviewing, looking, reviewing, looking, reviewing,
-             "Atlas modeler is writing findings"])
+            [looking, looking, reviewing, looking, reviewing, looking, reviewing])
 
     def test_one_run_per_specialist_dispatch(self):
         dispatch = use("a1", "Agent", {"subagent_type": "atlas-modeler"})
@@ -1304,6 +1302,7 @@ class Work(Case):
     def test_retry_completes_the_first_proposal(self):
         events = self.interrupted(OBJECTIVE, 3)
         event = self.work(events)
+        self.assertNotIn("retryable", event)
         self.assertEqual(([i["id"] for i in event["items"]], event["unconfirmed"]),
                          (["T-1", "T-2"], True))
         self.assertNotRegex(event["error"], "[0-9]")
@@ -1330,6 +1329,7 @@ class Work(Case):
             event = self.work(self.events(request_id="request-A"))
             self.assertEqual([(i["id"], i["created"]) for i in event["items"]],
                              [("T-1", False), ("T-2", False)])
+            self.assertIs(event["retryable"], False)
             self.assertEqual((event["error"], event["unconfirmed"]), (
                 "Saved 2 of 4 before the helper restarted. Ask for the missing ones by name.",
                 False))

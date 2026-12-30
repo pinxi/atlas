@@ -139,7 +139,8 @@ allowed fields, sets the rest and saves to Backlog. A stop before then saves not
 `chat-{requestId}/1` and so on, and each item's activity summary says "Created from chat, 1 of 4".
 Retry completes the first proposal, whatever the model says the second time. After a helper restart
 that proposal is gone, so Retry creates nothing if the request already has items. It shows them and
-says how many are missing.
+says how many are missing. Only a confirmed partial save from an earlier helper sends
+`retryable: false` on the `work` event. Hide Retry in that case.
 
 With an Atlas that has no `/api/runs`, chat answers questions with runs in memory, as before, and
 `canCreateWork` is false. The helper asks once, so restart it after updating Atlas.
@@ -259,8 +260,8 @@ separate code-change sessions that run in worktrees. Only updated helpers hold t
   Idle reads time out after ten seconds, but many simultaneous connections can still consume threads.
 - Reloading the page loses Retry. Check the backlog before asking again, because a new question is a
   new request and can create the same work twice.
-- Catalog or task text may have influenced the wording of a task created from chat. A person reads it
-  before starting it.
+- Catalog or task text may influence a proposed task. The default leaves it in Backlog for review.
+  Only the operator can choose to start a new task immediately. The proposal cannot authorize a start.
 - Whether a request asked for work is the model's judgment. The helper limits what is saved, not why.
 - Refs are checked against the starting catalog. Tools fetch their own snapshot on first use.
   A concurrent edit can mix sequences in one answer. Repeat the question on a stable catalog

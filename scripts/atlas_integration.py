@@ -156,6 +156,7 @@ def run(case):
                 env["ISOLATED_RECORD_TEST"] = "1"
                 browser("node", "tasks-check.cjs")
                 browser("node", "overview-check.cjs")
+                browser("node", "chat-check.cjs")
                 browser("node", "--test", "okta.test.cjs")
                 browser("npm", "test")
                 return go("-test.run=^TestProductionPromotionsHTTP$", api=True)
