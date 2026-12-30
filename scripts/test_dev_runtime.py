@@ -11,7 +11,7 @@ class Development(unittest.TestCase):
     def test_project_boundary_and_single_writer(self):
         self.assertEqual(runtime.NS, "atlas-dev")
         self.assertIn("kind-atlas-pilot", runtime.K)
-        with patch.object(runtime, "apply") as apply, patch.object(runtime, "k"):
+        with patch.object(runtime, "apply") as apply, patch.object(runtime, "k"), patch.object(runtime.sp, "check_output", return_value=b""):
             for name in runtime.SERVICES:
                 runtime.start(name)
                 spec = apply.call_args.kwargs["spec"]

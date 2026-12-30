@@ -32,7 +32,7 @@ Run `go -C api test ./explorer -run '^TestTelemetry(OTLP|Disabled)$'` for the lo
 
 The [Kubernetes desktop](../dev/k8s/persistent.md) keeps the journal in `db` and Tasks, runs and their activity in `build-db`. Only the Build database owns active work records. Older catalog copies may contain frozen work tables. Never reset the data-derived journal sequence with setval. [Paired backups](../dev/k8s/backup.md) verify rows and sequence positions independently. Pause writers before recovery and resume only after both stores match.
 
-Desktop recipes target Kubernetes. Keep the root Compose definition for the isolated outage rehearsal in `scripts/check_dev_recovery.py`. Never start it against the original desktop volumes. Observability and development graph services remain independently managed.
+Desktop recipes target Kubernetes. Keep the root Compose definition for the isolated outage rehearsal in `scripts/check_dev_recovery.py`. Never start it against the original desktop volumes. The [development stack](DEVELOPMENT_STACK.md) runs in `atlas-dev`. Preserve the stopped development containers, original volumes and external backups independently of test cleanup.
 
 The OBJ-114 cutover kept the following for the operator, not for disposable-stack cleanup, until an explicit decision removes them:
 

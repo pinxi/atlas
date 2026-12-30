@@ -71,19 +71,19 @@ agent-delete role *args:
 
 # Start the independent Grafana OSS services. The collector runs separately.
 obs-up:
-    docker compose -f dev/observability/compose.yaml up -d --wait --wait-timeout 120
+    @python3 -B scripts/dev_runtime.py up prometheus loki tempo pyroscope grafana
 
 obs-open:
     @open "http://127.0.0.1:${ATLAS_GRAFANA_PORT:-13000}"
 
 # Keep all telemetry volumes.
 obs-down:
-    docker compose -f dev/observability/compose.yaml down
+    @python3 -B scripts/dev_runtime.py down grafana pyroscope tempo loki prometheus
 
-# Start the telemetry collector. Data stays in ~/.atlas-dev.
+# Start the telemetry collector. Keep collector events on the development claim.
 dev-up: (_dev-start "collector")
 
-# Also start the optional development graph and refresh it. Its data stays in a Docker volume.
+# Also start the optional development graph and refresh it. Keep the graph on its own claim.
 dev-graph-up: (_dev-start "collector graph")
     @just dev refresh
 
@@ -91,15 +91,11 @@ _dev-start services:
     @mkdir -p "$ATLAS_DEV_HOME/telemetry"
     @test -x "{{dev_python}}" || python3 -m venv "$ATLAS_DEV_HOME/venv"
     @"{{dev_python}}" -c 'import memgraph_toolbox' 2>/dev/null || "{{dev_python}}" -m pip install -q memgraph-toolbox==0.2.4
-    @# Another port would replace a container that sessions are using.
-    @for want in graph:7687:${ATLAS_DEV_BOLT:-17687} collector:4318:${ATLAS_DEV_OTLP:-4318}; do \
-        now=$(docker compose -f dev/compose.yaml port "$(echo $want | cut -d: -f1)" "$(echo $want | cut -d: -f2)" 2>/dev/null || true); \
-        case "$now" in ""|*:"${want##*:}") ;; *) echo "Already running on $now. Run just dev-down first to change ports." >&2; exit 1;; esac; done
-    docker compose -f dev/compose.yaml up -d --wait {{services}}
+    @python3 -B scripts/dev_runtime.py up {{services}}
 
-# Stop both. The graph volume and telemetry files stay.
+# Stop Build and Alloy, preserving claims.
 dev-down:
-    docker compose -f dev/compose.yaml down
+    @python3 -B scripts/dev_runtime.py down collector graph
 
 # refresh, sessions, recall TOPIC, work TASK or agent CLIENT TASK
 [positional-arguments]

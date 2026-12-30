@@ -2,10 +2,10 @@
 
 Run `just obs-up`, `just dev-graph-up`, then `just obs-sample`. Open [API health](http://127.0.0.1:13000/d/atlas-health), [agents](http://127.0.0.1:13000/d/atlas-agents), [graph](http://127.0.0.1:13000/d/atlas-graph) or [verification](http://127.0.0.1:13000/d/atlas-verification). [Stack settings and retention](DEVELOPMENT_STACK.md) cover ports and shutdown.
 
-- In Docker Desktop set `OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` and optionally `ATLAS_PYROSCOPE=http://host.docker.internal:14040` for the API. Supply `ATLAS_COMMIT=$(git rev-parse HEAD)` when building from a clean checkout. Missing build identity appears as unknown. Preserve any local Compose overrides.
+- In Docker Desktop set `OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` and optionally `ATLAS_PYROSCOPE=http://host.docker.internal:14040` for the API. Supply `ATLAS_COMMIT=$(git rev-parse HEAD)` when building from a clean checkout. Missing build identity appears as unknown. Keep local port overrides aligned with the desktop deployment.
 - For a development check use `ATLAS_WORK=T-127@4 ATLAS_OBSERVE=1 just verify --run scripts/verify.py` with the actual task revision. The same variables enable timing on `just trace FILE`. Supply `ATLAS_RUN=RUN-9` only with a known run. API requests can carry `X-Atlas-Work` with the same pinned form. IDs stay on traces and logs.
 - Locate a latency change by route. Expand an HTTP log for its trace ID, task and commit. Inspect the trace phases in Tempo. Compare Pyroscope CPU for service `atlas-api` over that window, which samples the whole process. Check `just trace FILE` and Tasks before attributing cause or reusing a lesson.
-- API metrics export about every minute. Build gauges are point-in-time summaries of retained sessions and local container checks. Refresh after activity. Missing data is unknown. Client tool outcomes are events, not reconstructed spans. Only explicitly reported retry counts and costs count. Use Tasks for decisions.
+- API metrics export about every minute. Build gauges are point-in-time summaries of retained sessions and Kubernetes deployment readiness. Refresh after activity. Missing data is unknown. Client tool outcomes are events, not reconstructed spans. Only explicitly reported retry counts and costs count. Use Tasks for decisions.
 
 ## Local agent access
 

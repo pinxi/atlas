@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import socket
+import time
 import subprocess as sp
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,9 +27,9 @@ SERVICES = {
 ARGS = {"graph": ["--telemetry-enabled=false"]}
 ARGS["collector"] = ["run", "--disable-reporting", "--stability.level=public-preview", "/etc/alloy/collector.alloy"]
 ENV = {"collector": {
-    "LOKI": "http://host.docker.internal:13100/otlp",
-    "TEMPO": "http://host.docker.internal:14318",
-    "PROMETHEUS": "http://host.docker.internal:19090/api/v1/otlp",
+    "LOKI": "http://loki:3100/otlp",
+    "TEMPO": "http://tempo:4318",
+    "PROMETHEUS": "http://prometheus:9090/api/v1/otlp",
 }}
 FILES = {"collector": [("dev/collector.alloy", "/etc/alloy/collector.alloy")]}
 ARGS.update(
@@ -114,6 +116,8 @@ def transfer(name, path, restore):
 
 def start(name):
     image, directory, owner, port, _, _ = SERVICES[name]
+    if sp.check_output([*K, "-n", NS, "get", "pod", "transfer-"+name, "--ignore-not-found", "-o", "name"]):
+        raise SystemExit("Offline transfer in progress for " + name)
     claim(name)
     labels = {"app": name}
     volumes = [volume(name)]
@@ -150,6 +154,16 @@ def start(name):
     k("rollout", "status", "deployment/"+name, "--timeout=180s")
 
 
+def wait_port(port):
+    for _ in range(50):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=1):
+                return
+        except OSError:
+            time.sleep(.25)
+    raise SystemExit(f"Local port {port} unavailable")
+
+
 def forward(name, stop=False):
     _, _, _, port, var, default = SERVICES[name]
     label = "local.atlas.dev." + name
@@ -163,12 +177,18 @@ def forward(name, stop=False):
         if not stop:
             if plistlib.loads(plist.read_bytes())["ProgramArguments"] != args:
                 raise SystemExit("Stop the existing forward before changing ports")
+            # Existing forwards survive idempotent starts. launchd reconnects after replacement.
+            wait_port(local)
             return
         sp.run(["launchctl", "bootout", job], check=True)
     if not stop:
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind(("127.0.0.1", local))
         plist.write_bytes(plistlib.dumps(dict(Label=label, ProgramArguments=args, KeepAlive=True,
                           StandardErrorPath=str(STATE / (label + ".err")))))
         sp.run(["launchctl", "bootstrap", domain, str(plist)], check=True)
+        wait_port(local)
 
 
 def main():

@@ -1,6 +1,6 @@
 # Development stack
 
-A local telemetry collector and an optional graph for work on Atlas itself. Agents need neither. In a [comparison](../.ai/evaluations/graph-comparison-result.json) they scored no better with the graph available. The stack runs beside Atlas as the Compose project `atlas-dev` and never touches the architecture graph or catalog. Data stays on this desktop.
+A local telemetry collector and an optional graph for work on Atlas itself. Agents need neither. In a [comparison](../.ai/evaluations/graph-comparison-result.json) they scored no better with the graph available. The stack runs in the `atlas-dev` namespace of the local kind cluster (`just k8s up`) and never touches the architecture graph or catalog. Data stays on this desktop.
 
 ```sh
 just dev-up                  # start the collector
@@ -14,23 +14,23 @@ just dev limits              # read the Claude and Codex account limits now, no 
 just dev-down                # stop both and keep the data
 ```
 
-To use other ports, set `ATLAS_DEV_BOLT` or `ATLAS_DEV_OTLP` before the first start. Changing one while the stack runs is refused, because it would replace the running container.
+To use other ports, set `ATLAS_DEV_BOLT` or `ATLAS_DEV_OTLP` before the first start. Changing one while the stack runs is refused, to avoid interrupting active sessions.
 
 ## Local observability
 
 See [dashboard investigation, local MCP and disposable checks](OBSERVABILITY.md).
 
-Run `just obs-up`, then `just obs-open` to browse Grafana OSS as a local Viewer. `just obs-down` stops only the separate `atlas-observability` project and preserves its volumes. Atlas, Build and the collector run independently. Keep one stack per desktop unless you override the Compose project name and every port in a disposable test.
+Run `just obs-up`, then `just obs-open` to browse Grafana OSS as a local Viewer. `just obs-down` stops the five stores and preserves their claims. Atlas, Build and the collector run independently. Rerun the corresponding up command after login to restore loopback forwarding.
 
-| Service | Loopback port and override | Project volume |
+| Service | Loopback port and override | Kubernetes claim |
 |---|---|---|
 | Grafana | 13000 `ATLAS_GRAFANA_PORT` | grafana |
-| Prometheus | 19090 `ATLAS_PROMETHEUS_PORT` | metrics |
-| Loki | 13100 `ATLAS_LOKI_PORT` | logs |
-| Tempo OTLP | 14318 `ATLAS_TEMPO_OTLP` | traces |
-| Pyroscope | 14040 `ATLAS_PYROSCOPE_PORT` | profiles |
+| Prometheus | 19090 `ATLAS_PROMETHEUS_PORT` | prometheus |
+| Loki | 13100 `ATLAS_LOKI_PORT` | loki |
+| Tempo OTLP | 14318 `ATLAS_TEMPO_OTLP` | tempo |
+| Pyroscope | 14040 `ATLAS_PYROSCOPE_PORT` | pyroscope |
 
-The four signal stores retain seven days, with a 1 GB limit on Prometheus blocks. Retention is asynchronous. The `probe` volume contains only the static health check program. Compose provisions data sources and reads dashboard JSON from `dev/dashboards`. The observer runs on a trusted desktop. Do not expose its unauthenticated ports beyond loopback.
+The four signal stores retain seven days, with a 1 GB limit on Prometheus blocks. Retention is asynchronous. The runtime provisions data sources and reads dashboard JSON from `dev/dashboards`. The observer runs on a trusted desktop. Do not expose its unauthenticated ports beyond loopback.
 
 ## What is in the graph
 
@@ -53,13 +53,23 @@ A Session is a client's own session ID, not a second run record. Saved [run reco
 
 [Grafana Alloy](../dev/collector.alloy) receives OTLP HTTP on 127.0.0.1:4318. It forwards Atlas API and Build metrics to Prometheus, traces to Tempo and logs to Loki. Atlas-launched clients send only logs. Alloy restricts event names and attributes, replaces client bodies with event names and discards unknown fields. Keep prompts, command output, raw tool arguments and credentials out of the allowed fields. The API supplies route templates and phase names.
 
-The collector uses Docker Desktop's `host.docker.internal` for the three local receivers. Supply the same port overrides to both projects. If the collector is down, agents launch without Atlas telemetry. If only the receivers are offline, Alloy continues local collection. Backend delivery is best effort. There is no historical replay.
+Alloy sends directly to Kubernetes Services. Backend delivery is best effort. Build combines retained `~/.atlas-dev/telemetry/agents*.jsonl` with sanitized events on the collector claim while available. Files rotate at 50 MB with five API and 20 agent backups. The desktop API reaches the graph and collector via Docker Desktop’s host gateway. Run `just dev refresh` for current numbers.
 
-Build still reads only sanitized `agents*.jsonl` plus local activity for session summaries. [Alloy file export](https://grafana.com/docs/alloy/latest/reference/components/otelcol/otelcol.exporter.file/) requires the public-preview flag on the pinned image. Files in `~/.atlas-dev/telemetry` rotate at 50 MB with five API and 20 agent backups. Restart preserves existing files. Older sessions eventually leave the graph. Run `python3 -B scripts/check_observability.py` for a disposable Docker Desktop check with separate volumes and ports.
+## Offline backups
 
-To let Atlas read session usage for the [dashboard](DASHBOARD_MEASURES.md), set `ATLAS_DEV_GRAPH=bolt://host.docker.internal:17687` in its `.env`, recreate the API and run `just dev-graph-up`. It only reads. Run `just dev refresh` for current numbers.
+Stop the relevant services before copying their claims. Use a new private directory outside the checkout and cluster. Keep Git, Tasks and the original desktop files separately.
 
-To export from the running Atlas, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` in its `.env` and recreate the API. Disposable test stacks do not export.
+```sh
+just dev-down
+just obs-down
+backup="$HOME/.atlas-dev/backups/development-$(date +%Y%m%d-%H%M%S)"
+mkdir -m 700 -p "$backup"
+python3 scripts/dev_runtime.py backup graph collector grafana prometheus loki tempo pyroscope --directory "$backup"
+just obs-up
+just dev-graph-up
+```
+
+For recovery on a fresh cluster, run the same command with `restore` before starting services. Restore checks SHA-256 and refuses nonempty claims. Use only trusted local archives. Run `just dev recall launcher` and `python3 scripts/check_dev_history.py T-N@V --end UNIX_SECONDS` with a known verification task and its original window. Check the dashboard, sample and trace results against the saved pre-stop output. Keep old volumes until separately reviewed.
 
 ## Desktop and chat sessions
 

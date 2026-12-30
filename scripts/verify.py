@@ -118,6 +118,11 @@ def select(paths, full=False, related=None, why=None):
             gaps.append("Confirm teardown with an isolated Docker fixture")
         elif path in ("scripts/atlas-chat", "scripts/chat_changes.py", "scripts/atlas_chat_preview.py", "scripts/test_atlas_chat.py"):
             add(CHAT, path)
+        elif path in ("scripts/check_dev_history.py", "scripts/check_observability.py", "scripts/dev_runtime.py",
+                      "dev/collector.alloy", "dev/compose.yaml") or path.startswith(("dev/observability/", "dev/dashboards/")):
+            add(unit("dev_runtime"), path)
+            add(unit("build_signals"), path)
+            gaps.append("Check historical signals through Grafana and run scripts/check_observability.py in isolation")
         elif path == "scripts/atlas-desktop":
             add(unit("atlas_desktop"), path)
         elif path in ("scripts/atlas_integration.py", "walkthroughs/orders.py", "walkthroughs/test_orders.py"):

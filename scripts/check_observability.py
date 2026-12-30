@@ -1,7 +1,7 @@
-"""Exercise the real Alloy pipeline and Grafana proxies on disposable Docker Desktop projects."""
+"""Exercise the real Alloy pipeline and Grafana proxies on a disposable Kubernetes namespace."""
 from datetime import datetime, timezone
 import json
-import os
+import dev_runtime as runtime
 from pathlib import Path
 import secrets
 import socket
@@ -36,17 +36,23 @@ def exercise(home):
     telemetry = home / "telemetry"
     telemetry.mkdir()
     agent_file = telemetry / "agents.jsonl"
-    agent_file.write_text('{"resourceLogs":[]}\n')
-    prefix = "atlas-obs-check-" + secrets.token_hex(6)
-    env = dict(os.environ, ATLAS_DEV_HOME=str(home))
-    for key in ("GRAFANA_PORT", "PROMETHEUS_PORT", "LOKI_PORT", "TEMPO_OTLP", "PYROSCOPE_PORT", "DEV_OTLP"):
-        env["ATLAS_" + key] = port()
-    receiver = "http://127.0.0.1:" + env["ATLAS_DEV_OTLP"] + "/v1/"
-    proxy = "http://127.0.0.1:" + env["ATLAS_GRAFANA_PORT"] + "/api/datasources/proxy/uid/"
+    runtime.NS = "atlas-obs-check-" + secrets.token_hex(6)
+    cluster = [*runtime.K, "-n", runtime.NS]
+    tunnels = {}
 
-    def compose(name, *args):
-        path = "dev/compose.yaml" if name == "collector" else "dev/observability/compose.yaml"
-        subprocess.run(["docker", "compose", "-f", path, "-p", prefix + "-" + name, *args], env=env, check=True)
+    def tunnel(name):
+        if name in tunnels:
+            tunnels[name].terminate()
+            tunnels[name].wait()
+        local = port()
+        tunnels[name] = subprocess.Popen([*cluster, "port-forward", "--address", "127.0.0.1",
+            "service/"+name, local+":"+str(runtime.SERVICES[name][3])], stdout=subprocess.DEVNULL)
+        runtime.wait_port(int(local))
+        return "http://127.0.0.1:" + local
+
+    def events():
+        return subprocess.check_output([*cluster, "exec", "deploy/collector", "--",
+            "cat", "/telemetry/agents.jsonl"], text=True)
 
     def attrs(**items):
         return [{"key": k.replace("__", "."), "value": {"stringValue": v}} for k, v in items.items()]
@@ -65,9 +71,12 @@ def exercise(home):
         assert "CANARY" not in data
         return all(term in data for term in terms)
 
+    subprocess.run([*runtime.K, "create", "namespace", runtime.NS], check=True)
     try:
-        compose("stores", "up", "-d", "--wait", "--wait-timeout", "120")
-        compose("collector", "up", "-d", "collector")
+        for service in [*runtime.STORES, "collector"]:
+            runtime.start(service)
+        proxy = tunnel("grafana") + "/api/datasources/proxy/uid/"
+        receiver = tunnel("collector") + "/v1/"
         now = str(time.time_ns())
         stamp = datetime.now(timezone.utc).isoformat()
         trace = secrets.token_hex(16)
@@ -105,22 +114,28 @@ def exercise(home):
         eventually(lambda: query("loki/loki/api/v1/query_range?" + urlencode(dict(query='{service_name=~"atlas-.+"}')),
                                  "HTTP request", trace, "atlas.verify", "api_request", "codex.sse_event"))
         eventually(lambda: query("tempo/api/traces/" + trace, "GET /api/work"))
-        compose("stores", "stop", "loki")
-        compose("collector", "restart", "collector")
+        prior = events()
+        assert "api_request" in prior and "codex.sse_event" in prior
+        runtime.k("scale", "deploy/loki", "--replicas=0")
+        runtime.k("rollout", "restart", "deploy/collector")
+        runtime.k("rollout", "status", "deploy/collector", "--timeout=120s")
+        receiver = tunnel("collector") + "/v1/"
         eventually(request)
-        eventually(lambda: agent_file.read_text().count("api_request") >= 4)
-        assert agent_file.read_text().startswith('{"resourceLogs":[]}')
-        assert all("CANARY" not in path.read_text() for path in telemetry.glob("*.jsonl"))
+        eventually(lambda: events().count("api_request") > prior.count("api_request"))
+        agent_file.write_text(events())
+        assert agent_file.read_text().startswith(prior)
+        assert "CANARY" not in subprocess.check_output([*cluster, "exec", "deploy/collector",
+            "--", "sh", "-c", "cat /telemetry/*.jsonl"], text=True)
         sessions = dev_stack.sessions()
         assert set(sessions) == {"claude/c", "codex/x"}
         assert sessions["claude/c"]["inputTokens"] == 12 and sessions["claude/c"]["work"] == {"T-1@1"}
         assert sessions["codex/x"]["costUsd"] is None and sessions["codex/x"]["outputTokens"] == 10
         print("Grafana queries, redaction, JSONL continuity, deduplication and offline collection passed.")
     finally:
-        try:
-            compose("collector", "down", "-v")
-        finally:
-            compose("stores", "down", "-v")
+        for proc in tunnels.values():
+            proc.terminate()
+            proc.wait()
+        subprocess.run([*runtime.K, "delete", "namespace", runtime.NS], check=True)
 
 
 if __name__ == "__main__":
