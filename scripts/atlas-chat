@@ -626,13 +626,20 @@ def role_text(root, role):
     return text.split("\n---\n", 1)[1] if text.startswith("---\n") else text
 
 
+TRACE_LIMITS = """Name the source, relationship and target kind for each claim. Providing one Capability
+does not rule out providing Information. Check direct edges for the named subject before counting.
+When coverage is incomplete or a trace is truncated, say so in the summary. Report examples with
+their record keys in the evidence. Do not infer totals, exclusivity, one-way use or absence of a path.
+Say which path was not found in the records checked and leave other paths unknown."""
+
+
 def prompts(root, work=False):
     scope = (root / ".ai/policies/ATLAS_PRODUCT_SCOPE.md").read_text()
-    texts = {role: f"{role_text(root, role)}\n{scope}\n{SPECIALIST_RULES}" for role in SPECIALISTS}
+    texts = {role: f"{role_text(root, role)}\n{scope}\n{SPECIALIST_RULES}\n{TRACE_LIMITS}" for role in SPECIALISTS}
     rules = CHAT_RULES.replace("{work}", PROPOSE_WORK if work else ANSWER_ONLY)
     if work:
         rules = rules.replace("the three Atlas tools and", "the four Atlas tools and")
-    texts["orchestrator"] = f"{role_text(root, 'orchestrator')}\n{scope}\n{rules}"
+    texts["orchestrator"] = f"{role_text(root, 'orchestrator')}\n{scope}\n{rules}\n{TRACE_LIMITS}"
     texts.update({role: f"{role_text(root, role)}\n{scope}\n{CHANGE_RULES}" for role in CHANGE_ROLES})
     return texts
 

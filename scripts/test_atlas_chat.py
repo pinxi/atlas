@@ -657,6 +657,15 @@ class Startup(Case):
 
 
 class Command(Case):
+    def test_partial_trace_instructions_reach_all_catalog_roles(self):
+        for work in (False, True):
+            prompts = chat.prompts(chat.ROOT, work)
+            for role in ("orchestrator", *chat.SPECIALISTS):
+                self.assertIn("source, relationship and target kind", prompts[role])
+                self.assertIn("Providing one Capability", prompts[role])
+                self.assertIn("Do not infer totals, exclusivity, one-way use or absence of a path", prompts[role])
+                self.assertIn("record keys", prompts[role])
+
     def test_environment_is_an_allowlist(self):
         secret = {name: "synthetic-secret" for name in (
             "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
