@@ -58,3 +58,5 @@ Rerun `just k8s up` to reapply the pinned installation and probe. Inspect applic
 **`just k8s down` removes the entire atlas-pilot cluster and every preview across worktrees.** Coordinate with other sessions first. The launcher refuses teardown with reference stores, active restore checks or volume claims. Rebuild a disposable pilot with `just k8s up` and rerun each preview command. Local image caches and template snapshots under `~/.atlas-dev/k8s/repos` are reusable.
 
 For a task worktree, run `just preview up --worktree PATH`, then `just preview check --worktree PATH`. Check the printed Git revision and image IDs. Use `just preview down --worktree PATH` before removing the worktree. The same path still works for cleanup after a worktree disappears.
+
+`just verify` selects offline tests for preview code. Template changes and full preview checks add `just preview smoke`, which creates a temporary environment, checks it and removes it even after a failed check.

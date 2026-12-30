@@ -12,6 +12,12 @@ import verify as v
 
 
 class Selection(unittest.TestCase):
+    def test_preview_scope(self):
+        paths = {"scripts/atlas_preview_job.py"}
+        self.assertEqual(v.select(paths)[0], [v.unit("atlas_preview_job")])
+        self.assertIn(v.SMOKE, v.select(paths, full=True)[0])
+        self.assertEqual(v.select({"dev/k8s/preview/web.yaml"})[0], [v.unit("atlas_preview*"), v.SMOKE])
+
     def test_expanding_and_sampled(self):
         paths = {"scripts/graph_clients.py"}
         self.assertEqual(set(v.select(paths, related={})[0]), {v.unit("graph_clients"), v.unit("graph_workflows")})

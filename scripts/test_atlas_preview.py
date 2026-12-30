@@ -20,6 +20,15 @@ IMAGES = ["atlas-web:" + "a" * 64, "atlas-api:" + "b" * 64]
 
 
 class Preview(unittest.TestCase):
+    def test_failure_reclaims_only_temporary_namespace(self):
+        with patch.object(preview, "owned", return_value=None), patch.object(preview, "up") as up, \
+             patch.object(preview, "operate", side_effect=SystemExit("failed")), \
+             patch("atlas_preview_cleanup.cleanup") as cleanup, self.assertRaises(SystemExit):
+            preview.smoke(argparse.Namespace())
+        name = up.call_args.args[1]
+        self.assertNotEqual(name, preview.name_for(ROOT))
+        cleanup.assert_called_once_with(name)
+
     def test_worktree_root(self):
         self.assertEqual(preview.worktree_pin(ROOT), preview.output("git", "rev-parse", "HEAD"))
         with self.assertRaisesRegex(SystemExit, "worktree root"):

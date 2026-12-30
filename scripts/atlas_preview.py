@@ -197,13 +197,27 @@ def operate(args, name):
     check(name, app)
 
 
+def smoke(args):
+    from atlas_preview_cleanup import cleanup
+    name = "atlas-preview-" + uuid.uuid4().hex[:12]
+    if any(owned(kind, name) for kind in ("Namespace", "Application", "AppProject")):
+        raise SystemExit("Temporary preview name already occupied")
+    print("Temporary verification", name, flush=True)
+    try:
+        up(args, name)
+        args.command = "check"
+        operate(args, name)
+    finally:
+        cleanup(name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("up", "status", "open", "check", "reset", "down"):
+    for command in ("up", "smoke", "status", "open", "check", "reset", "down"):
         sub = commands.add_parser(command)
         sub.add_argument("--worktree", type=Path, default=Path.cwd())
-        if command == "up":
+        if command in ("up", "smoke"):
             sub.add_argument("--ui", type=Path)
             sub.add_argument("--api", type=Path)
         if command == "open":
@@ -212,10 +226,12 @@ def main():
     if (os.environ.get("ATLAS_CLUSTER") != CLUSTER or not os.environ.get("KUBECONFIG")
             or output("kubectl", "config", "current-context") != f"kind-{CLUSTER}"):
         parser.error("Run through scripts/atlas-k8s preview on the isolated pilot")
-    if args.command == "up":
+    if args.command in ("up", "smoke"):
         for root in dict.fromkeys([args.worktree, args.api, args.ui]):
             if root:
                 print(root.resolve(), worktree_pin(root), flush=True)
+    if args.command == "smoke":
+        return smoke(args)
     name = name_for(args.worktree)
     if args.command in ("up", "check", "reset", "down"):
         with Path(os.environ["KUBECONFIG"]).with_name(name + ".lock").open("a") as lock:

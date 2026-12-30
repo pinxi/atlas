@@ -16,6 +16,7 @@ PYTHON = ("python3", "-B")
 AGENTS = ("just", "agents-check")
 INVENTORY = (*PYTHON, ".ai/scripts/agents.py", "check")
 EVALUATION = (*PYTHON, "scripts/agent-evaluation/test_run.py")
+SMOKE = ("just", "preview", "smoke")
 E2E = ("just", "e2e")
 GO = ("go", "-C", "api", "test", "./explorer")
 TYPES = ("web/node_modules/.bin/tsc", "-p", "web/tsconfig.json")
@@ -128,6 +129,9 @@ def select(paths, full=False, related=None, why=None):
                     add(unit("graph_workflows"), path)
             elif not any(map(check_for, linked)):
                 gaps.append(f"Choose checks for {path}")
+        elif path.startswith("dev/k8s/preview/") or path == "scripts/atlas-k8s":
+            add(unit("atlas_preview*"), path)
+            add(SMOKE, path)
         elif path.startswith("dev/"):
             add(unit("dev_stack"), path)
             gaps.append("Restart the development stack and confirm planted content is dropped")
@@ -153,13 +157,15 @@ def select(paths, full=False, related=None, why=None):
     elif AGENTS in checks:
         included = (ROOT / "justfile").read_text().partition("\ntest-agents:")[2].partition("\n\n")[0]
         checks = {c for c in checks if c != EVALUATION and not (c[:2] == PYTHON and f"'{c[-1]}'" in included)}
+    if full and any(p.startswith(("dev/k8s/preview/", "scripts/atlas_preview")) or p == "scripts/atlas-k8s" for p in paths):
+        add(SMOKE, "full preview check")
     if web:
         add(TYPES, "web files changed")
         gaps.append("Check the affected browser interaction")
     if integration or (api and web) or (full and (api or web)):
         add(E2E, "storage layout, container or combined change")
         checks.discard(STORAGE)  # The full run includes the same storage tests.
-    return sorted(checks, key=lambda c: (c == E2E, c == STORAGE, c)), sorted(set(gaps))
+    return sorted(checks, key=lambda c: (c == E2E, c == STORAGE, c == SMOKE, c)), sorted(set(gaps))
 
 
 def fingerprint(report):

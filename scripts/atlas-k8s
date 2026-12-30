@@ -166,7 +166,7 @@ def main(command="", *args):
     elif command == "snapshot":
         print(snapshot())
     elif command == "preview":
-        if args and args[0] == "up":
+        if args and args[0] in ("up", "smoke"):
             os.environ.update(ATLAS_GIT_URL=GIT+"preview.git", ATLAS_GIT_REV=snapshot())
         os.execv(sys.executable, [sys.executable, str(Path(__file__).with_name("atlas_preview.py")), *args])
     elif command == "reference":
