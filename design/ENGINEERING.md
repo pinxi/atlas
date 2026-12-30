@@ -38,7 +38,7 @@ Stop a cutover or recovery rather than pressing on when a database client backen
 
 The OBJ-114 cutover kept the following for the operator, not for disposable-stack cleanup, until an explicit decision removes them:
 
-- `aws-graph_architecture_data`, the original volume, retained in place as a frozen pre-cutover copy of the work and run tables. Treat it as a backup, not as empty space to prune.
+- `aws-graph_architecture_data`, the original volume, retained in place as a frozen pre-cutover copy of the work and run tables. Treat it as a backup, not as empty space to prune. Atlas DB therefore still holds `atlas_work`, `atlas_work_activity`, `atlas_runs` and `atlas_run_activity` beside `atlas_decisions`. They are a read-only cutover artifact, never a live source: the API writes work and runs only to Atlas Build DB, so a client reading those tables directly sees data frozen at the cutover and drifting further out of date. Dropping them needs its own decision and a current backup; nothing in OBJ-114 does it.
 - Dated logical backups outside Git at `~/atlas-backups/obj114/` (directory mode 700, file mode 600): `t109_obj114_20261229T234813Z.dump`, `atlas_live_20261230T004036Z.dump` and `final_precutover_20261230T004813Z.dump`.
 - Rollback images built before the cutover: `atlas-recovery/api:pre-obj114-20261230` and `atlas-recovery/web:pre-obj114-20261230`.
 
