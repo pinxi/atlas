@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import time
 import uuid
@@ -199,10 +200,14 @@ def operate(args, name):
 
 def smoke(args):
     from atlas_preview_cleanup import cleanup
-    name = "atlas-preview-" + uuid.uuid4().hex[:12]
+    from atlas_preview_job import interrupt
+    for sig in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, interrupt)
+    identity = Path.home() / ".atlas-dev/k8s" / ("smoke-" + uuid.uuid4().hex)
+    name = name_for(identity)
     if any(owned(kind, name) for kind in ("Namespace", "Application", "AppProject")):
         raise SystemExit("Temporary preview name already occupied")
-    print("Temporary verification", name, flush=True)
+    print("Temporary verification", name, "recovery path", identity, flush=True)
     try:
         up(args, name)
         args.command = "check"

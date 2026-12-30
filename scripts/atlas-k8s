@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import time
@@ -151,7 +152,7 @@ def check_probe():
 
 
 def main(command="", *args):
-    if args and command not in ("preview", "reference", "test"):
+    if args and command not in ("preview", "reference", "test", "cleanup"):
         sys.exit("Unexpected arguments")
     local()
     cluster(command == "up")
@@ -169,7 +170,14 @@ def main(command="", *args):
         if args and args[0] in ("up", "smoke"):
             os.environ.update(ATLAS_GIT_URL=GIT+"preview.git", ATLAS_GIT_REV=snapshot())
         os.execv(sys.executable, [sys.executable, str(Path(__file__).with_name("atlas_preview.py")), *args])
+    elif command == "cleanup" and len(args) == 1:
+        import atlas_integration
+        with atlas_integration.exclusive(args[0]):
+            atlas_integration.cleanup(args[0])
     elif command == "test" and len(args) == 1:
+        from atlas_preview_job import interrupt
+        for sig in (signal.SIGHUP, signal.SIGTERM):
+            signal.signal(sig, interrupt)
         import atlas_integration
         atlas_integration.run(args[0])
     elif command == "reference":

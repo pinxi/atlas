@@ -70,10 +70,10 @@ To share a successful offline result, agree on the same behavior and dependencie
 | Blueprint edits | Use `just test-blueprints` for persistence after restart and projection parity. |
 | Cross-layer changes | Use `just e2e` for isolated storage, [navigation](../web/decision-catalog-check.cjs), [graph geometry](../web/relationship-check.cjs), [Contract release](../web/decision-check.cjs) and competing changes. |
 
-The [recipes](../justfile) create disposable projects for integration tests. Run storage checks before starting the API so two projections cannot race. Run competing releases after checks that depend on the initial selection.
+The [recipes](../justfile) create disposable Kubernetes namespaces for integration tests. Run storage checks before starting the API so two projections cannot race. Run competing releases after checks that depend on the initial selection.
 
 ## Who cleans up
 
-- The creating command owns cleanup. `just e2e`, `just benchmark-api` and `just test-blueprints` use [one project per run](../scripts/disposable_stack.sh). Orders and recovery checks own separate projects. Disposable graph probes remove their container and anonymous volumes. Check teardown on success, failure and handled interruption with `ATLAS_GRAPH_TEST=1 python3 -B scripts/test_disposable.py`.
-- The development project keeps `architecture_data` and `architecture_graph` across `just down`. Shared tool runs use temporary containers and retain named dependency caches (`modules`, `build`, `packages`). Keep these and other projects intact.
-- After a hard kill or Docker outage, the runner reports the run ID and any leftovers. Inspect `docker compose ls -a` and `docker volume ls --filter label=com.docker.compose.project=PROJECT`. Confirm ownership against the printed disposable ID before retrying teardown for that project only. Never prune globally.
+- The creating command owns cleanup. Each [integration run](../scripts/atlas_integration.py) uses a random namespace with temporary stores and no PVCs. After a hard kill use `just k8s cleanup atlas-test-…` with the exact printed name. Active, unrelated and persistent stores are refused.
+- Use `just preview down --worktree PATH` for one worktree or the recovery path printed by a smoke run after it stops. This also works after removing the worktree. Never delete a shared cluster for cleanup.
+- Disposable graph probes remove their own containers and volumes. The desktop, reference and independent development services persist.

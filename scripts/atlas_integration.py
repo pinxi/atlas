@@ -1,5 +1,6 @@
 """Run destructive checks only in a new, disposable kind namespace."""
 from contextlib import contextmanager
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -34,18 +35,42 @@ def create(k, items):
 
 
 @contextmanager
+def exclusive(name):
+    if not re.fullmatch(r"atlas-test-[0-9a-f]{32}", name):
+        raise SystemExit("Expected the printed atlas-test namespace")
+    with (Path.home() / ".atlas-dev/k8s" / (name + ".lock")).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit("Test still active")
+        yield
+
+
+def cleanup(name):
+    raw = command(["kubectl", "get", "namespace", name, "--ignore-not-found", "-o", "json"])
+    if not raw:
+        return
+    if json.loads(raw)["metadata"]["labels"].get(LABEL) != name:
+        raise SystemExit("Refusing unrelated namespace")
+    if command(["kubectl", "-n", name, "get", "pvc", "-o", "name"]).strip():
+        raise SystemExit("Refusing persistent storage")
+    command(["kubectl", "delete", "namespace", "-l", LABEL+"="+name,
+             "--field-selector", "metadata.name="+name, "--timeout=120s"])
+    print("Removed", name, flush=True)
+
+
+@contextmanager
 def isolated():
     name = "atlas-test-" + uuid.uuid4().hex
     ns = resource("Namespace", name)
     ns["metadata"]["labels"] = {LABEL: name}
-    print("Isolated tests", name, flush=True)
-    command(["kubectl", "create", "-f", "-"], json.dumps(ns).encode())
-    try:
-        yield ["kubectl", "-n", name]
-    finally:
-        command(["kubectl", "delete", "namespace", "-l", LABEL+"="+name,
-                 "--field-selector", "metadata.name="+name, "--timeout=120s"])
-        print("Removed", name, flush=True)
+    with exclusive(name):
+        print("Isolated tests", name, flush=True)
+        command(["kubectl", "create", "-f", "-"], json.dumps(ns).encode())
+        try:
+            yield ["kubectl", "-n", name]
+        finally:
+            cleanup(name)
 
 
 def drain(pipe):
