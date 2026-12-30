@@ -57,6 +57,13 @@ class StackTests(unittest.TestCase):
         self.assertEqual((codex["requests"], codex["inputTokens"], codex["outputTokens"]), (1, 100, 9))
         self.assertEqual((codex["toolCalls"], codex["toolFailures"], codex["costUsd"]), (1, 1, None))
 
+    def test_repeated_delivery_counts_once(self):
+        sent = [event(event__name="api_request", session__id="c", event__timestamp=f"2030-01-01T00:00:1{n}Z", input_tokens=5)
+                for n in range(2)]
+        self.write(*sent, sent[0])
+        row = dev_stack.sessions()["claude/c"]
+        self.assertEqual((row["requests"], row["inputTokens"]), (2, 10))
+
     def test_queries_and_declared_work_without_telemetry_stay_unknown(self):
         os.environ["CLAUDE_CODE_SESSION_ID"] = "abc"
         self.assertTrue(dev_stack.record("work", work="T-1@2", role="atlas_engineer"))

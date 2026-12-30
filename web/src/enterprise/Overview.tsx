@@ -81,7 +81,7 @@ function Gap({ gap, what }: { gap: Summary["sessionsGap"]; what: string }) {
   return (
     <None title={what + " unavailable"}>
       {gap === "off" ? "Atlas is not connected to the development graph. Set ATLAS_DEV_GRAPH to connect it."
-        : <>The development graph did not answer. Start it with <code>just dev-graph-up</code>.</>} This is unknown, not zero.
+        : <>The development graph is off or was never refreshed. Run <code>just dev-graph-up</code>, then <code>just dev refresh</code>.</>} This is unknown, not zero.
     </None>
   );
 }
@@ -116,7 +116,7 @@ function Capacity({ data, now }: { data: Summary; now: number }) {
                     </div>
                   );
                 })}
-                {readAt ? <Age at={readAt} now={now} /> : <small>Not read yet</small>}
+                {readAt ? <Age source={"Reported by " + name} at={readAt} now={now} /> : <small>No limits recorded</small>}
               </div>
             );
           })}
@@ -235,7 +235,7 @@ function Usage({ data, now }: { data: Summary; now: number }) {
         </table>
       </>}
       <p className="ov-note">
-        Agents started through Atlas only. Chat and desktop sessions are not included yet.
+        Covers agents started through Atlas. Most chat and desktop sessions are missing.
         {stale(use.readAt, now) && <> For current usage run <code>just dev refresh</code>, then refresh.</>}
       </p>
     </Card>
@@ -319,7 +319,7 @@ export function Overview({ work, filter }: { work: Workspace; filter: (status: s
             ))}
             <p className="ov-note">
               Waiting means a prerequisite is unfinished. Done does not prove quality.
-              {later > 0 && <> <a href="#tasks/objectives">{counted(later, "objective")} not started</a></>}
+              {later > 0 && <> <a href="#tasks/objectives">{counted(later, "objective")} in the backlog</a></>}
             </p>
           </>}
         </Card>

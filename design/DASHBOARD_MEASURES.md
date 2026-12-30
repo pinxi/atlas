@@ -14,7 +14,7 @@ The user agreed these on 2026-12-29 under T-99. OBJ-107 builds the page in Tasks
 
 An open task or objective needs the user when work cannot continue until they decide, approve or do something. It carries the reference `needs:user`, and its blocker or next action states one question. Remove the reference once the user answers.
 
-Work blocked by something else, approvals needed later and backlog ideas do not count. Order items by how many open tasks wait on them, then oldest first.
+Work blocked by something else, approvals needed later and backlog ideas do not count. Order items by how many open tasks wait on them, then oldest first. Nothing can wait on an objective, so it counts none.
 
 The [Tasks guide](TASKS_API.md#start-and-resume) gives agents this rule. The user approved its wording on 2026-12-29.
 
@@ -25,10 +25,10 @@ The [Tasks guide](TASKS_API.md#start-and-resume) gives agents this rule. The use
 | Capacity left | 100% minus percent used, per client and window, with reset time | [Client limits](DEVELOPMENT_STACK.md#account-limits) | Whole account. Stale 30 minutes after it was read. Unknown once the window resets |
 | Objective progress | Linked tasks Done / linked tasks not Cancelled, by live status | Tasks | Done does not prove quality |
 | Moving or stuck | Open tasks by status. Waiting means an unfinished prerequisite | Tasks | Depends on agents updating Tasks |
-| Completed | Tasks that reached Done in the period | Tasks activity | A count, not effort |
+| Completed | Tasks that reached Done in the period | Tasks activity | A count, not effort. Includes tasks reopened since |
 | Running agents | Run records with status Running. Those ended in the period are counted by outcome | [Run records](AGENT_RUN_RECORD.md) | Status unknown for a helper run while this page has no helper. Nothing confirms a run that its own session reported. Agents that record no run are missing |
-| Tokens | Input plus output, with cached tokens shown separately | [Recorded sessions](DEVELOPMENT_STACK.md) | Recorded sessions only |
-| Time | First to last recorded event in a session | Recorded sessions | Elapsed time, not working time. Parallel sessions overlap |
+| Tokens | Input plus output, with cached tokens shown separately. Codex warm-up responses without output are left out | [Recorded sessions](DEVELOPMENT_STACK.md) | Recorded sessions only |
+| Time | Start of the first recorded event to the end of the last | Recorded sessions | Elapsed time, not working time. Parallel sessions overlap |
 
 - Show the source, period, age and measured / recorded sessions with each number. The default period is 7 days. Missing data is unknown, never zero.
 - Count a session on several tasks once in totals. Show it as shared on each task and never split it. Show a session without a task as unlinked.

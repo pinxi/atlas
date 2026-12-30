@@ -103,7 +103,7 @@ def number(value):
 
 def sessions():
     """One row per client session. Keep only the fields named here."""
-    found = {}
+    found, seen = {}, set()
 
     def row(client, sid):
         return found.setdefault(f"{client}/{sid}", dict(
@@ -121,6 +121,10 @@ def sessions():
             source = attributes(group["resource"].get("attributes"))
             for scope in group["scopeLogs"]:
                 for log in scope["logRecords"]:
+                    record = json.dumps(log, sort_keys=True)
+                    if record in seen:  # An exporter that retries can deliver a batch twice.
+                        continue
+                    seen.add(record)
                     a = attributes(log.get("attributes"))
                     client = "claude" if "session.id" in a else "codex"
                     sid, event = a.get("session.id") or a.get("conversation.id"), a.get("event.name")

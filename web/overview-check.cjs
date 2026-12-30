@@ -150,6 +150,8 @@ async function verify() {
     await expect(agents.locator("summary")).toHaveText("Ended in 7 days · 5 finished · 1 failed · 1 stopped");
     await expect(agents.locator("details .work-state")).toHaveText(["Finished", "Failed", "Stopped", "Finished", "Finished"]);
     await expect(agents.locator("details time").first()).toHaveText("Ended 1 h ago");
+    await expect(card("Moving and stuck")).toContainText("1 objective in the backlog");
+    await expect(card("Capacity left")).toContainText("Reported by Codex · Read 6 min ago");
     const usage = card("Usage, last 7 days");
     await expect(usage.locator(".ov-totals")).toContainText("4.2M");
     await expect(usage.locator(".ov-totals")).toContainText("20 of 24 sessions reported this");
@@ -205,7 +207,7 @@ async function verify() {
     await show(old);
     await expect(card("Capacity left")).toContainText("Stale, read 31 min ago");
     await expect(card("Capacity left")).toContainText("Reset since it was last read");
-    await expect(card("Capacity left")).toContainText("Not read yet");
+    await expect(card("Capacity left")).toContainText("No limits recorded");
     await expect(card("Capacity left")).toContainText("just dev limits");
     await expect(meters).toHaveCount(1);
     await expect(usage).toContainText("Stale, read 7 h ago");
@@ -230,7 +232,7 @@ async function verify() {
     await show({ ...full(), runs: undefined });
     await expect(agents).toContainText("does not list runs");
     await show({ ...full(), sessions: null, limits: null, sessionsGap: "unavailable" });
-    await expect(card("Capacity left")).toContainText("did not answer");
+    await expect(card("Capacity left")).toContainText("off or was never refreshed");
     await expect(usage).toContainText("just dev-graph-up");
     await expect(card("Needs you")).toContainText("How long should finished sessions be kept?");
 
