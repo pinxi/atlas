@@ -296,6 +296,7 @@ async function checkTraces(browser) {
     await expect(paths.locator("img, b")).toHaveCount(0);
     if (shots) await page.screenshot({ path: shots + "/paths.png" });
     await expect(chat).not.toContainText("The catalog changed");
+    expect(await chat.locator(".chat-entry").evaluate((el) => [...el.childNodes].filter((n) => n.nodeType === 3).length)).toBe(0);
 
     const before = state.sequence;
     state.sequence++;
@@ -316,7 +317,7 @@ async function checkTraces(browser) {
     await expect(paths).toContainText("Released at sequence 6.");
 
     // A cited link opens that record, with a chat of its own. The first chat is still there.
-    await paths.getByRole("listitem").getByRole("link").last().click();
+    await paths.getByRole("listitem").getByRole("link", { name: "Memgraph" }).click();
     await expect(chat.getByRole("heading", { name: /Memgraph/ })).toBeVisible();
     await expect(answer).toHaveCount(0);
     await ask("Which use it today?");

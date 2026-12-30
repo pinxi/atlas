@@ -730,7 +730,7 @@ export function ChatPanel({ scope, item, work, hint, close }: {
             <RunCard entry={entry} actions={actions(entry)}
               notes={entry.notes && <NotesLine notes={entry.notes} chat={scope!} work={work} />} />
             {entry.work && <CreatedCard {...entry.work} actions={actions(entry)} />}
-            {moved(chat.entries, entry) && <small>The catalog changed since the previous answer, from
+            {moved(chat.entries, entry) > 0 && <small>The catalog changed since the previous answer, from
               sequence {moved(chat.entries, entry)} to {entry.answer!.sequence}. The earlier answer may be out of date.</small>}
             {entry.answer && <AnswerCard entry={entry} item={item} chat={scope!} work={work} />}
             {chat.notice && entry === chat.entries.at(-1) && <small>{chat.notice}</small>}

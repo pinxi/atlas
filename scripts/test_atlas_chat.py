@@ -196,6 +196,7 @@ class Atlas:
         self.requests, self.bodies = [], []
         self.items, self.activity, self.runs, self.run_requests = {}, [], {}, {}
         self.older = self.down = False
+        self.sequence = CATALOG["sequence"]
         self.lose, self.refuse = [], lambda path, body: False
         self.lock = threading.Lock()
         atlas = self
@@ -210,7 +211,7 @@ class Atlas:
                 if atlas.down or method == "POST" and atlas.refuse(url.path, body):
                     return self.reply(503, {"error": "Unavailable"})
                 if url.path == "/api/explorer" and method == "GET":
-                    return self.reply(200, CATALOG)
+                    return self.reply(200, {**CATALOG, "sequence": atlas.sequence})
                 if url.path not in ("/api/work", "/api/runs") or (
                         atlas.older and url.path == "/api/runs"):
                     return self.reply(404, None)
@@ -830,13 +831,13 @@ class Events(Case):
         self.run_to_end(ANSWER)
         self.events()
         self.assertNotIn("previousSequence", json.loads(self.read("seen")["stdin"]))
-        with patch.dict(CATALOG, sequence=8):
-            self.events()
-            packet = json.loads(self.read("seen")["stdin"])
-            self.assertEqual((packet["catalogSequence"], packet["previousSequence"]), (8, 7))
-            self.assertIn("--resume", self.read("seen")["argv"])
-            self.events(chat_id="chat-0002")
-            self.assertNotIn("previousSequence", json.loads(self.read("seen")["stdin"]))
+        self.atlas.sequence = 8
+        self.events()
+        packet = json.loads(self.read("seen")["stdin"])
+        self.assertEqual((packet["catalogSequence"], packet["previousSequence"]), (8, 7))
+        self.assertIn("--resume", self.read("seen")["argv"])
+        self.events(chat_id="chat-0002")
+        self.assertNotIn("previousSequence", json.loads(self.read("seen")["stdin"]))
 
     def test_activity_reports_writing_only_after_results(self):
         look = {"key": "Application/risk"}
