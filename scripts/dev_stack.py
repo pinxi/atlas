@@ -105,7 +105,27 @@ def record(kind, **fields):
     return True
 
 
+def collected():
+    # Keep the original desktop files readable even when the collector is offline.
+    import subprocess
+    from dev_runtime import K, STATE, NS
+    if HOME != Path.home() / ".atlas-dev" or not (STATE / "local.atlas.dev.collector.plist").exists():
+        return
+    try:
+        events = subprocess.check_output([*K, "-n", NS, "exec", "deployment/collector", "--",
+            "sh", "-c", "cat /telemetry/agents*.jsonl"], timeout=5, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return
+    for line in events.splitlines():
+        try:
+            yield json.loads(line)
+        except ValueError:
+            continue
+
+
 def lines(pattern):
+    if pattern == "telemetry/agents*.jsonl":
+        yield from collected()
     for path in sorted(HOME.glob(pattern)):
         for line in path.read_text().splitlines():
             try:

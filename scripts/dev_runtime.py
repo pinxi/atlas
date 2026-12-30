@@ -13,11 +13,17 @@ STATE = Path.home() / ".atlas-dev/k8s"
 NS = "atlas-dev"
 BOX = "busybox:1.37.0-uclibc"
 SERVICES = {
+    "collector": ("grafana/alloy:v1.14.0", "/telemetry", "0:0", 4318, "ATLAS_DEV_OTLP", 4318),
     "graph": ("memgraph/memgraph:3.15.0", "/var/lib/memgraph", "101:103", 7687, "ATLAS_DEV_BOLT", 17687),
 }
 ARGS = {"graph": ["--telemetry-enabled=false"]}
-ENV = {}
-FILES = {}
+ARGS["collector"] = ["run", "--disable-reporting", "--stability.level=public-preview", "/etc/alloy/collector.alloy"]
+ENV = {"collector": {
+    "LOKI": "http://host.docker.internal:13100/otlp",
+    "TEMPO": "http://host.docker.internal:14318",
+    "PROMETHEUS": "http://host.docker.internal:19090/api/v1/otlp",
+}}
+FILES = {"collector": [("dev/collector.alloy", "/etc/alloy/collector.alloy")]}
 HEALTH = {}
 K = ["kubectl", "--kubeconfig", str(STATE / "kubeconfig"), "--context", "kind-atlas-pilot"]
 
