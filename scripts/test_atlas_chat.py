@@ -818,6 +818,7 @@ class Events(Case):
                     got(f"u{n}", [{"type": "text", "text": text}])]
         answered = final(known=["It uses it [Application/risk]"])
         answered["structured_output"]["traces"] = ["invented"]
+        answered["structured_output"]["unknown"] = ["No owner [Application/risk, Platform/x#y]", "The [draft]"]
         events = self.run_to_end({"events": [
             *call(1), *call(2), *call(3, comparison={}, sequence=8), use("f", "mcp__atlas__trace_use", {}),
             got("f", "The catalog changed", error=True), answered]})
@@ -825,6 +826,7 @@ class Events(Case):
         self.assertEqual(answer["traces"], [{**{k: trace[k] for k in (
             "subject", "comparison", "connections", "uses", "gaps", "issues")}, "truncated": False}])
         self.assertTrue(answer["known"][0]["supported"])
+        self.assertEqual(answer["unknown"], ["No owner", "The [draft]"])
         self.assertIn("Tracing use of Risk API", [e.get("text") for e in events])
 
     def test_a_follow_up_says_when_the_catalog_changed(self):

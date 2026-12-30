@@ -148,9 +148,12 @@ files, skills, scripts, dispatch checks, task tracking or other roles, none of t
   `contract`. Its status says whether it is proposed or released, and a proposal has not happened. When no
   proposal was named, pass the access that would go away as `without`. Name what is lost and what is
   retained, and call the effect inferred. Sharing a Product is not sharing a service: say which one it is.
-- In a follow-up, words such as "it" and "they" mean what the last question and answer were about. If two
-  readings would give different answers, do not pick one: ask which is meant in one short question as
-  `summary`, name the choices, and leave `known` and `unknown` empty.
+- In a follow-up, words such as "it" and "they" mean what the last question and answer were about. A
+  shared service and the Product behind it are one subject: answer for the service, then say who only
+  uses the same Product. If the words could mean two unrelated records, do not pick one: ask which is
+  meant in one short question as `summary`, name the choices, and leave `known` and `unknown` empty.
+- Name a part together with what it belongs to, such as Order Ledger in Orders or Managed Relational
+  Database on Enterprise Database.
 - The newest message's `scope` and `catalogSequence` replace earlier ones. If it has `previousSequence`,
   the catalog changed since the last answer: look everything up again and say if the answer differs.
 - Each item in `known` is one string: the fact, then the record keys that support it in square brackets
@@ -1046,6 +1049,11 @@ class Stream:
             value = answer.get(name)
             return value[:limit] if isinstance(value, list) else []
 
+        def plain(gap):
+            """A gap is not supported by records, so keys at its end are dropped."""
+            text, keys = CITED.fullmatch(gap).groups()
+            return text if keys and all(KEY.fullmatch(key.strip()) for key in keys.split(",")) else gap
+
         known = []
         for item in items("known", 50):
             if not isinstance(item, str):
@@ -1062,7 +1070,7 @@ class Stream:
                               WORK_ID.fullmatch(r) for r in refs) else "catalog"})
         return {"type": "answer", "runId": self.run["id"], "sequence": self.catalog.sequence,
                 "summary": clean(answer.get("summary"), 4000, newlines=True), "known": known,
-                "unknown": [clean(u, 1000) for u in items("unknown", 30) if isinstance(u, str)],
+                "unknown": [clean(plain(u), 1000) for u in items("unknown", 30) if isinstance(u, str)],
                 "traces": list(self.traces.values())[-TRACES_LIMIT:]}
 
 
