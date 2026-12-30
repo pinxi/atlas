@@ -1,0 +1,27 @@
+name: Atlas request correlation
+fixture:
+  remote:
+    endpoint: http://127.0.0.1:OTLP_PORT
+input:
+  - path: /api/health?secret=ATLAS_PRIVATE_CANARY
+    retry: {timeout: 30s, interval: 1s}
+    headers:
+      traceparent: 00-0123456789abcdef0123456789abcdef-0123456789abcdef-01
+      Authorization: Bearer ATLAS_PRIVATE_CANARY
+  - path: /api/decisions/ATLAS_PRIVATE_CANARY
+    status: "404"
+expected:
+  traces:
+    - traceql: '{ span.http.route = "/api/health" }'
+      match_spans: [{name: GET /api/health}]
+      not_contains: ATLAS_PRIVATE_CANARY
+    - traceql: '{ span.http.response.status_code = 404 }'
+      not_contains: ATLAS_PRIVATE_CANARY
+      count: ">= 1"
+  metrics:
+    - promql: 'sum(atlas_http_errors_total)'
+      value: '>= 1'
+  logs:
+    - logql: '{service_name="atlas-api"} | trace_id="0123456789abcdef0123456789abcdef"'
+      contains: HTTP request
+      not_contains: ATLAS_PRIVATE_CANARY

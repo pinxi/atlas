@@ -1,0 +1,26 @@
+services:
+  lgtm:
+    image: grafana/otel-lgtm:0.29.1
+    ports: ["127.0.0.1::3000", "127.0.0.1::4318"]
+  k6:
+    image: grafana/k6:1.6.1
+    profiles: [bench]
+    volumes: ["./bench.js:/bench.js:ro"]
+  api:
+    build: ../../api
+    ports: ["127.0.0.1::8000"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      OTEL_METRIC_EXPORT_INTERVAL: "2000"
+    depends_on:
+      db: {condition: service_healthy}
+      build_db: {condition: service_healthy}
+  db: &database
+    image: postgres:16.6-bookworm
+    environment: {POSTGRES_PASSWORD: localdemo}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+  build_db: *database
