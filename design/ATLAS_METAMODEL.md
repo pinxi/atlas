@@ -31,6 +31,14 @@ An Application or Platform owns each Component and named binding. `Application/o
 
 The registry supplies the allowed endpoint types, fields and derivations for validation, projection and Data Explorer Schema. Component `performs`, `produces` and `manages` declarations project as `PROVIDES`. A `consumes` declaration projects as `REQUIRES`. Application and Platform summaries keep the contributing Components. Provider visibility is part of the offering. For example, Billing shares Payment Processing and Payment Decision across the enterprise and keeps Invoice private. Access, origins and paths explain the connections. No second relationship vocabulary is needed for the diagrams.
 
+### Read selection evidence
+
+Use `GET /api/decisions/evidence?subject=Product/amazon-aurora` with an exact Product, Blueprint revision, Application, Platform or Component key. Encode `#` as `%23`. Pass `sequence` from Explorer to reject a stale question with HTTP 409.
+
+- `current.paths` gives one shortest implementation path per selection and Product. For example, Orders Ledger reaches Managed Aurora through Enterprise Database. `connections` lists direct dependencies separately. A call to another service does not establish use of its underlying Product.
+- Add `&contract=Contract/enterprise-database-rds/1` for a separate `comparison`. A proposal applies the pinned baseline to the current selection. A Released Contract shows the catalog at release. Check the origin on each step before attributing a selection to that Contract.
+- `sources` maps record keys to Explorer links. Record links open current definitions. Follow the comparison Contract to inspect its intent. Keep `issues` and `gaps` visible. Missing paths leave actual usage unknown.
+
 ### Atlas and the Architecture Catalog
 
 The [Atlas Foundation Contract](http://localhost:18081/#entities/Contracts/atlas-foundation/1/Architecture) adds Atlas to Enterprise Architecture. Its four Components share one private `Information/architecture-catalog`. The API publishes the catalog to Enterprise Explorer. The journal and graph represent the same information in different ways, so their responsibilities belong on the `manages` relationships.

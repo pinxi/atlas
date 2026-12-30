@@ -74,6 +74,20 @@ func (api *atlasAPI) decisionAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if read && action == "evidence" {
+		q := r.URL.Query()
+		if q.Has("sequence") && q.Get("sequence") != strconv.Itoa(history[len(history)-1].Sequence) {
+			fail(409, "Catalog changed. Refresh the selection.")
+			return
+		}
+		evidence, problem := decisionEvidence(history, q.Get("subject"), q.Get("contract"))
+		if problem != "" {
+			fail(400, problem)
+			return
+		}
+		send(200, evidence)
+		return
+	}
 	if read && action == "roadmap" {
 		send(200, decisionRoadmap(history, r.URL.Query()))
 		return
