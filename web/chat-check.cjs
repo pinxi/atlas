@@ -124,7 +124,10 @@ function fakeHelper() {
       state.live.get(stopping[1])("Stopped", "Stopped on request");
       return reply(200, { id: stopping[1], status: "Stopped", result: "Stopped on request" });
     }
-    if (body.mode && !state.changesCode) return reply(400, { error: "Unknown field mode" });
+    const developer = body.scope === "developer" || /^(T|OBJ)-/.test(body.scope);
+    if (body.mode !== (developer ? "developer" : "atlas") && !(body.mode === "change" && /^T-/.test(body.scope)))
+      return reply(400, { error: "Mode and scope do not match" });
+    if (body.mode === "change" && !state.changesCode) return reply(400, { error: "Unknown field mode" });
     if (body.objective && !state.sharesNotes) return reply(400, { error: "Unknown field objective" });
     if (body.question === "refuse") return reply(429, { error: "Two runs are already active" });
     response.writeHead(200, { ...headers, "Content-Type": "application/x-ndjson" });
@@ -134,11 +137,11 @@ function fakeHelper() {
       type: "run", id, parentRunId, continuesRunId: "", client: "claude", agent, status, result,
       startedAt: "2026-01-02T18:04:05Z", endedAt: "", model: "", requestedModel: "", requestedEffort: "", version: 1,
       workedOn: item ? [{ id: item.id, version: item.version }] : [],
-      ...(parentRunId ? {} : { canCreateWork: state.runCanCreate }),
+      ...(parentRunId ? {} : { recorded: state.runCanCreate, canCreateWork: developer && state.runCanCreate }),
       ...(body.continuesRunId ? { resumed: state.resumes } : {}),
     });
     const root = "RUN-" + ++state.runs;
-    if (body.mode) {
+    if (body.mode === "change") {
       const now = changing(body.scope);
       // The run outlives its page, so a page that is gone hears of it only from /changes.
       const report = (status, result) => {
@@ -431,7 +434,7 @@ async function checkWork(browser) {
     await expect(button("What is blocking this?")).toBeVisible();
     await button("What is left to do?").press("Enter");
     await expect(answer).toBeVisible();
-    expect(Object.keys(asked()[0]).sort()).toEqual(["chatId", "client", "question", "requestId", "scope"]);
+    expect(Object.keys(asked()[0]).sort()).toEqual(["chatId", "client", "mode", "question", "requestId", "scope"]);
     expect(asked()[0].scope).toBe(one);
     expect(asked()[0].requestId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
     // A question creates nothing.
@@ -510,12 +513,40 @@ async function checkWork(browser) {
     await expect(field).toBeFocused();
     await shot("objective-page");
 
-    // A request on a record creates one task, and the open list shows it without a reload.
+    // Switching keeps pending runs and drafts separate.
     await page.goto(base + "/#entities/Platforms/risk/current/architecture");
+    const mode = (name) => chat.getByRole("button", { name, exact: true });
+    await expect(mode("Atlas")).toHaveAttribute("aria-pressed", "true");
+    await expect(chat).toContainText("Switch to Developer");
+    await ask("hold");
+    await expect(button("Stop run")).toBeVisible();
+    const riskRun = asked().at(-1);
+    expect(riskRun).toMatchObject({ mode: "atlas", scope: "Platform/risk" });
+    await field.fill("Draft about Risk");
+    await mode("Developer").press("Enter");
+    await expect(mode("Developer")).toHaveAttribute("aria-pressed", "true");
+    await expect(chat).not.toContainText("Market Risk");
+    await expect(field).toHaveValue("");
+    await field.fill("New UI request");
+    [...state.live.values()].at(-1)("Finished", "Answered", { summary: "Catalog reply", known: [], unknown: [] });
+    await expect(chat).not.toContainText("Catalog reply");
+    await mode("Atlas").press("Space");
+    await expect(chat).toContainText("Catalog reply");
+    await expect(field).toHaveValue("Draft about Risk");
+    await mode("Developer").press("Enter");
+    await expect(field).toHaveValue("New UI request");
     await expect(chat).toContainText("A request for work creates a task in the backlog that isn't started.");
     await ask("add a task");
     const task = card("Task created");
     await expect(task).toContainText("Backlog");
+    expect(asked().at(-1)).toMatchObject({ mode: "developer", scope: "developer" });
+    expect(asked().at(-1).chatId).not.toBe(riskRun.chatId);
+    expect(asked().at(-1).continuesRunId).toBeUndefined();
+    await mode("Atlas").click();
+    await expect(task).toHaveCount(0);
+    await expect(chat).not.toContainText("Name an owner");
+    await expect(field).toHaveValue("Draft about Risk");
+    await mode("Developer").click();
     await expect(task).toContainText("Not started.");
     await expect(task.locator("img, b")).toHaveCount(0);
     await expect(live).toHaveText(/Created T-\d+, not started\.$/);
@@ -622,7 +653,7 @@ async function checkWork(browser) {
     await page.reload();
     await page.goto(base + "/#tasks/backlog/" + done);
     await button("Open chat").click();
-    await expect(chat).toContainText("Chat reads the catalog and changes nothing.");
+    await expect(chat).toContainText("Chat can't create tasks here.");
     await button("Tell me about this").click();
     await expect(field).toHaveAttribute("placeholder", "Ask or request work");
     await expect(button("Save to evidence")).toBeVisible();
@@ -1048,7 +1079,7 @@ async function checkChanges(browser) {
     await field.fill("Who asked for this?");
     await field.press("Enter");
     await expect(chat.getByRole("group", { name: "Answer" })).toHaveCount(2);
-    for (const body of asked()) expect(Object.keys(body).sort()).toEqual(["chatId", "client", "question", "requestId", "scope"]);
+    for (const body of asked()) expect(Object.keys(body).sort()).toEqual(["chatId", "client", "mode", "question", "requestId", "scope"]);
     await expect(card).toHaveCount(0);
 
     // Change mode says what will happen before anything is sent, by keyboard.
@@ -1101,7 +1132,9 @@ async function checkChanges(browser) {
     await field.fill("What changed?");
     await field.press("Enter");
     await expect(chat.getByRole("group", { name: "Answer" })).toHaveCount(3);
-    expect(asked()[4].mode).toBeUndefined();
+    expect(asked()[4].mode).toBe("developer");
+    expect(asked()[4].chatId).toBe(asked()[0].chatId);
+    expect(asked()[2].chatId).not.toBe(asked()[0].chatId);
     await expect(card).toHaveCount(1);
 
     // A failed run also keeps its work, and Retry stays a code change.
@@ -1302,6 +1335,14 @@ async function checkChatStatus(browser) {
     await ask("backlog/" + task);
     await button("Block").press("Enter");
     await expect(button("Block · " + task)).toBeDisabled();
+    await actions.getByRole("textbox").fill("Unconfirmed");
+    await chat.getByRole("button", { name: "Atlas", exact: true }).press("Space");
+    await expect(actions).toHaveCount(0);
+    await expect(chat).not.toContainText("Unconfirmed");
+    await chat.getByRole("button", { name: "Developer", exact: true }).press("Enter");
+    await expect(button("Block · " + task)).toHaveCount(0);
+    expect(atlas.posts).toHaveLength(0);
+    await button("Block").press("Enter");
     await actions.getByRole("textbox").fill("Missing review");
     await button("Block · " + task).press("Enter");
     await expect(actions).toContainText("moved to Blocked");
@@ -1441,7 +1482,9 @@ async function checkChatStatus(browser) {
     await expect(chat).toContainText("Codex is unavailable. Codex stays off for this check.");
     await chat.getByText("Client: Claude Code").click();
     await expect(chat).toContainText("Chat reads the catalog and changes nothing.");
+    await button("Developer").click();
     await expect(chat).toContainText("Chat can't create tasks here. This Atlas has no run records.");
+    await button("Atlas").click();
     await shot("idle");
 
     // Quick action, specialist activity and an answer.

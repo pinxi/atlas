@@ -86,7 +86,9 @@ type Changing = {
   /** The turn a request in progress was made in, or -1. */
   loading: number;
 };
+const developerChat = (key: string) => key === "developer" || workChat.test(key);
 export type Entry = {
+  developer: boolean;
   id: number;
   /** The user asked for a code change, not an answer. */
   change: boolean;
@@ -111,6 +113,7 @@ export type Entry = {
   stopError?: string;
 };
 export type Chat = {
+  changeId?: string;
   id: string;
   /** A saved run the next question resumes. */
   continues?: { id: string; result: string };
@@ -280,9 +283,10 @@ export const kept = "Any work so far was kept.";
 let entries = 0;
 export async function ask(key: string, question: string, retry?: Entry, change = false) {
   const chat = chatFor(key);
-  if (blocked(chat) || !question) return;
+  const developer = developerChat(key);
+  if (blocked(chat) || !question || (change && !workChat.test(key)) || (retry && !chat.entries.includes(retry))) return;
   const entry: Entry = {
-    id: ++entries, change, requestId: retry?.requestId || newId(), continues: change ? "" : retry ? retry.continues : chat.continues?.id || "",
+    id: ++entries, developer, change, requestId: retry?.requestId || newId(), continues: change ? "" : retry ? retry.continues : chat.continues?.id || "",
     question, active: true, stopping: false, runs: [],
     lost: true, saving: false,
   };
@@ -296,10 +300,10 @@ export async function ask(key: string, question: string, retry?: Entry, change =
   addEventListener("pagehide", () => controller.abort(), { signal: controller.signal });
   try {
     const response = await call("/runs", {
-      chatId: chat.id, requestId: entry.requestId, scope: workChat.test(key) ? itemOf(key) : key, question, client: "claude",
+      chatId: change ? (chat.changeId ??= newId()) : chat.id, requestId: entry.requestId, scope: workChat.test(key) ? itemOf(key) : key, question, client: "claude",
       // An older helper refuses a field it does not know.
       ...(helper.sharesNotes && workChat.test(key) && objectiveOf(key) ? { objective: objectiveOf(key) } : {}),
-      ...(change ? { mode: "change" } : {}),
+      mode: change ? "change" : developer ? "developer" : "atlas",
       ...(entry.continues ? { continuesRunId: entry.continues } : {}),
     }, controller.signal);
     if (response.ok) await read(response, entry, controller, itemOf(key));
@@ -327,7 +331,7 @@ export async function ask(key: string, question: string, retry?: Entry, change =
   }[status] };
   changed();
   // Show the run on the open task, and any work saved before the connection was lost.
-  if (workChat.test(key) || (entry.lost && entry.recorded !== false)) announceWork();
+  if (workChat.test(key) || (developer && entry.lost && entry.recorded !== false)) announceWork();
 }
 
 function savedWork({ work }: Entry) {
@@ -387,14 +391,14 @@ function apply(event: any, entry: Entry, item: string) {
     };
     if (run) Object.assign(run, next);
     else entry.runs.push(next);
-    if (!next.parentRunId && typeof event.canCreateWork === "boolean") {
-      entry.recorded = event.canCreateWork;
+    if (!next.parentRunId) entry.recorded = event.recorded ?? event.canCreateWork;
+    if (entry.developer && !entry.change && !next.parentRunId && typeof event.canCreateWork === "boolean") {
       creates = event.canCreateWork ? connection : undefined;
       if (helper.canCreateWork !== event.canCreateWork) helper = { ...helper, canCreateWork: event.canCreateWork, workReason: "" };
     }
   } else if (event.type === "activity" && run) {
     run.activity = text(event.text);
-    if (!entry.change && !run.parentRunId && run.activity === "Saving to the backlog") entry.saving = true;
+    if (entry.developer && !entry.change && !run.parentRunId && run.activity === "Saving to the backlog") entry.saving = true;
   } else if (event.type === "outcome" && entry.change) {
     changeFor(item).outcome = {
       summary: text(event.summary), done: list(event.done).map(text).filter(Boolean),
@@ -414,7 +418,7 @@ function apply(event: any, entry: Entry, item: string) {
       })),
       unknown: list(event.unknown).map(text).filter(Boolean),
     };
-  } else if (event.type === "notes") {
+  } else if (event.type === "notes" && entry.developer && workChat.test(item)) {
     const { objective, open } = event;
     entry.notes = {
       objective: objective ? { ...noted(objective), description: text(objective.description), criteria: text(objective.criteria) } : undefined,
@@ -423,7 +427,7 @@ function apply(event: any, entry: Entry, item: string) {
       truncated: event.truncated === true,
       reason: text(event.reason),
     };
-  } else if (event.type === "work") {
+  } else if (event.type === "work" && entry.developer && !entry.change) {
     entry.work = {
       items: list(event.items).map((item) => ({
         id: text(item?.id), kind: text(item?.kind), title: text(item?.title), status: text(item?.status),

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, Check, CircleAlert, LoaderCircle, MessageSquare, Square, Unplug, X } from "lucide-react";
+import { ArrowUp, Check, CircleAlert, CodeXml, Network, LoaderCircle, MessageSquare, Square, Unplug, X } from "lucide-react";
 import { decisionData, items } from "./start";
 import { entityPath, nameOf } from "./entity-path";
 import {
@@ -27,6 +27,7 @@ const workActions = (item: Work) => ["Tell me about this", ...(["Done", "Cancell
 const known = (key: string) => Object.hasOwn(items, key);
 const path = (key: string) => (workId.test(key) ? workPath(key) : workChat.test(key) ? "#tasks/" + key : entityPath(key));
 const title = (key: string, work?: Workspace) => {
+  if (key === "developer") return "Development requests";
   if (workChat.test(key)) {
     const id = itemOf(key), objective = objectiveOf(key);
     const item = work && [...work.tasks, ...work.objectives].find((w) => w.id === id);
@@ -194,7 +195,7 @@ function RunCard({ entry, actions, notes }: { entry: Entry; actions: ReactNode; 
       {entry.change && !entry.active && !entry.refused && status !== "Finished" && (
         <p>{kept} Retry continues from it. So does another message with Change code on.</p>
       )}
-      {!entry.change && !entry.active && entry.lost && entry.recorded !== false && !entry.work && <p>{maybeSaved(entry)}</p>}
+      {entry.developer && !entry.change && !entry.active && entry.lost && entry.recorded !== false && !entry.work && <p>{maybeSaved(entry)}</p>}
       {entry.continues && run?.resumed !== undefined && (
         <small>{run.resumed ? "Continued from " + entry.continues + "."
           : "This started without the session for " + entry.continues + ". It is not on this computer, or it used another objective's notes."}</small>
@@ -325,9 +326,9 @@ function AnswerCard({ entry, item, chat, work }: { entry: Entry; item?: Work; ch
                 {fact.text}
                 {fact.supported && fact.refs.length ? (
                   <small>{fact.refs.map((ref, j) => (
-                    <span key={ref}>{j > 0 && ", "}{known(ref) || workId.test(ref) ? <a href={path(ref)}>{nameOf(ref)}</a> : ref}</span>
+                    <span key={ref}>{j > 0 && ", "}{(entry.developer ? workId.test(ref) : known(ref)) ? <a href={path(ref)}>{nameOf(ref)}</a> : ref}</span>
                   ))}</small>
-                ) : fact.basis !== "work" && <small className="chat-unsupported">Unsupported. No {item ? "work item or " : ""}catalog record backs this.</small>}
+                ) : fact.basis !== "work" && <small className="chat-unsupported">Unsupported. No {entry.developer ? "work item" : "catalog record"} backs this.</small>}
                 {fact.basis === "work" && !allSaved && saved}
               </li>
             ))}
@@ -339,9 +340,9 @@ function AnswerCard({ entry, item, chat, work }: { entry: Entry; item?: Work; ch
           : <p>No unknowns were listed.</p>}
       </Panel>
       <small className="chat-read">
-        {item && read && "Read " + item.id + " at v" + read + (read !== item.version ? ". It is now v" + item.version : "") + " · "}
-        Catalog sequence {answer.sequence}
-        {answer.sequence !== decisionData.sequence && ". This page shows sequence " + decisionData.sequence}
+        {item && read && "Read " + item.id + " at v" + read + (read !== item.version ? ". It is now v" + item.version : "")}
+        {!entry.developer && <>Catalog sequence {answer.sequence}
+          {answer.sequence !== decisionData.sequence && ". This page shows sequence " + decisionData.sequence}</>}
       </small>
       {item && <EvidenceSave entry={entry} item={item} chat={chat} work={work} />}
     </div>
@@ -563,7 +564,8 @@ export function ChatToggle({ open }: { open: () => void }) {
   );
 }
 
-export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
+export function ChatPanel({ scope: pageScope, item: pageItem, work, hint, close, filterPanel, developer, setDeveloper }: {
+  developer: boolean; setDeveloper: (developer: boolean) => void;
   filterPanel?: (element: HTMLDivElement | null) => void;
   scope?: string; item?: Work; work?: Workspace; hint: string; close: () => void;
 }) {
@@ -572,6 +574,15 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
   const thread = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const focused = useRef<Element | null>(null);
+  // Keep the catalog thread available when a task link opens in the same panel.
+  const [lastRecord, setLastRecord] = useState<string>();
+  useEffect(() => {
+    if (!pageItem && pageScope) setLastRecord(pageScope);
+  }, [pageItem, pageScope]);
+  const item = developer ? pageItem : undefined;
+  const catalog = pageItem ? lastRecord : pageScope;
+  const scope = filterPanel ? undefined : developer ? (item ? pageScope : "developer")
+    : catalog && known(catalog) ? catalog : undefined;
   const chat = scope ? chatFor(scope) : undefined;
   // Only a saved Development task can have its code changed.
   const task = item && item.id.startsWith("T-") && item.team === "Development" ? item.id : "";
@@ -581,10 +592,10 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
   const active = !!chat?.entries.some((e) => e.active);
   const why = chat ? blocked(chat) || (changing && !(coding && code?.canStart) ? "This can't change code now. Turn off Change code to ask a question." : "") || (tooLong(chat.draft) ? "Shorten the message to 4 KiB." : "") : "";
   const ready = helper.state === "checking" || (helper.state === "ready" && helper.claude?.available);
-  const others = [...chats].filter(([key, other]) => key !== scope && other.entries.length);
+  const others = [...chats].filter(([key, other]) => key !== scope && key !== "developer" && (developer ? workChat.test(key) : known(key)) && other.entries.length);
   const count = chat?.entries.length;
   const heading = filterPanel ? "Backlog filters" : scope && title(scope, work);
-  const name = item ? item.id : scope && items[scope].name;
+  const name = item ? item.id : developer ? "development work" : scope && items[scope].name;
 
   useEffect(() => { checkHelper(); }, []);
   // What a task allows can change with the task and with each run.
@@ -639,15 +650,19 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
       } : undefined} />
   );
   return (
-    <aside className="chat" aria-label="Chat" tabIndex={-1} ref={panel}
+    <aside className="chat" data-mode={developer ? "developer" : "atlas"} aria-label="Chat" tabIndex={-1} ref={panel}
       onFocus={(e) => (focused.current = e.target)} onBlur={() => (focused.current = null)}>
       <div className="task-heading">
         <MessageSquare />
         <h2 title={heading}>{heading || "Chat"}</h2>
         <button aria-label="Close chat" title="Close chat" onClick={close}><X /></button>
       </div>
-      <div className="chat-scope">
-        <small>{item && "Version " + item.version + " · "}Catalog sequence {decisionData.sequence}</small>
+      {!filterPanel && <div className="chat-switch" role="group" aria-label="Chat mode">
+        <button aria-pressed={!developer} onClick={() => setDeveloper(false)}><Network aria-hidden />Atlas</button>
+        <button aria-pressed={developer} onClick={() => setDeveloper(true)}><CodeXml aria-hidden />Developer</button>
+      </div>}
+      <div className="chat-scope" key={developer ? "developer" : "atlas"}>
+        {!filterPanel && <small>{developer ? item ? "Version " + item.version : "No task selected" : "Catalog sequence " + decisionData.sequence}</small>}
         {item && (
           <details className="chat-workspace">
             <summary>Workspace</summary>
@@ -662,11 +677,11 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
         {!filterPanel && helper.state === "ready" && (
           <details>
             <summary>Client: Claude Code</summary>
-            <p>Uses your Claude subscription. The question and the {helper.canCreateWork || item ? "catalog and task facts" : "catalog facts"} it reads go to Anthropic.{coding && " For a code change, so does the code it reads."}</p>
+            <p>Uses your Claude subscription. The question and the {developer ? "task facts" : "catalog facts"} it reads go to Anthropic.{coding && " For a code change, so does the code it reads."}</p>
             <p>Codex is unavailable. {helper.codex?.reason}</p>
           </details>
         )}
-        {others.length > 0 && (
+        {!filterPanel && others.length > 0 && (
           <details>
             <summary>Other chats ({others.length})</summary>
             <ul>{others.map(([key, other]) => (
@@ -677,14 +692,15 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
       </div>
       <div className="chat-thread" ref={thread}>
         {filterPanel ? <div ref={filterPanel} /> : !scope ? (
-          <div className="chat-card"><p>{hint}</p></div>
+          <div className="chat-card"><p>{pageItem ? "Open a catalog record to ask about its architecture." : hint}</p></div>
         ) : !count && ready && !card && (
           <div className="chat-card">
-            {helper.canCreateWork ? (
-              <p>Ask about {name}, or ask for work. A question creates nothing. A request for work creates a task in the
-                backlog that isn't started. This chat is kept until you close or reload this tab.</p>
-            ) : <p>Ask about {name}. Chat reads the catalog and changes nothing. It is kept until you close or reload this tab.</p>}
-            {helper.canCreateWork === false && <p>Chat can't create tasks here. {helper.workReason}</p>}
+            {developer ? <>
+              <p>{item ? "Ask about " + name + "." : "Describe a change or open a saved task."} A question creates nothing.
+                {helper.canCreateWork && " A request for work creates a task in the backlog that isn't started."}</p>
+              {helper.canCreateWork === false && <p>Chat can't create tasks here. {helper.workReason}</p>}
+            </> : <p>Ask about {name}. Chat reads the catalog and changes nothing. Switch to Developer to request a change.</p>}
+            <small>Chat stays in this tab until you close or reload it.</small>
           </div>
         )}
         {!count && card}
@@ -714,7 +730,7 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
             </div>
           )}
           <p className="chat-why" id="chat-why">{why}</p>
-          {!changing && <div className="chat-chips" role="group" aria-label="Quick actions">
+          {!changing && scope !== "developer" && <div className="chat-chips" role="group" aria-label="Quick actions">
             {(item ? workActions(item) : [...common, extra[items[scope].kind] || "What does this depend on?"]).map((question) => (
               <button key={question} aria-disabled={!!blocked(chat)} aria-describedby="chat-why"
                 onClick={() => send(question)}>{question}</button>
@@ -737,7 +753,7 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
             setChanging(scope, false);
           }}>
             <textarea ref={field} rows={2} aria-label={(changing ? "Code change for " : "Question about ") + name} aria-describedby="chat-why"
-              placeholder={changing ? "Say what to change" : helper.canCreateWork ? "Ask or request work" : "Ask a question"} value={chat.draft} onChange={(e) => setDraft(scope, e.target.value)}
+              placeholder={changing ? "Say what to change" : developer ? helper.canCreateWork ? "Ask or request work" : "Ask about work" : "Ask about the catalog"} value={chat.draft} onChange={(e) => setDraft(scope, e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
                 e.preventDefault();
