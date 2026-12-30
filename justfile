@@ -218,3 +218,8 @@ walkthrough case:
 [positional-arguments]
 k8s +args:
     @python3 scripts/atlas-k8s "$@"
+
+# Open Lab for Atlas Graph or Atlas Build Graph. Stop both Lab clients with just lab stop.
+[positional-arguments]
+lab target *args:
+    @python3 -B scripts/graph_lab.py "$@"

@@ -2,6 +2,17 @@
 
 Use the shared [atlas-graph skill](../.ai/skills/atlas-graph/SKILL.md) to investigate a change. Tasks, Git and original check results remain authoritative. For live work use the running [development stack](DEVELOPMENT_STACK.md). This page covers the shared projection and its disposable replays. Keep both separate from the architecture catalog.
 
+## Inspect either graph in Memgraph Lab
+
+| Command | Quick Connect target | Read-only check |
+| --- | --- | --- |
+| `just lab atlas` | Atlas Graph on [13001](http://127.0.0.1:13001), the main checkout's catalog | `MATCH (a:AtlasDecision {id:"Application/orders"})-[:DEFINES]->(c) RETURN c.id` |
+| `just lab build` | Atlas Build Graph on [13002](http://127.0.0.1:13002), the development stack | `MATCH (l:Dev:Lesson)-[:LEARNED_FROM]->(t:Task) RETURN t.name` |
+
+Choose **Connect now** and confirm the printed host in Lab before querying. Append `--no-open` to print the URL without opening a browser. Each client has a separate loopback port, browser history and Compose network. The launcher starts only Lab, stores no credentials and sends no Cypher. Lab can write, so use read-only queries. A missing, unhealthy or unrelated graph stops launch. Run `just lab stop` before recreating either graph or bringing down its stack. This removes both Lab containers and keeps the databases.
+
+Both graphs use Memgraph 3.15.0. Atlas Graph projects the PostgreSQL journal into `architecture_graph`. Atlas Build Graph uses the separate `atlas-dev` project and `graph` volume. Atlas Memory consists of reviewed `:Dev:Lesson` nodes linked to Build tasks. Keep the source files in `.ai/lessons/`.
+
 ## Trace a file
 
 Use Git, Docker, Go and the Python 3.14 [pilot environment](AGENT_MEMORY.md#reproduce). Graph queries alone need only `memgraph-toolbox==0.2.4`. From the Atlas root run
