@@ -16,7 +16,6 @@ SERVER = "https://kubernetes.default.svc"
 OWNER = "atlas.local/preview"
 
 
-
 def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
@@ -97,6 +96,19 @@ def ready(name, state, revision, images):
     return sorted(running) == sorted(images)
 
 
+def proxy_ready(name):
+    # Endpoint updates can lag pod readiness during API replacement.
+    result = subprocess.run(["kubectl", "-n", name, "exec", "deployment/web", "--",
+                             "wget", "-T", "5", "-qO-", "http://127.0.0.1/api/health"],
+                            text=True, capture_output=True)
+    if result.returncode:
+        return False
+    try:
+        return json.loads(result.stdout).get("ready") is True
+    except (ValueError, AttributeError):
+        return False
+
+
 def up(args, name):
     url, revision = os.environ["ATLAS_GIT_URL"], os.environ["ATLAS_GIT_REV"]
     if not re.fullmatch("[0-9a-f]{40}", revision):
@@ -108,7 +120,7 @@ def up(args, name):
     for obj in objects(name, url, revision, images):
         subprocess.run(["kubectl", "apply", "-f", "-"], text=True, input=json.dumps(obj), check=True)
     for _ in range(120):
-        if ready(name, owned("Application", name).get("status", {}), revision, images):
+        if ready(name, owned("Application", name).get("status", {}), revision, images) and proxy_ready(name):
             return
         time.sleep(2)
     raise SystemExit(f"Preview did not become healthy. Inspect kubectl -n argocd describe application {name}")

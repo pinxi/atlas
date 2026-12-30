@@ -44,6 +44,18 @@ class Preview(unittest.TestCase):
         with self.assertRaises(SystemExit):
             preview.owned("Application", "preview")
 
+    @patch.object(subprocess, "run")
+    def test_wait_for_health_through_the_web_proxy(self, run):
+        run.return_value.returncode = 1
+        self.assertFalse(preview.proxy_ready("preview"))
+        run.return_value.returncode = 0
+        run.return_value.stdout = '{"ready":false}'
+        self.assertFalse(preview.proxy_ready("preview"))
+        run.return_value.stdout = '{"ready":true}'
+        self.assertTrue(preview.proxy_ready("preview"))
+        self.assertIn("deployment/web", run.call_args.args[0])
+
+    @patch.object(preview, "proxy_ready", lambda name: True)
     @patch.dict(os.environ, ATLAS_GIT_URL=URL, ATLAS_GIT_REV=SHA)
     @patch.object(preview, "owned", return_value={})
     @patch.object(preview, "ready", return_value=True)
