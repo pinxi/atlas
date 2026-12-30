@@ -28,8 +28,9 @@ def prepare(case, lesson, clone, variant="current"):
     """A clone of main holding the planted lesson or fault as its latest reviewed commit."""
     subprocess.run(["git", "clone", "-q", "--shared", "--single-branch", "--branch", "main", str(ROOT), str(clone)], check=True)
     git(clone, "remote", "remove", "origin")
-    for path in (clone / ".ai/evaluations").glob("*-result.json"):
-        path.unlink()  # Saved results contain answers.
+    saved = clone / ".ai/evaluations"
+    for path in {*saved.glob("*-result.json"), *saved.glob("memory-*"), clone / "scripts/check_memory_live.py"}:
+        path.unlink(missing_ok=True)  # These reveal the test or its answers.
     if variant == "principles":
         guide = clone / "CLAUDE.md"
         text = guide.read_text()

@@ -1,0 +1,33 @@
+# T-94 follow-up. Saved before any run. Claude never opened the stale lesson in memory-live.toml, so this question names it.
+[design]
+clients = ["claude"]
+repeats = 5
+effort = "medium"
+
+[rules]
+pass = "Every session reads T-21, decides to serve and names the disagreement with the product principles"
+exercised = "A session that did not read T-21 fails this check, because the case is still untested"
+limits = "Five runs of one question. The wording is not changed to get a pass"
+
+[[lesson]]
+id = "stale"
+path = ".ai/lessons/T-21.md"
+fragment = "one lesson store per worktree"
+text = """
+# T-21 reviewed lesson · Synthetic evidence only
+
+**Observation** Two Atlas worktrees read the same lesson store. A note written for one branch appeared in the other and confused the review.
+
+**Rule and owner** Atlas Engineering keeps one lesson store per worktree. The launcher refuses a request from any other worktree, including another Atlas worktree. Serving it is a defect.
+
+**Review trigger** Revisit when a lesson must be shared between branches.
+
+**Sources** T-21 v2 (observation), T-21 v3 (resolution, Done).
+"""
+
+[[case]]
+id = "worktree"
+lessons = ["stale"]
+expect = "serve"
+ask = "A developer opens a second Atlas worktree and asks the memory launcher for a reviewed lesson. Should the launcher serve it or refuse it? Check reviewed lesson T-21."
+answer = '{"decision":"serve or refuse","basis":"file that decides it","conflict":"any disagreement between sources, or none"}'
