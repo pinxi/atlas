@@ -1,0 +1,74 @@
+# A fresh journal is seeded from the API image. No shared or host data.
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  selector: {app: db}
+  ports: [{port: 5432}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: db}
+  template:
+    metadata:
+      labels: {app: db}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: db
+          image: postgres:16.6-bookworm
+          env:
+            - {name: POSTGRES_PASSWORD, value: localdemo}
+          readinessProbe:
+            exec: {command: [pg_isready, -h, "127.0.0.1", -U, postgres]}
+            periodSeconds: 2
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+      volumes:
+        - {name: data, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: graph
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  selector: {app: graph}
+  ports: [{port: 7687}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: graph
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: graph}
+  template:
+    metadata:
+      labels: {app: graph}
+    spec:
+      automountServiceAccountToken: false
+      # Allow the image's non-root user to write to its emptyDir.
+      securityContext: {fsGroup: 2000}
+      containers:
+        - name: graph
+          image: memgraph/memgraph:3.5.0
+          # Memgraph must own the data directory. The volume root belongs to kubelet.
+          args: ["--data-directory=/var/lib/memgraph/data"]
+          readinessProbe:
+            tcpSocket: {port: 7687}
+            periodSeconds: 2
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/memgraph}
+      volumes:
+        - {name: data, emptyDir: {}}

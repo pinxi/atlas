@@ -213,3 +213,8 @@ walkthrough case:
         all) just walkthrough banking && just walkthrough orders && just walkthrough risk && just walkthrough okta ;;
         *) echo "Choose banking, orders, risk, okta or all" >&2; exit 2 ;;
     esac
+
+# Manage the local Atlas pilot.
+[positional-arguments]
+k8s +args:
+    @python3 scripts/atlas-k8s "$@"
