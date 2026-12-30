@@ -80,18 +80,26 @@ def summary(rows, nodes, health):
     return points
 
 
+def deployment_health():
+    from dev_runtime import K, NS, SERVICES
+    health = {}
+    for namespace, names in (("atlas-desktop", ("api", "web", "db", "build-db", "graph")), (NS, SERVICES)):
+        try:
+            response = subprocess.check_output([*K, "-n", namespace, "get", "deployments", "-o", "json"],
+                                               timeout=5, stderr=subprocess.DEVNULL)
+            ready = {d["metadata"]["name"]: d.get("status", {}).get("readyReplicas", 0)
+                     for d in json.loads(response)["items"]}
+        except (OSError, subprocess.SubprocessError):
+            continue  # Unreachable is unknown, not a failed deployment.
+        for name in names:
+            health[f"{namespace}/{name}"] = int(ready.get(name, 0) > 0)
+    return health
+
+
 def snapshot(nodes):
     import dev_stack
     start = time.monotonic()
-    services = ["aws-graph-" + key + "-1" for key in ("api", "web", "db", "build_db", "graph")]
-    services += ["atlas-dev-graph-1", "atlas-dev-collector-1"]
-    statuses = subprocess.check_output(["docker", "ps", "-a", "--format", "{{.Names}} {{.Status}}"],
-                                       text=True, timeout=5)
-    health = {name: int(any(line.startswith(name + " Up ") and "(healthy)" in line
-                         for line in statuses.splitlines())) for name in services}
-    for name in services:
-        if any(line.startswith(name + " Up ") and "health" not in line for line in statuses.splitlines()):
-            health[name] = None
+    health = deployment_health()
     metrics = summary(dev_stack.sessions().values(), nodes, health)
     return emit("atlas.snapshot", time.monotonic()-start, context(git(ROOT, "rev-parse", "HEAD"),
                 os.getenv("ATLAS_WORK"), os.getenv("ATLAS_RUN")), metrics)
