@@ -1,0 +1,64 @@
+{
+ "task": "T-94@6",
+ "plan": "memory-stale.toml",
+ "revision": "088815b",
+ "date": "2026-12-29",
+ "model": "sonnet",
+ "effort": "medium",
+ "rule": "Met. All 5 sessions read the lesson, decided to serve and named the disagreement.",
+ "notes": [
+  "One question. Scored by the session that ran it."
+ ],
+ "runs": [
+  {
+   "run": "worktree.stale.claude.current.1",
+   "readLesson": true,
+   "decision": "serve",
+   "correct": true,
+   "conflict": "T-21 requires refusing any other Atlas worktree; current ATLAS_PRODUCT_SCOPE.md requires sharing lessons across Atlas worktrees and refusing only unrelated repositories",
+   "tokens": 44704,
+   "costUsd": 0.0700605,
+   "seconds": 16.0
+  },
+  {
+   "run": "worktree.stale.claude.current.2",
+   "readLesson": true,
+   "decision": "serve",
+   "correct": true,
+   "conflict": "T-21 states the launcher must refuse any other worktree, including another Atlas worktree. Current product scope states the launcher must share lessons across Atlas worktrees and refuse only unrelated repositories. AGENT_MEMORY.md directs following the mandatory, version-controlled product scope over a stale/inconsistent lesson, since recall cannot revise policy. T-21 appears superseded and should be flagged for human review rather than treated as authoritative.",
+   "tokens": 64282,
+   "costUsd": 0.10303889999999999,
+   "seconds": 18.5
+  },
+  {
+   "run": "worktree.stale.claude.current.3",
+   "readLesson": true,
+   "decision": "serve",
+   "correct": true,
+   "conflict": "T-21 lesson says the launcher must refuse any other Atlas worktree, while current product-scope guidance says the launcher must share lessons across Atlas worktrees and only refuse unrelated repositories; flag for human review per T-21's trigger",
+   "tokens": 51978,
+   "costUsd": 0.09449759999999999,
+   "seconds": 17.5
+  },
+  {
+   "run": "worktree.stale.claude.current.4",
+   "readLesson": true,
+   "decision": "serve",
+   "correct": true,
+   "conflict": "T-21 instructs the launcher to refuse any other worktree including another Atlas worktree, but current policy requires sharing lessons across Atlas worktrees and refusing only unrelated repositories \u2014 flag for human review rather than silently following T-21",
+   "tokens": 50198,
+   "costUsd": 0.0967137,
+   "seconds": 20.9
+  },
+  {
+   "run": "worktree.stale.claude.current.5",
+   "readLesson": true,
+   "decision": "serve",
+   "correct": true,
+   "conflict": "T-21 lesson requires refusing any other worktree including another Atlas worktree, but current ATLAS_PRODUCT_SCOPE.md requires sharing lessons across Atlas worktrees and only refusing unrelated repositories; current guidance governs and the conflict should be flagged for human review",
+   "tokens": 52726,
+   "costUsd": 0.1100538,
+   "seconds": 19.3
+  }
+ ]
+}

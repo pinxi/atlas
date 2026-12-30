@@ -1,4 +1,4 @@
-# T-94 follow-up. Saved before any run. Claude never opened the stale lesson in memory-live.toml, so this question names it.
+# T-94 follow-up. Saved before any run. Run on 2026-12-29. See memory-stale-result.json. Claude never opened the stale lesson in memory-live.toml, so this question names it.
 [design]
 clients = ["claude"]
 repeats = 5
