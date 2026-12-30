@@ -382,7 +382,7 @@
   .work-editor fieldset { grid-template-columns: minmax(0, 1fr); }
 }
 
-.work-view .workspace-summary, .task-item .workspace-summary {
+.work-view .workspace-summary, .task-item .workspace-summary, .chat-workspace .workspace-summary {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;

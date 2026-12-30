@@ -8,6 +8,7 @@ import {
   type Notes, type Run,
 } from "./chat";
 import { itemOf, objectiveOf, workChat, workId, workPath, type Work, type Workspace } from "./work";
+import { RecordedWorkspace, WorkspaceSummary } from "./RecordedWorkspace";
 import "./tasks.css";
 import "./chat.css";
 
@@ -459,7 +460,7 @@ function ChangeCard({ task, chat, resume }: { task: string; chat: string; resume
           {open && (busy || running) && <LoaderCircle />}{status}
         </span>
       </div>
-      <small>{change.branch}{change.commit && " · " + change.commit.slice(0, 7)}</small>
+      <small>Live branch · {change.branch}{change.commit && " · " + change.commit.slice(0, 7)}</small>
       {state === "merged" && <p>Approved and put on local main{change.mergedAs && " as " + change.mergedAs.slice(0, 7)}. It was not pushed.</p>}
       {state === "rejected" && <p>Main did not change. The branch {change.branch} was kept, so the work can be recovered.</p>}
       {open && busy && <p>{sentence(busy)}</p>}
@@ -635,6 +636,17 @@ export function ChatPanel({ scope, item, work, hint, close }: {
       </div>
       <div className="chat-scope">
         <small>{item && "Version " + item.version + " · "}Catalog sequence {decisionData.sequence}</small>
+        {item && (
+          <details className="chat-workspace">
+            <summary>Workspace</summary>
+            <WorkspaceSummary refs={item.refs} />
+            <RecordedWorkspace id={item.id} refs={item.refs} />
+            {code?.change?.branch && (
+              <p>Live branch for the open code change on this run: <code>{code.change.branch}</code>. This is the
+                worktree Git is actually using now, and can differ from the recorded names above.</p>
+            )}
+          </details>
+        )}
         {helper.state === "ready" && (
           <details>
             <summary>Client: Claude Code</summary>
