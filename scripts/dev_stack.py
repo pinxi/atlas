@@ -360,9 +360,11 @@ def main():
             print(f"Linked this session to {pin}")
             return
         if args.command == "agent":
-            if not collecting():
-                raise ValueError("Collector is not running. Start it with just dev-up")
-            env, extra = telemetry(args.client, args.role, pinned(args.task))
+            if collecting():
+                env, extra = telemetry(args.client, args.role, pinned(args.task))
+            else:
+                print("Collector offline. Starting without Atlas telemetry.", file=sys.stderr)
+                env, extra = {}, []
             inherited = {k: v for k, v in os.environ.items() if k not in SESSION_KEYS.values()}
             if rest[:1] == ["exec"]:  # Codex ignores these options before the subcommand.
                 extra, rest = ["exec", *extra], rest[1:]

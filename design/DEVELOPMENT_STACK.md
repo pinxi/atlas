@@ -49,11 +49,11 @@ A Session is a client's own session ID, not a second run record. Saved [run reco
 
 ## What is collected
 
-The collector listens on 127.0.0.1:4318. It keeps signals from `atlas-api` and from clients started with an Atlas role, and drops everything else. Agent records are limited to requests, errors, tool results and completed subagents.
+[Grafana Alloy](../dev/collector.alloy) receives OTLP HTTP on 127.0.0.1:4318. It forwards Atlas API and Build metrics to Prometheus, traces to Tempo and logs to Loki. Atlas-launched clients send only logs. Alloy restricts event names and attributes, replaces client bodies with event names and discards unknown fields. Keep prompts, command output, raw tool arguments and credentials out of the allowed fields. The API supplies route templates and phase names.
 
-Codex sends tool arguments and output even when prompts are redacted. The [collector](../dev/collector.yaml) removes these along with prompts, responses, error text, account details and host names. Check that list again when either client is upgraded. A new content field under an unlisted name would reach the local file, though never the graph.
+The collector uses Docker Desktop's `host.docker.internal` for the three local receivers. Supply the same port overrides to both projects. If the collector is down, agents launch without Atlas telemetry. If only the receivers are offline, Alloy continues local collection. Backend delivery is best effort. There is no historical replay.
 
-Files are in `~/.atlas-dev/telemetry` and rotate at 50 MB. API files keep five backups and agent files keep 20, so the oldest sessions eventually leave the graph.
+Build still reads only sanitized `agents*.jsonl` plus local activity for session summaries. [Alloy file export](https://grafana.com/docs/alloy/latest/reference/components/otelcol/otelcol.exporter.file/) requires the public-preview flag on the pinned image. Files in `~/.atlas-dev/telemetry` rotate at 50 MB with five API and 20 agent backups. Restart preserves existing files. Older sessions eventually leave the graph. Run `python3 -B scripts/check_observability.py` for a disposable Docker Desktop check with separate volumes and ports.
 
 To let Atlas read session usage for the [dashboard](DASHBOARD_MEASURES.md), set `ATLAS_DEV_GRAPH=bolt://host.docker.internal:17687` in its `.env`, recreate the API and run `just dev-graph-up`. It only reads. Run `just dev refresh` for current numbers.
 
