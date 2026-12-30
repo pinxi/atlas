@@ -762,7 +762,8 @@ class Stream:
         self.run, self.catalog, self.new_run, self.save = run, catalog, new_run, save
         self.expected, self.resuming, self.work = expected, resuming, work
         self.tools = {*SESSION_TOOLS, *([FIND_WORK] if work else [])}
-        self.proposal = self.close_review = None
+        self.proposal = None
+        self.close_review = None
         self.missing = False  # The session to resume could not be opened.
         self.session = ""
         self.children = {}  # Agent tool_use id -> specialist run
