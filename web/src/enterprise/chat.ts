@@ -103,7 +103,9 @@ type Changing = {
   /** The turn a request in progress was made in, or -1. */
   loading: number;
 };
+const developerChat = (key: string) => key === "developer" || workChat.test(key);
 export type Entry = {
+  developer: boolean;
   id: number;
   /** The user asked for a code change, not an answer. */
   change: boolean;
@@ -336,10 +338,10 @@ export async function ask(key: string, question: string, { retry, change = false
   retry?: Pick<Entry, "requestId" | "continues">; change?: boolean; start?: boolean; createdTeam?: string;
 } = {}) {
   const chat = chatFor(key);
-  const developer = workChat.test(key);
+  const developer = developerChat(key);
   if (blocked(chat) || !question || (change && !workChat.test(key))) return;
   const entry: Entry = {
-    id: ++entries, change, requestId: retry?.requestId || newId(), continues: change ? "" : retry ? retry.continues : chat.continues?.id || "",
+    id: ++entries, developer, change, requestId: retry?.requestId || newId(), continues: change ? "" : retry ? retry.continues : chat.continues?.id || "",
     question, active: true, stopping: false, runs: [],
     lost: true, saving: false, analysisOnly: createdTeam === "Architecture",
   };
@@ -386,7 +388,7 @@ export async function ask(key: string, question: string, { retry, change = false
   }[status] };
   changed();
   // Show the run on the open task, and any work saved before the connection was lost.
-  if (workChat.test(key) || (entry.lost && entry.recorded !== false)) announceWork();
+  if (workChat.test(key) || (developer && entry.lost && entry.recorded !== false)) announceWork();
   if (start && !retry && !change && entry.work) {
     const [task] = entry.work.items;
     if (used === connection && entry.work.items.length === 1 && canLaunch(entry, task)) await startCreated(entry, task);
@@ -434,7 +436,7 @@ export async function startCreated(entry: Entry, task: Created) {
       return;
     }
     const question = code ? "Implement this task in a separate copy and check the acceptance criteria."
-      : "What does the catalog establish for this task? Report findings and gaps without creating any work.";
+      : "What do the saved task and notes establish? Report findings and gaps without creating any work.";
     task.start = "Start requested. Open the task to follow the run.";
     await ask(task.id, question, { change: code, createdTeam: current.team });
     const launched = chat.entries[0];
@@ -473,7 +475,7 @@ async function read(response: Response, entry: Entry, controller: AbortControlle
         const event = JSON.parse(line);
         if (event.type === "heartbeat") continue;
         apply(event, entry, itemOf(key));
-        if (used === connection && !entry.change && (event.type === "work" || event.type === "activity" && entry.saving))
+        if (used === connection && entry.developer && !entry.change && (event.type === "work" || event.type === "activity" && entry.saving))
           trackSave(key, entry);
         changed();
         if (event.type === "end") return;
@@ -521,16 +523,14 @@ function apply(event: any, entry: Entry, item: string) {
     };
     if (run) Object.assign(run, next);
     else entry.runs.push(next);
-    if (!next.parentRunId && entry.analysisOnly) {
-      entry.recorded = true;
-    } else if (!next.parentRunId && typeof event.canCreateWork === "boolean") {
-      entry.recorded = event.canCreateWork;
+    if (!next.parentRunId) entry.recorded = event.recorded ?? event.canCreateWork;
+    if (entry.developer && !entry.change && !entry.analysisOnly && !next.parentRunId && typeof event.canCreateWork === "boolean") {
       creates = event.canCreateWork ? connection : undefined;
       if (helper.canCreateWork !== event.canCreateWork) helper = { ...helper, canCreateWork: event.canCreateWork, workReason: "" };
     }
   } else if (event.type === "activity" && run) {
     run.activity = text(event.text);
-    if (!entry.change && !run.parentRunId && run.activity === "Saving to the backlog") entry.saving = true;
+    if (entry.developer && !entry.change && !run.parentRunId && run.activity === "Saving to the backlog") entry.saving = true;
   } else if (event.type === "outcome" && entry.change) {
     changeFor(item).outcome = {
       summary: text(event.summary), done: list(event.done).map(text).filter(Boolean),
@@ -556,7 +556,7 @@ function apply(event: any, entry: Entry, item: string) {
       unknown: list(event.unknown).map(text).filter(Boolean),
       traces: list(event.traces).map(traceOf),
     };
-  } else if (event.type === "notes") {
+  } else if (event.type === "notes" && entry.developer && workChat.test(item)) {
     const { objective, open } = event;
     entry.notes = {
       objective: objective ? { ...noted(objective), description: text(objective.description), criteria: text(objective.criteria) } : undefined,
@@ -565,7 +565,7 @@ function apply(event: any, entry: Entry, item: string) {
       truncated: event.truncated === true,
       reason: text(event.reason),
     };
-  } else if (event.type === "work") {
+  } else if (event.type === "work" && entry.developer && !entry.change) {
     entry.work = {
       retryable: event.retryable !== false,
       items: list(event.items).map((item) => ({

@@ -68,6 +68,7 @@ function Explorer() {
   const [directoryTasks, setDirectoryTasks] = useState(innerWidth > 980);
   const [recordTasks, setRecordTasks] = useState(false);
   const [chat, setChat] = useState(linked);
+  const [developer, setDeveloper] = useState<boolean>();
   const [filterPanel, setFilterPanel] = useState<HTMLDivElement | null>(null);
   const [work, setWork] = useState<Workspace>();
   const [sidebar, expand] = useState(innerWidth > 1130);
@@ -178,6 +179,7 @@ function Explorer() {
       find(false);
       const connecting = location.hash.startsWith("#chat=");
       update(readHash());
+      setDeveloper(undefined);
       setRecordTasks(false);
       if (small()) setDirectoryTasks(false);
       if (connecting) {
@@ -342,6 +344,7 @@ function Explorer() {
         {root === "#tasks" ? (
           <Tasks hash={hash} filterPanel={filterPanel} expand={controls.expand} chatToggle={chatToggle} report={setWork}
             resume={(item, run) => {
+              setDeveloper(true);
               continueChat(itemChat || item.id, run);
               toggleChat(true);
             }} />
@@ -497,7 +500,8 @@ function Explorer() {
         <>
           {compact && <button className="task-shade" aria-label="Dismiss chat"
             tabIndex={-1} onClick={() => toggleChat(false)} />}
-          <ChatPanel filterPanel={hash === "#tasks/backlog" ? setFilterPanel : undefined}
+          <ChatPanel developer={developer ?? !!itemChat} setDeveloper={setDeveloper}
+            filterPanel={hash === "#tasks/backlog" ? setFilterPanel : undefined}
             scope={itemChat ? itemChat : Object.hasOwn(items, scope) ? scope : undefined} item={item} work={work}
             hint={root === "#tasks" ? "Open a task or objective to ask about it."
               : root === "#data" ? "Select a catalog record in Data Explorer to ask about it."

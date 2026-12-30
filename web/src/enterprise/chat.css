@@ -32,6 +32,32 @@
   overflow: hidden;
 }
 .chat .task-heading > svg { flex: none; }
+.chat-switch {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 10px 18px 2px;
+  background: white;
+}
+.chat-switch button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  padding: 7px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.chat-switch svg { width: 16px; height: 16px; }
+.chat-switch button[aria-pressed=true] {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 650;
+}
+.chat[data-mode=developer] .chat-switch button[aria-pressed=true] { background: #6042a8; border-color: #6042a8; }
+.chat[data-mode=developer] .chat-said { background: #ede9fb; }
 .chat-scope {
   display: flex;
   align-items: baseline;
