@@ -4,6 +4,8 @@ From the repository root with Docker Compose and just, ask Codex to “Use atlas
 
 Run cases in sequence with `just walkthrough all`. Concurrent browser runs can replace each other's dependencies on the shared Compose package volume.
 
+For [two Kubernetes previews](../dev/k8s/README.md#rehearse-a-switch), open each on its own loopback port. Record both image tags and catalog sequences before comparing the same read-only journey. Use `just k8s preview check` for preview health. The walkthrough recipes still use Compose and Orders creates its own disposable stores.
+
 ## Banking
 
 Run `just walkthrough banking` against a running Atlas (`just up`). Start at Commercial Banking → Information flow and reverse the lookup from Enterprise Messaging. Compare the partition and subscription previews at the same catalog sequence. Allow reads and previews only.
