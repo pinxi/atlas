@@ -3,6 +3,7 @@ import { ArrowUp, Check, CircleAlert, LoaderCircle, MessageSquare, Square, Unplu
 import { decisionData, items } from "./start";
 import { entityPath, nameOf } from "./entity-path";
 import {
+  canLaunch, pendingSave, setStartAfterCreation, startCreated,
   act, adopt, adoptions, ask, blocked, changes, changingHere, chatFor, chats, checkHelper, continueChat, evidenceOf, helper, kept, loadChange,
   rootRun, said, saveEvidence, setChanging, setDraft, stop, stopChange, useChat, type Action, type Change, type Chat, type Created, type Entry,
   type Notes, type Run,
@@ -62,7 +63,7 @@ function Retry({ entry, chat, retry, edit }: { entry: Entry; chat: Chat; retry: 
   const why = blocked(chat);
   return !entry.active && chat.entries.at(-1) === entry && (
     <div className="chat-row chat-actions">
-      <button aria-disabled={!!why} onClick={() => !why && retry()}>Retry</button>
+      {entry.work?.retryable !== false && <button aria-disabled={!!why} onClick={() => !why && retry()}>Retry</button>}
       <button onClick={edit}>Edit request</button>
     </div>
   );
@@ -194,7 +195,7 @@ function RunCard({ entry, actions, notes }: { entry: Entry; actions: ReactNode; 
       {entry.change && !entry.active && !entry.refused && status !== "Finished" && (
         <p>{kept} Retry continues from it. So does another message with Change code on.</p>
       )}
-      {!entry.change && !entry.active && entry.lost && entry.recorded !== false && !entry.work && <p>{maybeSaved(entry)}</p>}
+      {!entry.change && !entry.analysisOnly && !entry.active && entry.lost && entry.recorded !== false && !entry.work && <p>{maybeSaved(entry)}</p>}
       {entry.continues && run?.resumed !== undefined && (
         <small>{run.resumed ? "Continued from " + entry.continues + "."
           : "This started without the session for " + entry.continues + ". It is not on this computer, or it used another objective's notes."}</small>
@@ -203,7 +204,9 @@ function RunCard({ entry, actions, notes }: { entry: Entry; actions: ReactNode; 
         <small>Earlier answers did not carry over. They used another objective's notes, or their session is gone.</small>
       )}
       {specialists.length > 0 && (
-        <ul className="chat-subs" aria-label="Specialists">
+        <details className="chat-panel">
+          <summary>{specialists.length} {specialists.length === 1 ? "specialist" : "specialists"} · Show activity</summary>
+          <ul className="chat-subs" aria-label="Specialists">
           {specialists.map((s) => (
             <li key={s.id}>
               <div className="chat-row">
@@ -214,7 +217,8 @@ function RunCard({ entry, actions, notes }: { entry: Entry; actions: ReactNode; 
               <small>{progress(s)}</small>
             </li>
           ))}
-        </ul>
+          </ul>
+        </details>
       )}
       {notes}
       {entry.stopError && <p className="work-warning"><CircleAlert />{entry.stopError}</p>}
@@ -232,7 +236,8 @@ function RunCard({ entry, actions, notes }: { entry: Entry; actions: ReactNode; 
   );
 }
 
-function CreatedCard({ items, error, unconfirmed, actions }: {
+function CreatedCard({ items, error, unconfirmed, actions, entry }: {
+  entry: Entry;
   items: Created[]; error: string; unconfirmed: boolean; actions: ReactNode;
 }) {
   // An objective is saved after its tasks but reads first.
@@ -252,12 +257,18 @@ function CreatedCard({ items, error, unconfirmed, actions }: {
                 <span className="work-state" data-status={item.status}>{item.status}</span>
               </div>
               <a href={workPath(item.id)}>{item.title}</a>
+              {item.start ? <p role="status">{item.start}</p> : canLaunch(entry, item) && (
+                <div className="chat-actions">
+                  <button disabled={helper.state !== "ready"} onClick={() => startCreated(entry, item)}>Start {item.id}</button>
+                  <small>Start a separate code change for Development or analyze an Architecture task. Nothing is merged.</small>
+                </div>
+              )}
               {!item.created && (error || unconfirmed || list.some((other) => other.created)) && <small>Already created by this request</small>}
             </li>
           ))}
         </ul>
       )}
-      {list.length > 0 && list.every((item) => item.status === "Backlog") &&
+      {list.length > 0 && list.every((item) => item.status === "Backlog" && !item.start) &&
         <p>Not started. Creating work does not run it or approve a change.</p>}
       {error && <p className="work-warning"><CircleAlert />{error}</p>}
       {unconfirmed && <p>Check <a href="#tasks/backlog">the backlog</a>, or Retry. It won't create a second one.</p>}
@@ -548,17 +559,22 @@ function Unavailable() {
           ? "If it stopped, start it again in the Atlas folder:" : "Fix this, then restart the helper in the Atlas folder:"}
       </p>
       <code>{command}</code>
-      <p>It opens a connected Atlas page. Everything else in Atlas works without it.</p>
+      <p>It opens a connected Atlas page. Earlier chats stay in their original tab.</p>
       {state === "off" && <button onClick={checkHelper}>Check again</button>}
     </>
   );
 }
 
-export function ChatToggle({ open }: { open: () => void }) {
+export function ChatToggle({ open, local }: { open: () => void; local: boolean }) {
   useChat();
+  const entries = [...chats.values()].flatMap((chat) => chat.entries.slice(-1));
+  const latest = entries.sort((a, b) => b.id - a.id)[0];
+  const status = entries.some((entry) => entry.active) ? "Running"
+    : latest && (latest.refused ? "Not started" : rootRun(latest)?.status || "Unknown");
   return (
-    <button className="chat-toggle" aria-label="Open chat" onClick={open}>
-      <MessageSquare />Chat{(helper.state === "none" || helper.state === "off") && <small>Off</small>}
+    <button className="chat-toggle" aria-label="Open chat" aria-describedby="chat-state" onClick={open}>
+      <MessageSquare />Chat<small id="chat-state" role="status">{status ||
+        (!local && (helper.state === "none" || helper.state === "off") && "Off")}</small>
     </button>
   );
 }
@@ -583,6 +599,7 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
   const ready = helper.state === "checking" || (helper.state === "ready" && helper.claude?.available);
   const others = [...chats].filter(([key, other]) => key !== scope && other.entries.length);
   const count = chat?.entries.length;
+  const pending = scope && !count && pendingSave(scope);
   const heading = filterPanel ? "Backlog filters" : scope && title(scope, work);
   const name = item ? item.id : scope && items[scope].name;
 
@@ -611,10 +628,10 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
   useLayoutEffect(() => {
     if (document.activeElement === panel.current) field.current?.focus();
   }, [scope]);
-  function send(question: string, retry?: Entry, change = false) {
+  function send(question: string, retry?: Entry, change = false, start = false) {
     if (!scope || blocked(chatFor(scope)) || !question.trim() || tooLong(question)) return;
     if (change && !(coding && code?.canStart)) return;
-    ask(scope, question.trim(), retry, change);
+    ask(scope, question.trim(), { retry, change, start });
     field.current?.focus();
   }
   // Nothing starts here. The user still reads what will happen and presses Start.
@@ -628,6 +645,7 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
       edit={() => { setDraft(scope!, entry.question); setChanging(scope!, entry.change); field.current?.focus(); }} />
   );
   const card = code?.change && <ChangeCard task={task} chat={scope!} resume={resume} />;
+  const start = chat?.startAfterCreation ?? /^\s*create and start a task:\s*\S/i.test(chat?.draft || "");
   const latest = chat?.entries.at(-1);
   const statusActions = item?.team === "Development" && work && chat && scope && !active &&
     code?.change?.state !== "open" && (!changing || code?.change?.state === "merged") && (
@@ -682,19 +700,28 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
           <div className="chat-card">
             {helper.canCreateWork ? (
               <p>Ask about {name}, or ask for work. A question creates nothing. A request for work creates a task in the
-                backlog that isn't started. This chat is kept until you close or reload this tab.</p>
+                backlog. You choose whether to start it. This chat is kept until you close or reload this tab.</p>
             ) : <p>Ask about {name}. Chat reads the catalog and changes nothing. It is kept until you close or reload this tab.</p>}
             {helper.canCreateWork === false && <p>Chat can't create tasks here. {helper.workReason}</p>}
           </div>
         )}
+        {pending && scope && chat && <div className="chat-card">
+          <p>A previous save was interrupted. Retry asks the helper to check it and finish saving any missing work.</p>
+          <button disabled={!!blocked(chat)} onClick={() => ask(scope, "Report the previous task save. Do not create new work.",
+            { retry: { requestId: pending, continues: "" } })}>Retry</button>
+        </div>}
         {!count && card}
         {!count && statusActions}
         {chat?.entries.map((entry) => (
           <div className="chat-entry" key={entry.id}>
             <div className="chat-said"><span className="chat-hidden">You asked{entry.change && " for a code change"}: </span>{entry.question}</div>
+            {!item && scope && !active && rootRun(entry)?.status === "Finished" && entry.recorded &&
+              <button onClick={() => { continueChat(scope, rootRun(entry)); field.current?.focus(); }}>
+                Continue chat from {rootRun(entry)?.id}
+              </button>}
             <RunCard entry={entry} actions={actions(entry)}
               notes={entry.notes && <NotesLine notes={entry.notes} chat={scope!} work={work} />} />
-            {entry.work && <CreatedCard {...entry.work} actions={actions(entry)} />}
+            {entry.work && <CreatedCard entry={entry} {...entry.work} actions={actions(entry)} />}
             {entry.answer && <AnswerCard entry={entry} item={item} chat={scope!} work={work} />}
             {chat.notice && entry === chat.entries.at(-1) && <small>{chat.notice}</small>}
             {entry === chat.entries.at(-1) && card}
@@ -729,10 +756,15 @@ export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
           ) : code?.reason && !active && <p className="chat-why">Can't change code now. {sentence(code.reason)}</p>)}
           {task && helper.changesCode === false && !changing && helper.changesReason &&
             <p className="chat-why">Can't change code here. {sentence(helper.changesReason)}</p>}
+          {helper.canCreateWork && !changing && chat.draft.trim() && <div className="chat-mode">
+            <label><input type="checkbox" checked={start} onChange={(e) => setStartAfterCreation(scope, e.target.checked)} />
+              Start after creation</label>
+            {start && <small>Only one new task. Development starts a separate code change. Architecture starts analysis.</small>}
+          </div>}
           <form onSubmit={(e) => {
             e.preventDefault();
             if (why || !chat.draft.trim()) return;
-            send(chat.draft, undefined, changing);
+            send(chat.draft, undefined, changing, !!helper.canCreateWork && !changing && start);
             setDraft(scope, "");
             setChanging(scope, false);
           }}>
