@@ -17,7 +17,8 @@ import {
   ChevronRight,
   Box,
 } from "lucide-react";
-import { items, decisionData } from "./start";
+import { byPreference } from "./blueprint-catalog";
+import { items, decisionData, workspace } from "./start";
 import {
   kinds,
   canonical,
@@ -81,9 +82,13 @@ function Explorer() {
   const tab = (platform || policy ? part : app ? view : revision) || "overview";
   const params = new URLSearchParams(query);
   const selection = params.get("select") || "";
-  const chatOpen = (root === "#entities" || root === "#tasks") && chat;
+  const chatOpen = (root === "#entities" || root === "#tasks" || root === "#data") && chat;
   const tasksOpen = root === "#entities" && !chat && (id ? recordTasks : directoryTasks);
-  const scope = title === "Contracts" || title === "Blueprints" ? key + "/" + revision : key;
+  const preferred = title === "Blueprints" && id && !revision
+    ? Object.values(workspace.catalog).filter((bp) => bp.id === id).sort(byPreference)[0]?.version : revision;
+  const scope = root === "#data" ? selection
+    : app && children(key).includes(selection) ? selection
+    : title === "Contracts" || title === "Blueprints" ? key + "/" + preferred : key;
   const opened = root === "#tasks" ? openWork(hash, work) : undefined;
   const item = opened && !opened.missing ? opened.task || opened.objective : undefined;
   // Each objective has its own notes, so a task has a separate chat under each one.
@@ -113,7 +118,7 @@ function Explorer() {
     if (visible) focusChat();
     else focusChatToggle();
   }
-  const chatToggle = !chatOpen && <ChatToggle open={() => toggleChat(true)} />;
+  const chatToggle = !chatOpen && <ChatToggle local={hash === "#tasks/backlog"} open={() => toggleChat(true)} />;
   const taskToggle = (
     <>
       {chatToggle}
@@ -344,7 +349,7 @@ function Explorer() {
               toggleChat(true);
             }} />
         ) : root === "#data" ? (
-          <DataExplorer hash={hash} expand={controls.expand} />
+          <DataExplorer hash={hash} chatToggle={chatToggle} expand={controls.expand} />
         ) : title === "Blueprints" ? (
           <BlueprintPerspectives {...controls} />
         ) : title === "Contracts" && id ? (
@@ -499,6 +504,7 @@ function Explorer() {
             filterPanel={hash === "#tasks/backlog" ? setFilterPanel : undefined}
             scope={itemChat ? itemChat : Object.hasOwn(items, scope) ? scope : undefined} item={item} work={work}
             hint={root === "#tasks" ? "Open a task or objective to ask about it."
+              : root === "#data" ? "Select a catalog record in Data Explorer to ask about it."
               : "Open a record, such as a platform or application, to ask about it."}
             close={() => toggleChat(false)} />
         </>

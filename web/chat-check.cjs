@@ -137,7 +137,7 @@ function fakeHelper() {
       type: "run", id, parentRunId, continuesRunId: "", client: "claude", agent, status, result,
       startedAt: "2026-01-02T18:04:05Z", endedAt: "", model: "", requestedModel: "", requestedEffort: "", version: 1,
       workedOn: item ? [{ id: item.id, version: item.version }] : [],
-      ...(parentRunId ? {} : { recorded: state.runCanCreate, canCreateWork: developer && state.runCanCreate }),
+      ...(parentRunId ? {} : { recorded: state.runCanCreate, canCreateWork: developer && body.createdTeam !== "Architecture" && state.runCanCreate }),
       ...(body.continuesRunId ? { resumed: state.resumes } : {}),
     });
     const root = "RUN-" + ++state.runs;
@@ -193,13 +193,21 @@ function fakeHelper() {
       return { id: made.id, kind, title: made.title, status: made.status, version: made.version, created: made.created };
     };
     const short = { summary: "Recorded what you asked for.", known: [], unknown: [] };
-    if (body.question === "add a task") return end("Finished", "Answered", short, { items: [make(1, "task", "Name an owner " + secretHtml)] });
+    if (body.question === "Create and start an Architecture task: show callers") {
+      return end("Finished", "Answered", short, { items: [make(1, "task", "Wrong team")] });
+    }
+    if (body.question === "Create and start a task: analyze Architecture") {
+      const made = make(1, "task", "Identify callers");
+      state.atlas.find(made.id).team = "Architecture";
+      return end("Finished", "Answered", short, { items: [made] });
+    }
+    if (body.question === "add a task" || body.question === "Create and start a task: confirm callers") return end("Finished", "Answered", short, { items: [make(1, "task", "Name an owner " + secretHtml)] });
     if (body.question === "add an objective") {
       const tasks = [make(1, "task", "List the callers"), make(2, "task", "Agree the new term")];
       return end("Finished", "Answered", short, { items: [...tasks, make(3, "objective", "Retire the old route",
         tasks.map((t) => ({ taskId: t.id, version: 1 })))] });
     }
-    if (body.question === "add in parts") {
+    if (body.question === "add in parts" || body.question === "Report the previous task save. Do not create new work.") {
       const first = make(1, "task", "Part one");
       return end("Finished", "Answered", short, first.created
         ? { items: [first], error: "Atlas stopped answering before the second task was saved" } : { items: [first, make(2, "task", "Part two")] });
@@ -210,7 +218,7 @@ function fakeHelper() {
       items: [make(1, "task", "Confirmed part")], error: "Atlas did not confirm the rest" });
     if (body.question === "add after restart") {
       return end("Finished", "Answered", short, { items: [{ ...make(1, "task", "Kept part"), created: false }],
-        error: "Saved 1 of 3 before the helper restarted. Ask for the missing ones by name." });
+        retryable: false, error: "Saved 1 of 3 before the helper restarted. Ask for the missing ones by name." });
     }
     if (body.question === "save slowly") {
       state.saving();
@@ -430,7 +438,7 @@ async function checkWork(browser) {
     await button("Start new chat").press("Enter");
     await expect(chat).not.toContainText("Continuing RUN-903");
     await expect(field).toBeFocused();
-    await expect(chat).toContainText("isn't started");
+    await expect(chat).toContainText("You choose whether to start it");
     await expect(button("What is blocking this?")).toBeVisible();
     await button("What is left to do?").press("Enter");
     await expect(answer).toBeVisible();
@@ -518,8 +526,9 @@ async function checkWork(browser) {
     const mode = (name) => chat.getByRole("button", { name, exact: true });
     await expect(mode("Atlas")).toHaveAttribute("aria-pressed", "true");
     await expect(chat).toContainText("Switch to Developer");
+    await expect(chat.locator(".chat-scope")).toHaveCount(1);
     await ask("hold");
-    await expect(button("Stop run")).toBeVisible();
+    await expect(chat).toContainText("Unidentified specialist"); // Wait for both halves of the scripted event.
     const riskRun = asked().at(-1);
     expect(riskRun).toMatchObject({ mode: "atlas", scope: "Platform/risk" });
     await field.fill("Draft about Risk");
@@ -535,7 +544,7 @@ async function checkWork(browser) {
     await expect(field).toHaveValue("Draft about Risk");
     await mode("Developer").press("Enter");
     await expect(field).toHaveValue("New UI request");
-    await expect(chat).toContainText("A request for work creates a task in the backlog that isn't started.");
+    await expect(chat).toContainText("A request for work creates a task in the backlog. You choose whether to start it.");
     await ask("add a task");
     const task = card("Task created");
     await expect(task).toContainText("Backlog");
@@ -544,9 +553,12 @@ async function checkWork(browser) {
     expect(asked().at(-1).continuesRunId).toBeUndefined();
     await mode("Atlas").click();
     await expect(task).toHaveCount(0);
+    await expect(chat.locator(".chat-scope")).toHaveCount(1);
+    await expect(chat).not.toContainText("No task selected");
     await expect(chat).not.toContainText("Name an owner");
     await expect(field).toHaveValue("Draft about Risk");
     await mode("Developer").click();
+    await expect(chat.locator(".chat-scope")).toHaveCount(1);
     await expect(task).toContainText("Not started.");
     await expect(task.locator("img, b")).toHaveCount(0);
     await expect(live).toHaveText(/Created T-\d+, not started\.$/);
@@ -591,6 +603,7 @@ async function checkWork(browser) {
     await expect(partly.last()).toContainText("Saved 1 of 3 before the helper restarted. Ask for the missing ones by name.");
     await expect(partly.last()).toContainText("Already created by this request");
     await expect(card("Already created by this request")).toHaveCount(0);
+    await expect(partly.last().getByText("Retry", {exact: true})).toHaveCount(0);
     await shot("after-restart");
 
     // Stop has no effect once saving starts.
@@ -636,6 +649,7 @@ async function checkWork(browser) {
 
     // Work created while a task view is already open.
     await ask("hold");
+    await expect(active).toContainText("Unidentified specialist");
     await button("Open task manager").click();
     const manager = page.getByRole("complementary", { name: "Task manager" });
     await expect(manager).toContainText("Confirm the callers");
@@ -1309,6 +1323,103 @@ async function checkChanges(browser) {
   }
 }
 
+async function checkStart(browser) {
+  const { state, server, port } = await fakeHelper();
+  const page = await browser.newPage({ viewport: { width: 1380, height: 910 }, hasTouch: true });
+  page.setDefaultTimeout(5000);
+  try {
+    state.canCreateWork = state.runCanCreate = state.changesCode = true;
+    const catalog = await (await page.request.get(base + "/api/explorer")).json();
+    state.sequence = catalog.sequence;
+    await state.atlas.install(page);
+    await page.goto(base + "/#chat=" + port + "." + token);
+    const chat = page.locator(".chat");
+    const field = chat.getByRole("textbox");
+    const send = async (text) => {
+      await field.fill(text);
+      await field.press("Enter");
+      await expect(field).toHaveValue("");
+    };
+    const requests = () => state.requests.filter((r) => r.path === "/runs").map((r) => r.body);
+    const component = catalog.records.find((r) => r.kind === "Component" && r.key.startsWith("Application/risk#"));
+    await page.goto(base + "/#entities/Applications/risk/current/architecture?select=" + encodeURIComponent(component.key));
+    await expect(chat.getByRole("heading").first()).toContainText(component.name);
+    await page.goto(base + "/#data/graph?select=Platform%2Frisk&key=Platform%2Frisk");
+    await expect(chat.getByRole("heading").first()).toContainText("Platform · Market Risk");
+    const bp = catalog.records.find((r) => r.kind === "Blueprint");
+    await page.goto(base + "/#entities/Blueprints/" + bp.id);
+    await expect(chat.getByRole("heading").first()).toContainText("Blueprint · ");
+    await expect(chat.getByRole("heading").first()).toContainText("v" + await page.getByLabel("Blueprint version").inputValue());
+    await page.goto(base + "/#entities/Platforms/risk/current/architecture");
+    await field.fill("Create and start a task: confirm callers");
+    await expect(chat.getByLabel("Start after creation")).toHaveCount(0);
+    await chat.getByRole("button", { name: "Developer", exact: true }).tap();
+    await expect(field).toHaveValue("");
+    await send("add a task");
+    await expect(chat.getByText("Start T-1", { exact: true })).toBeVisible();
+    expect(requests()).toHaveLength(1);
+    state.atlas.change("T-1", { status: "Done" });
+    await chat.getByText("Start T-1", { exact: true }).tap();
+    await expect(chat).toContainText("Check the latest task");
+    expect(requests()).toHaveLength(1);
+    await field.fill("Create and start a task tomorrow");
+    await expect(chat.getByLabel("Start after creation")).not.toBeChecked();
+    await field.fill("Create and start a task: confirm callers");
+    await expect(chat.getByLabel("Start after creation")).toBeChecked();
+    await field.press("Enter");
+    await expect(chat).toContainText("Task run · Finished");
+    expect(requests().at(-1)).toMatchObject({ scope: "T-2", mode: "change", createdTeam: "Development" });
+    await field.fill("add an objective");
+    await chat.getByLabel("Start after creation").check();
+    await field.press("Enter");
+    await expect(chat).toContainText("Nothing started.");
+    expect(requests()).toHaveLength(4);
+    await field.fill("Create and start an Architecture task: show callers");
+    await expect(chat.getByLabel("Start after creation")).not.toBeChecked();
+    await chat.getByLabel("Start after creation").check();
+    await field.press("Enter");
+    await expect(chat).toContainText("This request mentions Architecture");
+    expect(requests()).toHaveLength(5);
+    await send("Create and start a task: analyze Architecture");
+    await expect(chat.getByText(/Task run · Finished/)).toHaveCount(2);
+    expect(requests().at(-1)).toMatchObject({ scope: "T-7", createdTeam: "Architecture" });
+    expect(requests().at(-1).mode).toBe("developer");
+    await expect(field).toHaveAttribute("placeholder", "Ask or request work");
+    await chat.getByRole("button", { name: "Continue chat from RUN-1" }).click();
+    await send("hold");
+    await expect(chat.getByText("Stop run")).toBeVisible();
+    expect(requests().at(-1)).toMatchObject({ continuesRunId: "RUN-1" });
+    await chat.getByLabel("Close chat").click();
+    await expect(page.locator(".chat-toggle")).toContainText("Running");
+    [...state.live.values()].at(-1)("Finished", "Answered", { summary: "Done", known: [], unknown: [] });
+    await expect(page.locator(".chat-toggle")).toContainText("Finished");
+    await page.locator(".chat-toggle").click();
+    await send("add in parts");
+    await expect(chat).toContainText("Atlas stopped answering");
+    const partial = requests().at(-1);
+    const before = requests().length;
+    await page.reload();
+    await page.locator(".chat-toggle").click();
+    await expect(chat.getByRole("button", { name: "Atlas", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(chat.getByText("Retry", { exact: true })).toHaveCount(0);
+    await chat.getByRole("button", { name: "Developer", exact: true }).tap();
+    await expect(chat.getByText("Retry", { exact: true })).toBeVisible();
+    expect(requests()).toHaveLength(before);
+    expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(/add in parts|Part one/);
+    await chat.getByText("Retry", { exact: true }).click();
+    await expect(chat).toContainText("Part two");
+    expect(requests().at(-1)).toMatchObject({ requestId: partial.requestId, scope: partial.scope });
+    expect(requests()).toHaveLength(before + 1);
+    expect(state.atlas.tasks.filter((t) => t.title === "Part one")).toHaveLength(1);
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("atlas-chat-pending-")))).toEqual([]);
+    expect(state.atlas.posts).toEqual([]);
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
 async function checkChatStatus(browser) {
   const { state, server, port } = await fakeHelper();
   const { atlas } = state;
@@ -1399,6 +1510,8 @@ async function checkChatStatus(browser) {
     await checkBacklog(browser);
     console.log("Backlog chat check passed");
     if (process.env.BACKLOG_ONLY) return;
+    await checkStart(browser);
+    console.log("Task start and scope check passed");
     const page = await browser.newPage({ viewport: { width: 1380, height: 910 } });
     page.setDefaultTimeout(8000);
     const problems = [];
@@ -1490,6 +1603,7 @@ async function checkChatStatus(browser) {
     // Quick action, specialist activity and an answer.
     await button("Tell me about this").press("Enter");
     await expect(field).toBeFocused();
+    await chat.locator("summary", { hasText: "Show activity" }).first().press("Enter");
     await expect(chat.getByRole("list", { name: "Specialists" })).toContainText("atlas_modeler");
     await expect(chat).toContainText("Tracing what points to Market Risk");
     await expect(live).toHaveText("Run started.");
@@ -1566,6 +1680,7 @@ async function checkChatStatus(browser) {
     await expect(chat.getByRole("group", { name: "Run status unknown" })).toBeVisible();
     await expect(chat.locator("[data-run=Running]")).toHaveCount(0);
     await expect(live).toHaveText("Connection lost. Run status unknown.");
+    await chat.locator("summary", { hasText: "Show activity" }).last().click();
     await expect(chat.getByRole("list", { name: "Specialists" }).last()).toContainText("Status unknown");
 
     // Tasks shares the right side. An answer link opens its record.
@@ -1583,6 +1698,10 @@ async function checkChatStatus(browser) {
     await page.goto(base + "/#entities/Contracts/market-risk-gpu/1/Architecture");
     await expect(chat.getByRole("heading", { name: /^Contract · .* · v1$/ })).toBeVisible();
     await expect(button("What does this change?")).toBeVisible();
+    await expect(page.locator(".page-title h1")).toHaveText("Market Risk GPU Simulation");
+    await expect(page.locator(".dc-main")).not.toContainText("Loading…");
+    await expect(page.locator(".dc-main [role=alert]")).toHaveCount(0);
+    await shot("contract");
 
     // Narrow: a dismissible overlay with the same controls.
     await page.setViewportSize({ width: 390, height: 844 });

@@ -1327,6 +1327,20 @@ class Work(Case):
         self.assertEqual([a["summary"] for a in self.atlas.activity],
                          [f"Created from chat, {n} of 4" for n in (1, 2, 3, 4)])
 
+    def test_retry_after_reload_uses_original_proposal_without_original_question(self):
+        self.interrupted(OBJECTIVE, 3)
+        self.plan(ANSWER)  # The new chat returns no proposal or continuation.
+        events = self.events(chat_id="reloaded-chat", request_id="request-A",
+                             question="Report the previous task save. Do not create new work.")
+        self.assertEqual(events[0]["continuesRunId"], "")
+        event = self.work(events)
+        self.assertEqual(event["error"], "")
+        self.assertEqual([i["created"] for i in event["items"]], [False, False, True, True])
+        self.assertEqual([i["title"] for i in self.atlas.items.values()],
+                         ["Step one", "Step two", "Step three", OBJECTIVE["title"]])
+        self.assertEqual([a["requestId"] for a in self.atlas.activity],
+                         [f"chat-request-A/{n}" for n in range(1, 5)])
+
     def test_after_a_restart_a_retry_creates_nothing_more(self):
         self.interrupted(OBJECTIVE, 3)
         self.end_helper()
@@ -2508,6 +2522,36 @@ class CodeChange(Case):
     def test_a_rewritten_git_pointer_is_not_followed(self):
         self.change({"web/a.ts": "two\n", ".git": "gitdir: /nowhere\n"})
         self.assertEqual(self.git("show", "chat-T-1:web/a.ts"), "two")
+
+    def test_fresh_start_rechecks_task_before_code_change(self):
+        start = dict(scope="T-1", mode="change", createdTeam="Development")
+        task = self.atlas.items["T-1"]
+        for updates in (dict(version=2), dict(status="In progress"), dict(team="Architecture"),
+                        dict(blocker="wait"), dict(dependsOn=["T-9"]), dict(dependsOn=["T-1"])):
+            with self.subTest(updates=updates), patch.dict(task, updates):
+                _, response = self.ask(**start)
+                self.assertEqual(response.status, 409, response.read())
+        for request in (dict(createdTeam="Architecture", mode="change"), dict(createdTeam="Development"),
+                        dict(createdTeam="Other"), dict(createdTeam="Architecture", continuesRunId="RUN-1")):
+            _, response = self.ask(scope="T-1", **request)
+            self.assertEqual(response.status, 400, response.read())
+        self.assertEqual(self.atlas.runs, {})
+        self.assertIsNone(self.shown())
+        self.editing({"web/a.ts": "two\n"})
+        events = self.events(**start)
+        self.assertEqual(events[-1]["status"], "Finished")
+        self.assertIsNotNone(self.shown())
+
+    def test_fresh_architecture_analysis_cannot_save_proposals(self):
+        self.atlas.items["T-1"]["status"] = "Done"
+        self.atlas.post_work(dict(requestId="analysis", kind="task", expected=0, item={
+            "title": "Trace callers", "team": "Architecture", "dependsOn": ["T-1"]}))
+        self.plan(proposing(TASK))
+        events = self.events(scope="T-2", createdTeam="Architecture")
+        self.assertFalse(events[0]["canCreateWork"])
+        self.assertEqual(events[-1]["status"], "Finished")
+        self.assertFalse(any(e["type"] in ("work", "change") for e in events))
+        self.assertEqual(len(self.atlas.items), 2)
 
     def test_what_can_change_code(self):
         def refused(status, **request):
