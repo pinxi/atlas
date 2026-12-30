@@ -89,6 +89,12 @@ def exercise(home):
              traceId=trace, attributes=attrs(status="200", secret="CANARY")))
         send("logs", "atlas-build", "logRecords", dict(timeUnixNano=now, body={"stringValue": "atlas.verify"},
              attributes=attrs(atlas__work="T-2@1", secret="CANARY")))
+        preview = "atlas-preview-" + secrets.token_hex(6)
+        api, web = secrets.token_hex(32), secrets.token_hex(32)
+        send("logs", "atlas-preview-api", "logRecords", dict(timeUnixNano=now, body={"stringValue": "HTTP request"}),
+             service__instance__id=preview, atlas__api_image=api, atlas__web_image=web)
+        eventually(lambda: query("loki/loki/api/v1/query_range?" + urlencode(dict(
+            query='{service_name="atlas-preview-api"} | service_instance_id="' + preview + '"')), api, web))
         send("traces", "atlas-api", "spans", dict(traceId=trace, spanId=secrets.token_hex(8),
              startTimeUnixNano=str(int(now)-1000000), endTimeUnixNano=now, name="GET /api/work",
              attributes=attrs(http__route="/api/work", raw="CANARY")))
