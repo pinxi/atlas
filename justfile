@@ -64,6 +64,17 @@ agent-retire role *args:
 agent-delete role *args:
     @python3 -B .ai/scripts/agents.py delete "$@"
 
+# Start the independent Grafana OSS services. The collector runs separately.
+obs-up:
+    docker compose -f dev/observability/compose.yaml up -d --wait --wait-timeout 120
+
+obs-open:
+    @open "http://127.0.0.1:${ATLAS_GRAFANA_PORT:-13000}"
+
+# Keep all telemetry volumes.
+obs-down:
+    docker compose -f dev/observability/compose.yaml down
+
 # Start the telemetry collector. Data stays in ~/.atlas-dev.
 dev-up: (_dev-start "collector")
 

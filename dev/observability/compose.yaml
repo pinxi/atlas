@@ -1,0 +1,94 @@
+name: atlas-observability
+
+x-store: &store
+  user: "10001:10001"
+  depends_on:
+    prepare: {condition: service_completed_successfully}
+  restart: unless-stopped
+
+x-ready: &ready
+  interval: 5s
+  timeout: 3s
+  retries: 18
+  start_period: 15s
+
+services:
+  # Distroless images need writable data directories and a static health probe.
+  prepare:
+    image: busybox:1.37.0-uclibc
+    command: ["sh", "-ec", "cp /bin/busybox /probe/wget && chown 10001:10001 /loki /traces /profiles"]
+    volumes: [probe:/probe, logs:/loki, traces:/traces, profiles:/profiles]
+  loki:
+    <<: *store
+    image: grafana/loki:3.6.7
+    command: ["-config.file=/etc/atlas.yaml"]
+    volumes: [probe:/probe:ro, logs:/loki, "./loki.yaml:/etc/atlas.yaml:ro"]
+    ports: ["127.0.0.1:${ATLAS_LOKI_PORT:-13100}:3100"]
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "/probe/wget", "-qO-", "http://127.0.0.1:3100/ready"]
+  tempo:
+    <<: *store
+    image: grafana/tempo:2.10.3
+    command: ["-config.file=/etc/atlas.yaml"]
+    volumes: [probe:/probe:ro, traces:/traces, "./tempo.yaml:/etc/atlas.yaml:ro"]
+    ports: ["127.0.0.1:${ATLAS_TEMPO_OTLP:-14318}:4318"]
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "/probe/wget", "-qO-", "http://127.0.0.1:3200/ready"]
+  pyroscope:
+    <<: *store
+    image: grafana/pyroscope:1.18.1
+    command:
+      - -storage.backend=filesystem
+      - -storage.filesystem.dir=/profiles/storage
+      - -pyroscopedb.data-path=/profiles/ingest
+      - -compactor.blocks-retention-period=168h
+      - -usage-stats.enabled=false
+    volumes: [probe:/probe:ro, profiles:/profiles]
+    ports: ["127.0.0.1:${ATLAS_PYROSCOPE_PORT:-14040}:4040"]
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "/probe/wget", "-qO-", "http://127.0.0.1:4040/ready"]
+  prometheus:
+    image: prom/prometheus:v3.10.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/atlas.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=1GB
+      - --web.enable-otlp-receiver
+    volumes: [metrics:/prometheus, "./prometheus.yaml:/etc/atlas.yaml:ro"]
+    ports: ["127.0.0.1:${ATLAS_PROMETHEUS_PORT:-19090}:9090"]
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+  grafana:
+    image: grafana/grafana:12.4.2
+    restart: unless-stopped
+    ports: ["127.0.0.1:${ATLAS_GRAFANA_PORT:-13000}:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./datasources.yaml:/etc/grafana/provisioning/datasources/atlas.yaml:ro
+      - ./dashboards.yaml:/etc/grafana/provisioning/dashboards/atlas.yaml:ro
+      - ../dashboards:/etc/atlas/dashboards:ro
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+
+volumes:
+  probe:
+  metrics:
+  logs:
+  traces:
+  profiles:
+  grafana:

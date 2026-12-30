@@ -16,6 +16,20 @@ just dev-down                # stop both and keep the data
 
 To use other ports, set `ATLAS_DEV_BOLT` or `ATLAS_DEV_OTLP` before the first start. Changing one while the stack runs is refused, because it would replace the running container.
 
+## Local observability
+
+Run `just obs-up`, then `just obs-open` to browse Grafana OSS as a local Viewer. `just obs-down` stops only the separate `atlas-observability` project and preserves its volumes. Atlas, Build and the collector run independently. Keep one stack per desktop unless you override the Compose project name and every port in a disposable test.
+
+| Service | Loopback port and override | Project volume |
+|---|---|---|
+| Grafana | 13000 `ATLAS_GRAFANA_PORT` | grafana |
+| Prometheus | 19090 `ATLAS_PROMETHEUS_PORT` | metrics |
+| Loki | 13100 `ATLAS_LOKI_PORT` | logs |
+| Tempo OTLP | 14318 `ATLAS_TEMPO_OTLP` | traces |
+| Pyroscope | 14040 `ATLAS_PYROSCOPE_PORT` | profiles |
+
+The four signal stores retain seven days, with a 1 GB limit on Prometheus blocks. Retention is asynchronous. The `probe` volume contains only the static health check program. Compose provisions data sources and reads dashboard JSON from `dev/dashboards`. The observer runs on a trusted desktop. Do not expose its unauthenticated ports beyond loopback.
+
 ## What is in the graph
 
 Every query first compares the graph with its sources and replaces it in one transaction if they changed. If Tasks is down, the answer comes from the last refresh and says when that was. A wiped graph rebuilds to the same digest.
