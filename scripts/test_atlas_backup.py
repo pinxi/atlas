@@ -40,6 +40,16 @@ class PairedBackup(unittest.TestCase):
                 backup.check_copy("build_db", b"archive", expected)
             docker.assert_called_with("rm", "-f", "copy")
 
+    def test_cutover_never_falls_back_to_compose(self):
+        with patch.object(Path, "exists", return_value=True), patch.object(backup, "docker") as docker, \
+             patch.object(backup.subprocess, "check_output", side_effect=["pod/build-db-1", ""]) as get:
+            target = backup.desktop("build_db")
+            self.assertIn("atlas-desktop", target)
+            self.assertIn("app=build-db", get.call_args.args[0])
+            with self.assertRaisesRegex(SystemExit, "one desktop pod"):
+                backup.desktop("db")
+            docker.assert_not_called()
+
     def test_reject_wrong_source(self):
         with patch.object(backup, "docker", return_value=b"atlas_decisions|1|hash\n"), \
              self.assertRaisesRegex(SystemExit, "separate populated"):

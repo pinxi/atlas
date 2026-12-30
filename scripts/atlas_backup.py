@@ -1,4 +1,4 @@
-"""T-142. Back up the desktop Compose pair and verify on disposable PostgreSQL."""
+"""T-142. Back up the active desktop pair and verify on disposable PostgreSQL."""
 import argparse
 import hashlib
 import json
@@ -38,6 +38,15 @@ def docker(*args, data=None):
 
 
 def desktop(store):
+    state = Path.home() / ".atlas-dev" / "k8s"
+    if (state / "desktop.enabled").exists():
+        args = ("kubectl", "--kubeconfig", str(state / "kubeconfig"), "--context", "kind-atlas-pilot",
+                "-n", "atlas-desktop")
+        pod = subprocess.check_output([*args, "get", "pods", "-l", "app=" + store.replace("_", "-"),
+                                       "-o", "name"], text=True, timeout=15).split()
+        if len(pod) != 1:
+            raise SystemExit(f"Expected one desktop pod for {store}")
+        return (*args, "exec", "-i", pod[0], "--")
     ids = docker("ps", "-q", "--no-trunc", "--filter", "label=com.docker.compose.project=aws-graph",
                  "--filter", f"label=com.docker.compose.service={store}").decode().split()
     if len(ids) != 1:
@@ -45,8 +54,15 @@ def desktop(store):
     return ids[0]
 
 
+def execute(container, *args, data=None):
+    if isinstance(container, tuple):
+        return subprocess.run([*container, *args], input=data, capture_output=True,
+                              timeout=120, check=True).stdout
+    return docker("exec", "-i", container, *args, data=data)
+
+
 def fingerprint(container, store):
-    out = docker("exec", "-i", container, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1",
+    out = execute(container, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1",
                  "-U", "postgres", "-d", "postgres", data=SQL)
     values = {}
     for line in out.decode().splitlines():
@@ -99,8 +115,8 @@ def backup():
         sources = {store: desktop(store) for store in STORES}
         manifest = {s: {"values": fingerprint(sources[s], s)} for s in STORES}
         for store in STORES:
-            dump = docker("exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on",
-                          sources[store], "pg_dump", "-U", "postgres", "-Fc", "postgres")
+            dump = execute(sources[store], "env", "PGOPTIONS=-c default_transaction_read_only=on",
+                           "pg_dump", "-U", "postgres", "-Fc", "postgres")
             (folder / f"{store}.dump").write_bytes(dump)
             manifest[store]["sha256"] = hashlib.sha256(dump).hexdigest()
         for store in STORES:
@@ -124,4 +140,4 @@ if __name__ == "__main__":
         else:
             backup()
     except subprocess.SubprocessError as error:
-        raise SystemExit(f"Docker command failed ({error.cmd[1]}). No verified pair published.") from None
+        raise SystemExit(f"Backup command failed ({error.cmd[1]}). No verified pair published.") from None

@@ -122,6 +122,9 @@ def main(args):
     ns = "atlas-restore-" + secrets.token_hex(6) if check else REFERENCE
     k = ["kubectl", "-n", ns]
     if action == "desktop":
+        if (Path.home() / ".atlas-dev/k8s/desktop.enabled").exists() and (
+                not options.ports or set(options.ports) & {18081, 18082, 18085}):
+            parser.error("Desktop ports belong to atlas-desktop. Use --ports 18181 18182 18185")
         try:
             desktop(k, options.ports or [18081, 18082, 18085])
         except KeyboardInterrupt:

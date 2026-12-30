@@ -1,6 +1,6 @@
 # Desktop backup
 
-Run `python3 -B scripts/atlas_backup.py` on the trusted desktop with the local Docker context. It reads Compose project `aws-graph` and prints the private directory under `~/.atlas-dev/backups/` only after both restores pass. Keep these unencrypted files outside Git. Each run retains a new pair.
+Run `python3 -B scripts/atlas_backup.py` on the trusted desktop with the local Docker context. It reads `atlas-desktop` through the dedicated pilot kubeconfig when `~/.atlas-dev/k8s/desktop.enabled` exists. Otherwise it reads Compose project `aws-graph`. It prints the private directory under `~/.atlas-dev/backups/` only after both restores pass. Keep these unencrypted files outside Git. Each run retains a new pair.
 
 - `db.dump` holds the catalog, including any frozen pre-split work tables. `build_db.dump` holds authoritative Tasks, activity and runs. Keep them with `manifest.json`.
 - Each archive restores into its own disposable PostgreSQL server with networking disabled and temporary storage. Check a saved pair again with `python3 -B scripts/atlas_backup.py --verify DIRECTORY`. This never restores into a running Atlas.

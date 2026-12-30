@@ -2,7 +2,9 @@
 
 Atlas helps architects trace dependencies and review proposed changes against agreed production architecture. This local prototype uses synthetic data and has no authentication.
 
-With Docker Compose and just installed, run `just up`. Open [Explorer](http://localhost:8080) or use the port shown by `docker compose port web 80` if you set `PORT`. Run `just down` to stop Atlas and keep its data.
+On a [migrated Kubernetes desktop](dev/k8s/persistent.md), run `just check` and open [Explorer](http://127.0.0.1:18081).
+
+For a fresh Compose installation with just, run `just up`. Open [Explorer](http://localhost:8080) or use the port shown by `docker compose port web 80` if you set `PORT`. Run `just down` to stop Atlas and keep its data.
 
 To compare UI and API builds across worktrees, use the [local Kubernetes pilot](dev/k8s/README.md).
 

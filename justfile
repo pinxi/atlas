@@ -11,16 +11,36 @@ obs-check *args:
     @python3 -B scripts/obs_check.py {{args}}
 
 up:
+    #!/bin/sh
+    set -eu
+    if [ -f "$HOME/.atlas-dev/k8s/desktop.enabled" ]; then
+        exec scripts/atlas-desktop up
+    fi
     docker compose up --build -d --wait --wait-timeout 120
     just check
 
 down:
+    #!/bin/sh
+    set -eu
+    if [ -f "$HOME/.atlas-dev/k8s/desktop.enabled" ]; then
+        exec scripts/atlas-desktop down
+    fi
     docker compose down
 
 logs:
+    #!/bin/sh
+    set -eu
+    if [ -f "$HOME/.atlas-dev/k8s/desktop.enabled" ]; then
+        exec scripts/atlas-desktop logs
+    fi
     docker compose logs -f
 
 check:
+    #!/bin/sh
+    set -eu
+    if [ -f "$HOME/.atlas-dev/k8s/desktop.enabled" ]; then
+        exec scripts/atlas-desktop check
+    fi
     docker compose exec -T web sh -ec 'wget -qO- http://127.0.0.1/api/health | grep -q "\"ready\":true"; wget -qO- http://127.0.0.1/api/explorer | grep -q "Commercial Banking"'
 
 test:

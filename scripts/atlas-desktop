@@ -1,0 +1,30 @@
+#!/bin/sh
+# T-145. Operate the migrated desktop without starting a second writer.
+set -eu
+export KUBECONFIG="$HOME/.atlas-dev/k8s/kubeconfig"
+desktop() { kubectl --context kind-atlas-pilot -n atlas-desktop "$@"; }
+domain="gui/$(id -u)"
+job="$domain/local.atlas.desktop"
+case "$1" in
+    up)
+        desktop scale deployment/api deployment/web --replicas=1
+        if ! launchctl print "$job" >/dev/null 2>&1; then
+            launchctl bootstrap "$domain" "$HOME/Library/LaunchAgents/local.atlas.desktop.plist"
+        fi
+        desktop rollout status deployment/api --timeout=120s
+        desktop rollout status deployment/web --timeout=120s
+        ;;
+    down)
+        if launchctl print "$job" >/dev/null 2>&1; then
+            launchctl bootout "$job"
+        fi
+        desktop scale deployment/web deployment/api --replicas=0
+        exit ;;
+    logs) desktop logs -f deployment/api; exit ;;
+    check) ;;
+    *) exit 2 ;;
+esac
+for port in 18081 18082 18085; do
+    curl --retry 12 --retry-delay 2 --retry-connrefused --max-time 5 -fsS "http://127.0.0.1:$port/api/health" | grep -q '"ready":true'
+done
+curl -fsS http://127.0.0.1:18081/api/explorer | grep -q 'Commercial Banking'

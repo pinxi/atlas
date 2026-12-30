@@ -35,7 +35,14 @@ class Persistence(unittest.TestCase):
                     "--address", "127.0.0.1", "service/web", "18181:80", "18182:80", "18185:80"])
             command.assert_not_called()
 
-    def test_desktop_rejects_partial_access(self):
+    def test_synthetic_reference_cannot_claim_active_desktop_ports(self):
+        with patch.object(ref.Path, "exists", return_value=True), patch("sys.stderr"):
+            for args in [[], ["--ports", "18181", "18082", "18185"]]:
+                with self.assertRaises(SystemExit):
+                    ref.main(["desktop", *args])
+
+    @patch.object(ref.Path, "exists", return_value=False)
+    def test_desktop_rejects_partial_access(self, _exists):
         with patch.object(ref, "ready"), patch.object(ref.socket, "socket") as sock, patch.object(
                 ref.subprocess, "run") as run:
             with self.assertRaisesRegex(SystemExit, "distinct"):
