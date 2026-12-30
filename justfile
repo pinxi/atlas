@@ -245,7 +245,11 @@ walkthrough case:
     #!/bin/sh
     set -eu
     case {{quote(case)}} in
-        banking|risk|okta) docker compose run --rm -T --no-deps browser sh -ec 'npm ci --no-fund --no-audit && node walkthrough.cjs "$1"' sh {{quote(case)}} ;;
+        banking|risk|okta)
+            if [ -f "$HOME/.atlas-dev/k8s/desktop.enabled" ]; then
+                ATLAS_DESKTOP=1 exec node web/walkthrough.cjs {{quote(case)}}
+            fi
+            docker compose run --rm -T --no-deps browser sh -ec 'npm ci --no-fund --no-audit && node walkthrough.cjs "$1"' sh {{quote(case)}} ;;
         orders) python3 walkthroughs/orders.py ;;
         all) just walkthrough banking && just walkthrough orders && just walkthrough risk && just walkthrough okta ;;
         *) echo "Choose banking, orders, risk, okta or all" >&2; exit 2 ;;

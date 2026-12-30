@@ -25,6 +25,6 @@ case "$1" in
     *) exit 2 ;;
 esac
 for port in 18081 18082 18085; do
-    curl --retry 12 --retry-delay 2 --retry-connrefused --max-time 5 -fsS "http://127.0.0.1:$port/api/health" | grep -q '"ready":true'
+    curl --retry 12 --retry-delay 2 --retry-all-errors --max-time 5 -fsS "http://127.0.0.1:$port/api/health" | grep -q '"ready":true'
 done
 curl -fsS http://127.0.0.1:18081/api/explorer | grep -q 'Commercial Banking'

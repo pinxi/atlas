@@ -4,7 +4,7 @@ const { chromium, expect } = require("@playwright/test");
 const isolated = process.argv[2] === "orders";
 const base = isolated
   ? "http://" + process.env.ATLAS_ISOLATED_WEB
-  : "http://web";
+  : process.env.ATLAS_DESKTOP === "1" ? "http://127.0.0.1:18081" : "http://web";
 const endpoint = base + "/api/decisions";
 
 async function read() {
