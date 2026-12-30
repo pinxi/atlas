@@ -277,7 +277,7 @@ function WorkDetail({ data, objective, task, edit, resume }: {
             ? <a key={key} href={entityPath(key)}>{nameOf(key)} <ArrowRight /></a>
             : <span key={key}>{key}</span>)}</div>
         </>}
-        <Runs key={item.id} item={item} data={data} resume={(run) => resume(item, run)} />
+        <Runs key={item.id} item={item} objective={task && objective?.id} data={data} resume={(run) => resume(item, run)} />
         {task && <Evidence task={task} objective={objective} data={data} />}
         {(!task || related.length > 0) && <>
           <h3>{task ? "Depends on" : "Linked tasks"}</h3>

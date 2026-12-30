@@ -357,7 +357,7 @@ async function checkWork(browser) {
     const done = atlas.add("task", { title: "Name the owner", status: "Done", evidence: "Named." }).id;
     const goal = atlas.add("objective", { title: "Move the pricing feed", links: [{ taskId: one, version: 1 }, { taskId: done, version: 1 }] }).id;
     const saved = (id, fields) => ({ id, version: 2, recorder: "helper", client: "claude", agent: "atlas_orchestrator", parentRunId: "",
-      continuesRunId: "", sessionRef: "s-" + id, workedOn: [{ id: one, version: 1 }], status: "Finished", startedAt: "2026-01-01T10:00:00Z",
+      continuesRunId: "", sessionRef: "s-" + id, workedOn: [{ id: one, version: 1 }, { id: goal, version: 1 }], status: "Finished", startedAt: "2026-01-01T10:00:00Z",
       endedAt: fields.status === "Running" ? "" : "2026-01-01T10:04:00Z", requestedModel: "", requestedEffort: "", model: "",
       effort: "", result: "", ...fields });
     atlas.runs[one] = { createdFrom: saved("RUN-901", { workedOn: [], result: "Asked for the callers to be confirmed" }), runs: [
@@ -399,8 +399,9 @@ async function checkWork(browser) {
     await expect(history.locator("img, b")).toHaveCount(0);
     await expect(row("RUN-904")).not.toContainText("Read ");
     await expect(row("RUN-907")).toContainText("Specialist for RUN-850"); // Its parent is not in the list.
-    // Only a finished top-level helper run can be resumed.
-    await expect(history.getByRole("button")).toHaveCount(2);
+    // The run that created the task belongs to another thread.
+    await expect(button("Continue chat from RUN-901")).toHaveCount(0);
+    await expect(history.getByRole("button")).toHaveCount(1);
     await button("Continue chat from RUN-903").press("Enter");
     await expect(chat).toBeFocused();
     await expect(chat).toContainText("Chat is not connected");
@@ -496,13 +497,13 @@ async function checkWork(browser) {
     await expect(answer).toHaveCount(4);
     expect(asked().at(-1).continuesRunId).toBeUndefined();
     state.resumes = false;
-    await button("Continue chat from RUN-901").click();
+    await button("Continue chat from RUN-903").click();
     await ask("fail");
-    await expect(card("Run Failed")).toContainText("This started without the session for RUN-901.");
+    await expect(card("Run Failed")).toContainText("This started without the session for RUN-903.");
     await button("Retry").click();
     await expect(card("Run Failed")).toHaveCount(2);
     expect(asked().at(-1)).toEqual(asked().at(-2));
-    await expect(chat).toContainText("Continuing RUN-901");
+    await expect(chat).toContainText("Continuing RUN-903");
 
     // An objective has its own chat.
     await page.goto(base + "/#tasks/" + goal);
@@ -939,18 +940,22 @@ async function checkNotes(browser) {
     expect(atlas.find(last).evidence).toBe("2026-01-02 · Chat answer from RUN-" + atlas.find(last).evidence.match(/RUN-(\d+)/)[1] + quoted);
     state.summary = "";
 
-    // A session that belonged to other notes starts again, and says so.
+    // Only the objective that supplied the notes may resume the run.
     state.resumes = false;
     atlas.runs[main] = { createdFrom: null, runs: [{ id: "RUN-950", version: 2, recorder: "helper", client: "claude", agent: "atlas_orchestrator",
       parentRunId: "", continuesRunId: "", sessionRef: "s-1", workedOn: [{ id: main, version: 1 }, { id: two, version: 1 }], status: "Finished",
       startedAt: "2026-01-01T10:00:00Z", endedAt: "2026-01-01T10:04:00Z", requestedModel: "", requestedEffort: "", model: "", effort: "", result: "" }] };
     await page.goto(base + "/#tasks/" + one + "/" + main);
+    await expect(page.locator(".work-runs")).toContainText("RUN-950");
+    await expect(button("Continue chat from RUN-950")).toHaveCount(0);
+    await page.goto(base + "/#tasks/" + two + "/" + main);
     await button("Continue chat from RUN-950").click();
     await ask("Go on");
-    expect(asked().at(-1)).toMatchObject({ continuesRunId: "RUN-950", scope: main, objective: one });
+    expect(asked().at(-1)).toMatchObject({ continuesRunId: "RUN-950", scope: main, objective: two });
     await expect(chat).toContainText("This started without the session for RUN-950.");
 
-    // An older helper refuses unknown fields, so it gets none, and nothing is shown.
+    await page.goto(base + "/#tasks/" + one + "/" + main);
+    // With note sharing off, the optional objective is omitted.
     state.sharesNotes = false;
     await page.reload();
     await button("Open chat").click();
