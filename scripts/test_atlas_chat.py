@@ -677,10 +677,11 @@ class Command(Case):
         self.start()
         self.events(question="benign")
         first = self.read("seen")
-        self.events(question=hostile, chat_id="chat-0002")
+        self.events(question=hostile, chat_id="CHAT-0001")
         second = self.read("seen")
         self.assertEqual(first["argv"][:-1], second["argv"][:-1])  # Only the session ID differs.
         self.assertEqual(second["argv"][-2], "--session-id")
+        self.assertNotEqual(first["argv"][-1], second["argv"][-1])  # IDs differ only by case.
         self.assertRegex(second["argv"][-1], chat.SESSION_ID)
         self.assertEqual(json.loads(second["stdin"])["question"], hostile)
         self.assertEqual(json.loads(second["stdin"])["scope"], {
@@ -2732,6 +2733,65 @@ class HelperKilled(Case):
         self.assertFalse(directory.exists())
         self.assertEqual(self.atlas.statuses(), ["Failed", "Failed"])
         self.assertEqual(list(directory.parent.parent.glob("runs-*")), [])
+
+
+class SavedChats(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve()
+        self.work = self.home / ".local/state/atlas-chat/sessions"
+        self.work.mkdir(parents=True)
+
+    def save(self, cwd=None):
+        session = str(uuid.uuid4())
+        marker = self.work / session
+        marker.mkdir()
+        project = self.home / ".claude/projects" / re.sub("[^A-Za-z0-9]", "-", str(marker))
+        project.mkdir(parents=True)
+        path = project / f"{session}.jsonl"
+        path.write_text('{}\n' + json.dumps(dict(sessionId=session, cwd=str(cwd or marker), text="private")))
+        return path
+
+    def cli(self, *args, confirm=""):
+        return subprocess.run([sys.executable, "-B", SCRIPT, "sessions", *args], text=True,
+                              input=confirm + "\n", capture_output=True, env={"HOME": str(self.home)})
+
+    def test_only_confirmed_chat_removed(self):
+        wanted, kept = self.save(), self.save()
+        session = wanted.stem
+        marker = self.work / session
+        marker.with_suffix(".objective").write_text("OBJ-1")
+        child = wanted.parent / session / "subagents"
+        child.mkdir(parents=True)
+        (child / "agent.jsonl").write_text("{}")
+        other = wanted.with_name(f"{uuid.uuid4()}.jsonl")
+        other.write_text("another session")
+        listing = self.cli()
+        self.assertEqual({line.split()[0] for line in listing.stdout.splitlines()}, {session, kept.stem})
+        self.assertNotIn("private", listing.stdout)
+        self.assertNotEqual(self.cli("--remove", session, confirm="yes").returncode, 0)
+        self.assertTrue(wanted.exists())
+        result = self.cli("--remove", session, confirm=session)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for path in (wanted, marker, marker.with_suffix(".objective"), child):
+            self.assertFalse(path.exists())
+        self.assertTrue(kept.exists())
+        self.assertEqual(other.read_text(), "another session")
+
+    def test_refuse_ambiguous_or_active_sessions(self):
+        wrong, broken, link, valid = self.save(self.home), self.save(), self.save(), self.save()
+        broken.write_text('{"cwd":')
+        link.unlink()
+        link.symlink_to(valid)
+        self.assertEqual(self.cli().stdout.split()[::2], [valid.stem])
+        for path in (wrong, broken, link):
+            self.assertNotEqual(self.cli("--remove", path.stem, confirm=path.stem).returncode, 0)
+            self.assertTrue(path.exists())
+        with (self.work.parent / "sessions.lock").open("a") as lock:
+            chat.fcntl.flock(lock, chat.fcntl.LOCK_SH)
+            self.assertNotEqual(self.cli("--remove", valid.stem, confirm=valid.stem).returncode, 0)
+        self.assertTrue(valid.exists())
 
 
 class Opening(Case):

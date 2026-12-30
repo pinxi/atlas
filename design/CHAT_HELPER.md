@@ -227,6 +227,16 @@ To open a chat in a terminal, run `claude --resume ID` in
 `~/.local/state/atlas-chat/sessions/ID`, where ID is the run's `sessionRef`. That session has the
 terminal's own tools and permissions, not the limits above. The interactive terminal was not tried.
 
+## Remove a saved chat
+
+Stop all helpers, including older versions, and close any terminal using the session.
+Run `scripts/atlas-chat sessions` to list chat IDs (the run's `sessionRef`) and local modification times.
+Use `scripts/atlas-chat sessions --remove ID` and type the full ID again to confirm permanent removal.
+This removes the local Claude transcript, its specialist files and the helper's resume state.
+Other sessions, Atlas runs and saved work remain. Atlas never expires chats automatically.
+The command checks the recorded directory and session ID. It skips unverified transcripts and
+separate code-change sessions that run in worktrees. Only updated helpers hold the cleanup lock.
+
 ## Known limits
 
 - Containers that build or check a change run its code with network access, so that code can reach local ports,
@@ -242,11 +252,17 @@ terminal's own tools and permissions, not the limits above. The interactive term
 - A process that leaves the group and loses its parent within a second of starting could be missed.
   Killing the helper and its guard with SIGKILL at the same instant leaves the CLI running. Killing
   the helper alone can leave an empty session directory.
-- Each finished chat keeps one empty directory under `sessions/`. Deleting it only prevents resuming.
+- Linux process cleanup remains unverified. Check for surviving processes after an abrupt shutdown.
+- Chat IDs that differ only by case use separate UUID directories even on case-insensitive disks.
+- Activity names can refer to several records. Use the record links to tell them apart.
+- Unknown HTTP methods can return a plain error page. A client expecting JSON must handle that error.
+  Idle reads time out after ten seconds, but many simultaneous connections can still consume threads.
 - Reloading the page loses Retry. Check the backlog before asking again, because a new question is a
   new request and can create the same work twice.
 - Catalog or task text may have influenced the wording of a task created from chat. A person reads it
   before starting it.
 - Whether a request asked for work is the model's judgment. The helper limits what is saved, not why.
-- Refs are checked against the catalog as it was when the run started.
+- Refs are checked against the starting catalog. Tools fetch their own snapshot on first use.
+  A concurrent edit can mix sequences in one answer. Repeat the question on a stable catalog
+  before relying on it.
 - Wording in an answer is the model's. The helper checks refs, not whether the text is correct.

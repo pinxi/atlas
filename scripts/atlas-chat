@@ -2,6 +2,7 @@
 """Start agent runs for the Atlas web chat. See design/CHAT_HELPER.md.
 
 atlas-chat --data CLASS   loopback HTTP server, started by hand. Only this part writes to Atlas
+atlas-chat sessions       list saved chats, or remove one after confirmation
 atlas-chat mcp            read-only Atlas tools, started by the CLI
 atlas-chat guard          parent of one CLI process, started by the server
 """
@@ -9,6 +10,7 @@ atlas-chat guard          parent of one CLI process, started by the server
 import argparse
 import contextlib
 import copy
+import fcntl
 from datetime import datetime, timezone
 import hmac
 from http.client import HTTPException
@@ -2360,6 +2362,59 @@ def serve(argv):
         server.server_close()
 
 
+def saved_chats(home):
+    """Claude encodes project paths lossily. Check the original cwd and UUID together."""
+    work = home / ".local/state/atlas-chat/sessions"
+    projects = home / ".claude/projects"
+    prefix = re.sub("[^A-Za-z0-9]", "-", str(work) + "/")
+    for folder in sorted(projects.glob(prefix + "*")):
+        session = folder.name[len(prefix):]
+        if not SESSION_ID.fullmatch(session):
+            continue
+        transcript = folder / f"{session}.jsonl"
+        if not transcript.is_file() or transcript.is_symlink() or folder.is_symlink():
+            continue
+        try:
+            with transcript.open() as lines:
+                for line in lines:
+                    row = json.loads(line)
+                    if isinstance(row, dict) and row.get("cwd"):
+                        if row["cwd"] == str(work / session) and row.get("sessionId") == session:
+                            yield session, transcript
+                        break
+        except (ValueError, OSError):
+            print(f"Skipped unreadable transcript {session}", file=sys.stderr)
+
+
+def sessions(home, argv):
+    parser = argparse.ArgumentParser(prog="atlas-chat sessions")
+    parser.add_argument("--remove", metavar="ID", help="confirm removal of one saved chat")
+    args = parser.parse_args(argv)
+    for session, transcript in saved_chats(home):
+        if not args.remove:
+            print(session, datetime.fromtimestamp(transcript.stat().st_mtime).isoformat(timespec="seconds"))
+        elif session == args.remove:
+            marker = home / ".local/state/atlas-chat/sessions" / session
+            sidecars = transcript.parent / session
+            if marker.parent.resolve() != marker.parent or sidecars.is_symlink() or marker.is_symlink():
+                sys.exit("Unexpected session link. Nothing removed.")
+            if marker.exists() and any(marker.iterdir()):
+                sys.exit("Session directory is in use. Nothing removed.")
+            print("This permanently removes the transcript, specialist files and local resume state.")
+            if input(f"Type {session} to confirm: ") != session:
+                sys.exit("Cancelled. Nothing removed.")
+            if sidecars.is_dir():
+                shutil.rmtree(sidecars)
+            if marker.exists():
+                marker.rmdir()
+            marker.with_suffix(".objective").unlink(missing_ok=True)
+            transcript.unlink()
+            print(f"Removed {session}")
+            return
+    if args.remove:
+        sys.exit("No matching Atlas chat. Nothing removed.")
+
+
 def main(argv):
     if argv[:1] == ["guard"]:
         sys.exit(guard(int(argv[1]), float(argv[2]), argv[3:]))
@@ -2374,7 +2429,19 @@ def main(argv):
             {**os.environ, "DOCKER_CLI_HINTS": "false"})
         serve_mcp(loopback(args.atlas), sys.stdin, sys.stdout, args.work, change)
         return
-    serve(argv)
+    home = Path.home().resolve()
+    state = home / ".local/state/atlas-chat"
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (state / "sessions.lock").open("a") as lock:
+        if argv[:1] == ["sessions"]:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                sys.exit("Stop the chat helper before managing sessions.")
+            sessions(home, argv[1:])
+        else:
+            fcntl.flock(lock, fcntl.LOCK_SH)
+            serve(argv)
 
 
 if __name__ == "__main__":
