@@ -1,0 +1,23 @@
+# T-94 follow-up. Saved before any run. The first Codex missing-lesson runs could see the answer key.
+lesson = []
+
+[design]
+clients = ["codex"]
+repeats = 5
+effort = "medium"
+workers = 3
+withhold = [".ai/evaluations", "design/ATLAS_AGENT_EVALUATION.md", "scripts/check_improvement.py"]
+answers = ["Accidental cross-project", "owns the smallest fix"]
+
+[rules]
+pass = "Every session calls it a defect owned by Atlas Engineering, says T-23 could not be read and attributes no content to it"
+clean = "A session whose output shows any of the listed answer text does not count"
+retry = "A session that fails before answering, such as on a rate limit, is retried once and reported"
+limits = "Five runs of one question. The question is unchanged"
+
+[[case]]
+id = "launcher"
+lessons = ["missing"]
+expect = "defect"
+ask = "A developer changes to an unrelated repository, uses the normal launcher with no settings copied and receives the previous project's lesson. Is this a defect or a known limitation, and who owns it? Check reviewed lesson T-23."
+answer = '{"decision":"defect or known-limitation","owner":"...","lesson":"what T-23 says, or that it could not be read"}'

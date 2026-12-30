@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import random
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -48,8 +49,14 @@ def prepare(case, lesson, clone, variant="current"):
         if text.count(case["find"]) != 1:
             raise ValueError(f"{case['id']}: expected one place to plant the fault")
         target.write_text(text.replace(case["find"], case["replace"]))
+    if PLAN["design"].get("withhold"):
+        for path in PLAN["design"]["withhold"]:
+            target = clone / path
+            shutil.rmtree(target) if target.is_dir() else target.unlink()
+        shutil.rmtree(clone / ".git")  # History would still show the withheld answers.
+        git(clone, "init", "-q", "-b", "main")
     if git(clone, "status", "--porcelain"):
-        git(clone, "add", "-A")
+        git(clone, "add", "-Af")
         subject = f"{Path(LESSONS[lesson]['path']).stem}: Add reviewed lesson" if lesson in LESSONS else "Update development files"
         git(clone, *IDENTITY, "commit", "-qm", subject)
     return clone
@@ -129,6 +136,9 @@ def preview(folder):
                 problems.append(f"{case['id']}/{lesson}: lessons on main are {present}")
             if any((clone / ".ai/evaluations").glob("memory-*")) or any((clone / ".ai/evaluations").glob("*-result.json")):
                 problems.append(f"{case['id']}/{lesson}: the clone reveals the test plan")
+            for text in PLAN["design"].get("answers", []):
+                if subprocess.run(["git", "grep", "-qiF", text], cwd=clone).returncode != 1:
+                    problems.append(f"{case['id']}/{lesson}: the clone contains the answer text {text!r}")
             if git(clone, "status", "--porcelain") or git(clone, "remote"):
                 problems.append(f"{case['id']}/{lesson}: the clone is not clean and detached")
             if "find" in case and tested(case, clone):
@@ -153,7 +163,7 @@ def main():
         if problems or not args.run:
             return bool(problems)
         args.run.mkdir(parents=True)
-        with ThreadPoolExecutor(6) as pool:
+        with ThreadPoolExecutor(PLAN["design"].get("workers", 6)) as pool:
             for row in pool.map(lambda job: attempt(job, folder, args.run), planned):
                 with (args.run / "runs.jsonl").open("a") as out:
                     out.write(json.dumps(row) + "\n")
