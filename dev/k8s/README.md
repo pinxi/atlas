@@ -21,6 +21,12 @@ In another terminal run `just k8s preview open --worktree "$B" --port 18092` wit
 
 The canonical worktree path selects the namespace. Components default to that worktree. The invoking checkout supplies the preview templates. Each up builds current files, including uncommitted edits, and pins image tags to Docker image IDs. It snapshots the top-level YAML in `preview/` into a local bare Git repository. Argo reads that commit through a cluster-only, read-only Git service. No push is needed. Keep secrets out of templates. Use `just k8s snapshot` to print the template revision without deploying it.
 
+## Preview telemetry
+
+Keep Grafana and Alloy in their independent Compose projects. Run `just obs-up` and `just dev-up` on the host. A preview uses Docker Desktop's host gateway and the collector port selected at `preview up` (default 4318). Older builds ignore the preview settings. A collector outage leaves preview health independent.
+
+Use `just k8s preview status` for the namespace and pinned images. In Grafana Explore, query Loki with `{service_name="atlas-preview-api"} | service_instance_id="NAMESPACE"`. Check `atlas_api_image` and `atlas_web_image` on the same event and follow its trace ID. These are the selected image tags, including uncommitted changes. Changing either rebuilds the API pod's telemetry context. Prometheus uses `atlas_http_requests_total{service_name="atlas-preview-api",instance="NAMESPACE"}` without the image tags. Main API charts exclude these requests.
+
 ## Check or discard one preview
 
 Each command accepts `--worktree PATH` and defaults to the current checkout. Only one operation can change or check a given preview at a time.

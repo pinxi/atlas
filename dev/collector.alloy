@@ -42,15 +42,15 @@ otelcol.processor.transform "agents" {
 otelcol.processor.filter "server" {
   error_mode = "propagate"
   logs {
-    log_record = [`not IsMatch(resource.attributes["service.name"], "^atlas-(api|build)$")`]
+    log_record = [`not IsMatch(resource.attributes["service.name"], "^atlas-(api|build|preview-api)$")`]
   }
   traces {
-    span = [`not IsMatch(resource.attributes["service.name"], "^atlas-(api|build)$")`]
+    span = [`not IsMatch(resource.attributes["service.name"], "^atlas-(api|build|preview-api)$")`]
     spanevent = [`name != nil`]
   }
   metrics {
     metric = [
-      `not IsMatch(resource.attributes["service.name"], "^atlas-(api|build)$")`,
+      `not IsMatch(resource.attributes["service.name"], "^atlas-(api|build|preview-api)$")`,
       `not IsMatch(name, "^(atlas[.]http[.](requests|errors)|http[.]server[.]request[.]duration|atlas[.]build[.][a-z_.]+)$")`,
     ]
   }
@@ -66,7 +66,7 @@ otelcol.processor.transform "server" {
   log_statements {
     context = "log"
     statements = [
-      `keep_keys(resource.attributes, ["service.name","atlas.commit"])`,
+      `keep_keys(resource.attributes, ["service.name","atlas.commit","service.instance.id","atlas.api_image","atlas.web_image"])`,
       `keep_keys(instrumentation_scope.attributes, [])`,
       `keep_keys(attributes, ["method","route","status","duration_seconds","committed","client","component","outcome","signal","atlas.work","atlas.run","atlas.commit","atlas.session","atlas.check","atlas.seconds","atlas.trace"])`,
       `set(body, resource.attributes["service.name"]) where not IsMatch(String(body), "^(atlas[.](verify|snapshot|graph)|HTTP request|[A-Za-z ]+ unavailable(, serving journal and retrying on next read| after journal commit, retrying on next read)?)$")`,
@@ -75,7 +75,7 @@ otelcol.processor.transform "server" {
   trace_statements {
     context = "span"
     statements = [
-      `keep_keys(resource.attributes, ["service.name","atlas.commit"])`,
+      `keep_keys(resource.attributes, ["service.name","atlas.commit","service.instance.id","atlas.api_image","atlas.web_image"])`,
       `keep_keys(instrumentation_scope.attributes, [])`,
       `keep_keys(attributes, ["http.request.method","http.route","http.response.status_code","client","component","outcome","signal","atlas.work","atlas.run","atlas.commit","atlas.session","atlas.check","atlas.seconds","atlas.trace"])`,
       `set(status.message, "")`,
@@ -84,7 +84,7 @@ otelcol.processor.transform "server" {
   metric_statements {
     context = "datapoint"
     statements = [
-      `keep_keys(resource.attributes, ["service.name","atlas.commit"])`,
+      `keep_keys(resource.attributes, ["service.name","service.instance.id"])`,
       `keep_keys(instrumentation_scope.attributes, [])`,
       `keep_keys(attributes, ["http.request.method","http.route","http.response.status_code","client","component","outcome","signal"])`,
     ]

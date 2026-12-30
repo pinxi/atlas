@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
+import { workspaceFields, workspaceNames, workspaceRef } from "./RecordedWorkspace";
 import { items } from "./start";
 import { readWork, statuses, type Kind, type Work, type Workspace } from "./work";
 
@@ -119,11 +120,14 @@ export function WorkEditor({
                 <b>{fields[key]}</b> · {Array.isArray(value) ? value.map((v) =>
                   typeof v === "string" ? v : v.taskId + " v" + v.version).join(", ") || "None"
                   : value || "Cleared"}
-                {changed.includes(key) && <strong> · Your draft replaces this value</strong>}
+                {changed.includes(key) && <strong> · {key === "refs" ? "Reference edits will be combined" : "Your draft replaces this value"}</strong>}
               </p>;
             })}
             <button type="button" onClick={() => {
-              setDraft({ ...conflict, ...patch });
+              // Reapply the draft's reference edits without dropping another editor's additions.
+              const refs = conflict.refs.filter((key) => !base?.refs.includes(key) || draft.refs.includes(key));
+              const added = draft.refs.filter((key) => !base?.refs.includes(key) && !refs.includes(key));
+              setDraft({ ...conflict, ...patch, refs: [...refs, ...added] });
               setBase(conflict);
               setConflict(undefined);
             }}>Apply draft to latest version</button>
@@ -164,6 +168,23 @@ export function WorkEditor({
                     ? [...draft.refs, key] : draft.refs.filter((ref) => ref !== key))} />
                 {key.slice("class:".length)}
               </label>)}
+          </fieldset>}
+          {!objective && <fieldset className="work-full work-checkout">
+            <legend>Recorded workspace</legend>
+            <small className="work-full">One name per line. Editing these references leaves Git unchanged.</small>
+            {workspaceFields.map(({ prefix, label }) => (
+              <label key={prefix}>{label}
+                <textarea rows={2} spellCheck={false} key={base?.version}
+                  defaultValue={workspaceNames(draft.refs, prefix).join("\n")}
+                  onChange={(e) => {
+                    const names = e.target.value.split("\n").map((line) => line.trim()).filter(Boolean);
+                    change("refs", [
+                      ...draft.refs.filter((key) => !key.startsWith(prefix)),
+                      ...Array.from(new Set(names), (name) => prefix + name),
+                    ]);
+                  }} />
+              </label>
+            ))}
           </fieldset>}
           <label className="work-full">Description
             <textarea value={draft.description} onChange={(e) => change("description", e.target.value)} />
@@ -212,7 +233,7 @@ export function WorkEditor({
                 <option key={r.key} value={r.key}>{r.name} · {r.key}</option>)}
             </select>
           </label>
-          {draft.refs.filter((key) => objective || !classifications.includes(key)).map((key) =>
+          {draft.refs.filter((key) => objective || (!classifications.includes(key) && !workspaceRef(key))).map((key) =>
             <div className="work-full work-tag" key={key}>{key}
               <button type="button" aria-label={"Remove " + key} onClick={() => change("refs", draft.refs.filter((k) => k !== key))}><X /></button>
             </div>)}

@@ -32,6 +32,14 @@ class Preview(unittest.TestCase):
         self.assertEqual(app["spec"]["project"], project["metadata"]["name"])
         self.assertEqual(app["spec"]["source"]["targetRevision"], SHA)
         self.assertEqual(app["spec"]["source"]["kustomize"]["images"], IMAGES)
+        patch = json.loads(app["spec"]["source"]["kustomize"]["patches"][0]["patch"])
+        api = patch["spec"]["template"]["spec"]["containers"][0]
+        env = {row["name"]: row["value"] for row in api["env"]}
+        self.assertEqual(api["name"], "api")
+        self.assertEqual(env["ATLAS_PREVIEW"], name)
+        self.assertEqual(env["ATLAS_API_IMAGE"], "b"*64)
+        self.assertEqual(env["ATLAS_WEB_IMAGE"], "a"*64)
+        self.assertNotIn("OTEL_EXPORTER_OTLP_ENDPOINT", env)
 
     @patch.object(preview, "output")
     def test_refuse_unowned_or_redirected_targets(self, output):
@@ -76,6 +84,10 @@ class Preview(unittest.TestCase):
                  "status": {"containerStatuses": [{"ready": True}]}} for image in IMAGES]
         output.return_value = json.dumps({"items": pods})
         self.assertTrue(preview.ready("preview", state, SHA, IMAGES))
+        self.assertFalse(preview.ready("preview", state, SHA, IMAGES, deploying=True))
+        pods[1]["spec"]["containers"][0]["env"] = preview.preview_env("preview", IMAGES)
+        output.return_value = json.dumps({"items": pods})
+        self.assertTrue(preview.ready("preview", state, SHA, IMAGES, deploying=True))
         self.assertFalse(preview.ready("preview", state, "f" * 40, IMAGES))
         self.assertFalse(preview.ready("preview", state, SHA, [IMAGES[0], "atlas-api:new"]))
         pods[1]["status"]["containerStatuses"][0]["ready"] = False

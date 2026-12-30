@@ -48,7 +48,20 @@ def load_images(images):
                    check=True)
 
 
+def preview_env(name, images):
+    # Only the API exports signals. Keep revision identity on traces and logs.
+    env = [{"name": "ATLAS_PREVIEW", "value": name},
+           {"name": "ATLAS_PREVIEW_PORT", "value": os.getenv("ATLAS_DEV_OTLP") or "4318"}]
+    for image in images:
+        component, tag = image.split(":")
+        env.append({"name": component.replace("-", "_").upper() + "_IMAGE", "value": tag})
+    return env
+
+
 def objects(name, url, revision, images):
+    env = preview_env(name, images)
+    patch = {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "api"},
+             "spec": {"template": {"spec": {"containers": [{"name": "api", "env": env}]}}}}
     target = {"server": SERVER, "namespace": name}
     metadata = {"name": name, "labels": {OWNER: name}}
     argo = dict(apiVersion="argoproj.io/v1alpha1", metadata=dict(metadata, namespace="argocd"))
@@ -63,7 +76,7 @@ def objects(name, url, revision, images):
         dict(argo, kind="Application", spec={
             "project": name, "destination": target,
             "source": {"repoURL": url, "targetRevision": revision, "path": ".",
-                       "kustomize": {"images": images}},
+                       "kustomize": {"images": images, "patches": [{"patch": json.dumps(patch)}]}},
             "syncPolicy": {"automated": {"prune": True, "selfHeal": True}},
         }),
     ]
@@ -83,7 +96,7 @@ def owned(kind, name):
     return obj
 
 
-def ready(name, state, revision, images):
+def ready(name, state, revision, images, *, deploying=False):
     sync = state.get("sync", {})
     if (sync.get("revision") != revision or sync.get("status") != "Synced"
             or state.get("health", {}).get("status") != "Healthy"):
@@ -91,10 +104,16 @@ def ready(name, state, revision, images):
     # Argo may still report a prior Healthy result when only image overrides changed.
     pods = json.loads(output("kubectl", "-n", name, "get", "pods",
                              "-l", "app in (web,api)", "-o", "json"))["items"]
-    running = [pod["spec"]["containers"][0]["image"] for pod in pods
+    running = [pod["spec"]["containers"][0] for pod in pods
                if not pod["metadata"].get("deletionTimestamp")
                and any(c.get("ready") for c in pod["status"].get("containerStatuses", []))]
-    return sorted(running) == sorted(images)
+    if sorted(c["image"] for c in running) != sorted(images):
+        return False
+    if deploying:
+        # A port-only change or a new UI can leave the previous API briefly ready.
+        api = next(c for c in running if c["image"].startswith("atlas-api:"))
+        return all(entry in api.get("env", []) for entry in preview_env(name, images))
+    return True
 
 
 def proxy_ready(name):
@@ -125,7 +144,7 @@ def deploy(name, url, revision, images):
     for obj in objects(name, url, revision, images):
         subprocess.run(["kubectl", "apply", "-f", "-"], text=True, input=json.dumps(obj), check=True)
     for _ in range(120):
-        if ready(name, owned("Application", name).get("status", {}), revision, images) and proxy_ready(name):
+        if ready(name, owned("Application", name).get("status", {}), revision, images, deploying=True) and proxy_ready(name):
             return
         time.sleep(2)
     raise SystemExit(f"Preview did not become healthy. Inspect kubectl -n argocd describe application {name}")

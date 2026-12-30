@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -23,6 +25,30 @@ import (
 	tracespb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	"google.golang.org/protobuf/proto"
 )
+
+func TestPreviewTelemetry(t *testing.T) {
+	t.Setenv("ATLAS_PREVIEW", "atlas-preview-abcdef012345")
+	t.Setenv("ATLAS_PREVIEW_PORT", "4318")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	t.Setenv("ATLAS_API_IMAGE", strings.Repeat("a", 64))
+	t.Setenv("ATLAS_WEB_IMAGE", "invalid")
+	if _, err := previewResource(); err == nil || os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" {
+		t.Fatal("invalid identity should disable export")
+	}
+	t.Setenv("ATLAS_WEB_IMAGE", strings.Repeat("b", 64))
+	res, err := previewResource()
+	if err != nil || os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "http://host.docker.internal:4318" {
+		t.Fatalf("preview endpoint unavailable: %v", err)
+	}
+	for key, expected := range map[attribute.Key]string{
+		"service.name": "atlas-preview-api", "service.instance.id": os.Getenv("ATLAS_PREVIEW"),
+		"atlas.api_image": os.Getenv("ATLAS_API_IMAGE"), "atlas.web_image": os.Getenv("ATLAS_WEB_IMAGE"),
+	} {
+		if value, ok := res.Set().Value(key); !ok || value.AsString() != expected {
+			t.Errorf("incorrect preview resource %s", key)
+		}
+	}
+}
 
 func testTelemetry(t *testing.T, endpoint string) *telemetry {
 	t.Helper()

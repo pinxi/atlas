@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,7 +60,28 @@ type telemetry struct {
 }
 type telemetryKey struct{}
 
+// Older API builds ignore preview settings rather than sending unlabeled signals.
+func previewResource() (*resource.Resource, error) {
+	name := os.Getenv("ATLAS_PREVIEW")
+	if name == "" {
+		return resource.NewSchemaless(attribute.String("service.name", service)), nil
+	}
+	port, err := strconv.ParseUint(os.Getenv("ATLAS_PREVIEW_PORT"), 10, 16)
+	api, web := os.Getenv("ATLAS_API_IMAGE"), os.Getenv("ATLAS_WEB_IMAGE")
+	image := regexp.MustCompile("^[a-f0-9]{64}$")
+	if err != nil || port == 0 || !regexp.MustCompile("^atlas-preview-[a-f0-9]{12}$").MatchString(name) || !image.MatchString(api) || !image.MatchString(web) {
+		return nil, errors.New("invalid preview identity or collector port")
+	}
+	return resource.NewSchemaless(attribute.String("service.name", "atlas-preview-api"),
+		attribute.String("service.instance.id", name), attribute.String("atlas.api_image", api),
+		attribute.String("atlas.web_image", web)), os.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://host.docker.internal:"+strconv.Itoa(int(port)))
+}
+
 func newTelemetry(ctx context.Context) (*telemetry, error) {
+	res, err := previewResource()
+	if err != nil {
+		return nil, err
+	}
 	endpoint := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
 	if endpoint == "" || strings.EqualFold(os.Getenv("OTEL_SDK_DISABLED"), "true") {
 		return nil, nil
@@ -68,7 +90,6 @@ func newTelemetry(ctx context.Context) (*telemetry, error) {
 	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("expected an HTTP(S) OTLP base URL without credentials, query or fragment")
 	}
-	res := resource.NewSchemaless(attribute.String("service.name", service))
 	te, err := otlptracehttp.New(ctx, otlptracehttp.WithTimeout(exportTimeout))
 	if err != nil {
 		return nil, err
