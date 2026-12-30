@@ -66,7 +66,8 @@ if sys.argv[1:] == ["--help"]:
     flags = ["-p", "--output-format", "--verbose", "--forward-subagent-text", "--system-prompt",
              "--agents", "--tools", "--allowedTools", "--strict-mcp-config", "--mcp-config",
              "--permission-mode", "--setting-sources", "--disable-slash-commands",
-             "--json-schema", "--model", "--effort", "--resume", "--session-id"]
+             "--json-schema", "--model", "--effort", "--resume", "--session-id", "--settings",
+             "--append-system-prompt"]
     sys.exit(print("\n".join(f for f in flags if f != plan.get("help_missing"))))
 if sys.argv[1:] == ["auth", "status"]:
     (here / "auth-env.json").write_text(json.dumps(dict(os.environ)))
@@ -89,7 +90,13 @@ if plan.get("child"):
 (here / "seen.json").write_text(json.dumps({
     "argv": sys.argv[1:], "env": dict(os.environ), "cwd": os.getcwd(),
     "files": os.listdir("."), "stdin": sys.stdin.read(), "group": os.getpgrp()}))
-Path("scratch.txt").write_text("written in the run directory")
+if "edit" not in plan:
+    Path("scratch.txt").write_text("written in the run directory")
+for name, content in plan.get("edit", {}).items():
+    Path(name).parent.mkdir(parents=True, exist_ok=True)
+    Path(name).write_text(content)
+for name, target in plan.get("link", {}).items():
+    os.symlink(target, name)
 resuming = "--resume" in sys.argv
 session = sys.argv[-1]
 # Like the CLI, a session is found by its ID and the directory it ran in.
@@ -2163,6 +2170,361 @@ class OlderAtlas(Case):
         self.assertEqual(self.helper.status()["workReason"], "")
 
 
+DOCKER = r'''
+import json, os, sys, time
+from pathlib import Path
+here = Path(__file__).parent
+with open(here / "docker.jsonl", "a") as f:
+    f.write(json.dumps({"argv": sys.argv[1:], "env": dict(os.environ)}) + "\n")
+plan = json.loads((here / "docker.json").read_text()) if (here / "docker.json").exists() else {}
+if "port" in sys.argv:
+    print("127.0.0.1:45678")
+if "run" in sys.argv and plan.get("hang"):
+    time.sleep(60)
+if "run" in sys.argv and plan.get("fail"):
+    sys.exit(print("src/a.ts(1,1): error \x1b[31mTS1\x1b[0m") or 2)
+'''
+
+
+class CodeChange(Case):
+    """Code changes, on a throwaway repository with a stand-in for Docker."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.directory / "repo"
+        shutil.copytree(chat.ROOT / ".ai", self.repo / ".ai", ignore=shutil.ignore_patterns("evaluations"))
+        for name, text in {"compose.yaml": "services: {}\n", "web/a.ts": "one\n", "api/a.go": "a\n",
+                           "notes.txt": "n\n", ".gitignore": "node_modules/\n"}.items():
+            (self.repo / name).parent.mkdir(exist_ok=True)
+            (self.repo / name).write_text(text)
+        (self.directory / ".gitconfig").write_text("[user]\nname = Test\nemail = test@example.test\n")
+        self.git("init", "-q", "-b", "main")
+        self.save("Start")
+        docker = self.directory / "docker"
+        docker.write_text(f"#!{sys.executable}\n{DOCKER}")
+        docker.chmod(0o700)
+        self.atlas.post_work(dict(requestId="make-task", kind="task", expected=0, item={
+            "title": "Say two", "team": "Development", "criteria": "It says two"}))
+        self.start(root=self.repo)
+
+    def git(self, *args, check=True, cwd=None):
+        return subprocess.run(["git", *args], cwd=cwd or self.repo, check=check, text=True, capture_output=True,
+                              env={**self.environ, "GIT_CONFIG_NOSYSTEM": "1"}).stdout.strip()
+
+    def save(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-qm", message)
+        return self.git("rev-parse", "HEAD")
+
+    def editing(self, edit, **plan):
+        self.plan({"edit": edit, "init": {"tools": sorted({"StructuredOutput", *chat.CHANGE_TOOLS,
+                                                           *chat.MCP_TOOLS, chat.RUN_CHECKS})},
+                   "events": [use("e1", "Edit", {"file_path": next(iter(edit), "a")}), {
+                       "type": "result", "subtype": "success", "is_error": False, "structured_output": {
+                           "summary": "It says two", "done": ["Changed a"], "unfinished": []}}], **plan})
+
+    def change(self, edit, request="Say two", scope="T-1", **plan):
+        self.editing(edit, **plan)
+        return self.events(scope=scope, question=request, mode="change")
+
+    def call(self, method, path, body=None):
+        connection = HTTPConnection("127.0.0.1", self.port, timeout=30)
+        connection.request(method, path, body and json.dumps(body), self.headers(Host=None))
+        response = connection.getresponse()
+        result = response.status, json.loads(response.read())
+        connection.close()
+        return result
+
+    def shown(self, task="T-1"):
+        return self.call("GET", f"/changes/{task}")[1]["change"]
+
+    def act(self, action, commit=None, task="T-1"):
+        commit = self.shown(task)["commit"] if commit is None else commit
+        status, answer = self.call("POST", f"/changes/{task}/{action}", {"commit": commit})
+        if status == 200:
+            self.until(lambda: not self.shown(task)["busy"])
+            return self.shown(task)
+        return status, answer["error"]
+
+    def docker(self, plan=None):
+        if plan is not None:
+            (self.directory / "docker.json").write_text(json.dumps(plan))
+        try:
+            return [json.loads(line) for line in (self.directory / "docker.jsonl").read_text().splitlines()]
+        except FileNotFoundError:
+            return []
+
+    def test_a_change_waits_on_its_own_branch(self):
+        base = self.git("rev-parse", "main")
+        events = self.change({"web/a.ts": "two\n", "notes.txt": "m\n"})
+        self.assertEqual(events[-1]["status"], "Finished")
+        self.assertIn("Editing web/a.ts", [e.get("text") for e in events])
+        outcome, = [e for e in events if e["type"] == "outcome"]
+        self.assertEqual((outcome["summary"], outcome["done"]), ("It says two", ["Changed a"]))
+        change = [e for e in events if e["type"] == "change"][-1]["change"]
+        self.assertEqual(change, self.shown())
+        self.assertTrue(change["canApprove"], change)
+        self.assertEqual([(f["path"], f["added"], f["removed"]) for f in change["files"]],
+                         [("notes.txt", 1, 1), ("web/a.ts", 1, 1)])
+        self.assertEqual([(c["name"], c["status"]) for c in change["checks"]], [("Web", "Passed")])
+        self.assertEqual(change["unchecked"], ["notes.txt"])
+        self.assertEqual((self.git("rev-parse", "main"), self.git("status", "--porcelain")), (base, ""))
+        self.assertEqual((self.repo / "web/a.ts").read_text(), "one\n")
+        self.assertEqual(self.git("log", "-1", "--format=%s", "chat-T-1"), "T-1: Say two")
+        run = self.atlas.runs["RUN-1"]
+        self.assertEqual((run["agent"], run["status"], run["workedOn"]),
+                         ("atlas_engineer", "Finished", [{"id": "T-1", "version": 1}]))
+        self.assertEqual((self.atlas.items["T-1"]["status"], self.atlas.items["T-1"]["owner"]),
+                         ("In progress", "atlas_engineer"))
+        seen = self.read("seen")
+        self.assertEqual(seen["cwd"], change["path"])
+        packet = json.loads(seen["stdin"])
+        self.assertEqual((packet["request"], packet["task"]["id"]), ("Say two", "T-1"))
+
+    def test_the_command_confines_the_agent(self):
+        self.change({"web/a.ts": "two\n"})
+        seen = self.read("seen")
+        argv = seen["argv"]
+        value = lambda flag: argv[argv.index(flag) + 1]
+        settings = json.loads(value("--settings"))
+        box = settings["sandbox"]
+        self.assertEqual((box["enabled"], box["failIfUnavailable"], box["allowUnsandboxedCommands"],
+                          box["excludedCommands"], box["network"]["allowedDomains"],
+                          box["network"]["allowAllUnixSockets"], box["network"]["allowLocalBinding"]),
+                         (True, True, False, [], [], False, False))
+        code, folder = seen["cwd"], str(Path(seen["cwd"]).parent)
+        self.assertEqual(box["filesystem"]["allowWrite"], [folder + "/tmp"])
+        for path in (str(self.repo), str(self.repo / ".git")):
+            self.assertIn(path, box["filesystem"]["denyWrite"])
+        self.assertIn(str(self.directory), box["filesystem"]["denyRead"])
+        self.assertEqual(settings["permissions"]["allow"], [
+            f"Edit(/{code}/**)", f"Edit(/{folder}/tmp/**)", f"Read(/{code}/**)", f"Read(/{folder}/tmp/**)"])
+        self.assertEqual((value("--permission-mode"), value("--setting-sources"), value("--tools")),
+                         ("dontAsk", "", "Bash,Edit,Glob,Grep,Read,Write"))
+        self.assertNotIn("Say two", " ".join(argv))
+        self.assertEqual(seen["env"]["CLAUDE_CODE_TMPDIR"], folder + "/tmp")
+        self.assertNotIn("Bash", value("--allowedTools"))
+
+    def test_other_tools_end_the_run_and_keep_the_work(self):
+        for block in ("Agent", "WebFetch", "mcp__other__x"):
+            events = self.change({"web/a.ts": block}, events=[use("x", block, {})])
+            self.assertEqual((events[-1]["status"], events[-1]["result"][:24]), ("Failed", "Unexpected tool activity"))
+            self.assertEqual(self.git("show", "chat-T-1:web/a.ts"), block)
+
+    def test_approve_moves_main_to_exactly_what_was_shown(self):
+        (self.repo / "notes.txt").write_text("my own edit\n")
+        self.change({"web/a.ts": "two\n"})
+        change = self.shown()
+        self.assertEqual(self.act("approve", "a" * 40)[0], 409)
+        self.assertEqual(self.act("approve", ""), (409, "The change moved since it was shown. Review it again"))
+        done = self.act("approve", change["commit"])
+        self.assertEqual((done["state"], done["mergedAs"], done["error"]), ("merged", change["commit"], ""))
+        self.assertEqual(self.git("rev-parse", "main"), change["commit"])
+        self.assertEqual((self.repo / "web/a.ts").read_text(), "two\n")
+        self.assertEqual((self.repo / "notes.txt").read_text(), "my own edit\n")
+        self.assertFalse(Path(change["path"]).exists())
+        self.assertEqual(self.git("branch", "--list", "chat-*"), "")
+        task = self.atlas.items["T-1"]
+        self.assertEqual(task["status"], "Verification")
+        self.assertIn(f"on local main as {change['commit']}. Not pushed. Last run RUN-1. Checks: Web passed.",
+                      task["evidence"])
+        self.assertEqual(self.act("approve", change["commit"])[0], 409)
+        # The next request starts a new change.
+        self.change({"web/a.ts": "three\n"})
+        self.assertEqual((self.shown()["state"], self.shown()["base"]), ("open", change["commit"]))
+
+    def test_nothing_ever_pushes(self):
+        remote = self.directory / "remote.git"
+        self.git("init", "-q", "--bare", str(remote))
+        self.git("remote", "add", "origin", str(remote))
+        self.git("push", "-q", "origin", "main")
+        before = self.git("ls-remote", "origin")
+        self.change({"web/a.ts": "two\n"})
+        self.assertEqual(self.act("approve")["state"], "merged")
+        self.assertEqual(self.git("ls-remote", "origin"), before)
+
+    def test_reject_keeps_the_branch_and_main(self):
+        base = self.git("rev-parse", "main")
+        self.change({"web/a.ts": "two\n"})
+        path = Path(self.shown()["path"])
+        (path / "web/late.ts").write_text("left over\n")
+        done = self.act("reject")
+        self.assertEqual((done["state"], done["error"], path.exists()), ("rejected", "", False))
+        self.assertEqual(self.git("rev-parse", "main"), base)
+        self.assertEqual(self.git("show", "chat-T-1:web/late.ts"), "left over")
+        self.change({"web/a.ts": "three\n"})
+        self.assertEqual(self.shown()["branch"], "chat-T-1-2")
+
+    def test_stop_keeps_the_work_and_continue_goes_on(self):
+        self.editing({"web/a.ts": "half\n"}, events=[], after="hang")
+        connection, response = self.ask(scope="T-1", mode="change")
+        self.wait_for("pids")
+        self.assertTrue(self.shown()["running"])
+        self.assertEqual(self.act("reject", "")[0], 409)
+        _, again = self.ask(scope="T-1", mode="change", chat_id="chat-0002")
+        self.assertEqual(again.status, 409)
+        self.assertEqual(self.stop("RUN-1")[1]["status"], "Stopped")
+        response.read()
+        self.assertTrue(gone(self.read("pids")))
+        self.assertEqual(self.git("show", "chat-T-1:web/a.ts"), "half")
+        self.assertEqual([c["status"] for c in self.shown()["checks"]], ["Not run"])
+        self.change({"web/a.ts": "whole\n"})
+        self.assertEqual(json.loads(self.read("seen")["stdin"])["changedSoFar"], ["web/a.ts"])
+        self.assertEqual(self.atlas.runs["RUN-2"]["continuesRunId"], "RUN-1")
+        self.assertEqual(self.git("rev-list", "--count", "main..chat-T-1"), "2")
+        session = self.atlas.runs["RUN-2"]["sessionRef"]
+        self.change({"web/a.ts": "more\n"})
+        self.assertEqual(self.read("seen")["argv"][-2:], ["--resume", session])
+
+    def test_a_closed_page_does_not_stop_a_change(self):
+        self.editing({"web/a.ts": "two\n"}, events=[], after="hang")
+        connection, response = self.ask(scope="T-1", mode="change")
+        self.wait_for("pids")
+        response.close()
+        connection.close()
+        time.sleep(1.5)
+        self.assertEqual((self.shown()["running"], self.shown()["runId"]), (True, "RUN-1"))
+        self.assertEqual(self.stop("RUN-1")[1]["status"], "Stopped")
+
+    def test_stop_during_checks(self):
+        self.docker({"hang": True})
+        self.editing({"web/a.ts": "two\n"})
+        _, response = self.ask(scope="T-1", mode="change")
+        self.until(lambda: any("run" in d["argv"] for d in self.docker()))
+        self.assertEqual(self.stop("RUN-1")[0], 200)
+        response.read()
+        self.assertEqual([(c["status"], c["detail"]) for c in self.shown()["checks"]], [("Not run", "Stopped")])
+
+    def test_edits_left_by_a_killed_helper(self):
+        self.change({"web/a.ts": "two\n"})
+        change = self.shown()
+        self.end_helper(clean=False)
+        (Path(change["path"]) / "web/b.ts").write_text("lost?\n")
+        self.restart(root=self.repo)
+        self.until(lambda: not self.shown()["busy"])
+        shown = self.shown()
+        self.assertEqual((shown["unsaved"], shown["canApprove"], shown["commit"]), (True, False, change["commit"]))
+        self.assertEqual(self.act("approve")[0], 409)
+        self.change({"web/a.ts": "three\n"})
+        self.assertEqual(self.git("show", "chat-T-1:web/b.ts"), "lost?")
+
+    def test_newer_main_must_be_brought_in_and_checked_first(self):
+        self.change({"web/a.ts": "two\n"})
+        (self.repo / "api/a.go").write_text("b\n")
+        newer = self.save("Newer")
+        shown = self.shown()
+        self.assertEqual((shown["behind"], shown["canApprove"]), (1, False))
+        self.assertEqual(self.act("approve")[0], 409)
+        self.assertEqual(self.git("rev-parse", "main"), newer)
+        updated = self.act("update")
+        self.assertEqual((updated["behind"], updated["canApprove"], updated["checks"][0]["status"]),
+                         (0, True, "Passed"))
+        self.assertNotEqual(updated["commit"], shown["commit"])
+        self.assertEqual([f["path"] for f in updated["files"]], ["web/a.ts"])
+        self.assertEqual(self.act("approve", shown["commit"])[0], 409)
+        self.assertEqual(self.act("approve")["state"], "merged")
+
+    def test_conflicts_go_to_the_agent(self):
+        self.change({"web/a.ts": "two\n"})
+        (self.repo / "web/a.ts").write_text("zwei\n")
+        self.save("Newer")
+        shown = self.act("update")
+        self.assertEqual((shown["conflicts"], shown["unsaved"], shown["canApprove"]), (["web/a.ts"], False, False))
+        # Markers left in place are not committed.
+        events = self.change({"notes.txt": "m\n"})
+        self.assertEqual(json.loads(self.read("seen")["stdin"])["conflicts"], ["web/a.ts"])
+        self.assertIn("Conflicts are left to resolve", events[-1]["result"])
+        self.assertEqual((self.shown()["unsaved"], self.shown()["canApprove"]), (True, False))
+        self.change({"web/a.ts": "two and zwei\n"})
+        self.assertTrue(self.shown()["canApprove"], self.shown())
+        self.assertEqual(self.act("approve")["state"], "merged")
+
+    def test_failed_checks_are_shown_as_text(self):
+        self.docker({"fail": True})
+        self.change({"web/a.ts": "two\n", "api/a.go": "b\n"})
+        self.assertEqual(self.shown()["checks"], [
+            {"name": name, "status": "Failed", "detail": "src/a.ts(1,1): error TS1"} for name in ("Web", "API")])
+
+    def test_docker_uses_the_stack_definition_from_main(self):
+        self.change({"web/a.ts": "two\n", "compose.yaml": "services: {evil: {}}\n", ".env": "COMPOSE_FILE=x\n"})
+        self.act("preview")
+        self.assertEqual(self.shown()["preview"]["url"], "http://127.0.0.1:45678")
+        calls = [d for d in self.docker() if d["argv"][0] == "compose"]
+        for call in calls:
+            argv = call["argv"]
+            self.assertRegex(argv[argv.index("-p") + 1], r"^atlas-chat-t-1-[0-9a-f]{8}$")
+            self.assertEqual(argv[argv.index("--env-file") + 1], "/dev/null")
+            self.assertEqual(Path(argv[argv.index("-f") + 1]).read_text().strip(), "services: {}")
+            self.assertNotIn("ANTHROPIC_API_KEY", call["env"])
+        self.act("preview-stop")
+        self.assertEqual((self.shown()["preview"]["url"], self.docker()[-1]["argv"][-4:]),
+                         ("", ["down", "--volumes", "--rmi", "local"]))
+
+    def test_the_copy_cannot_point_git_or_docker_elsewhere(self):
+        outside = self.directory / "outside"
+        outside.mkdir()
+        base = self.git("rev-parse", "main")
+        for number, (edit, link, message) in enumerate((
+                ({"sub/.git/config": "[core]\nfsmonitor = touch /tmp/x\n"}, {}, "Unexpected Git repository"),
+                ({"notes.txt": "x"}, {"out": str(outside)}, "A link leaves the copy")), 2):
+            self.atlas.post_work(dict(requestId=f"make-{number}", kind="task", expected=0,
+                                      item={"title": "Other", "team": "Development"}))
+            events = self.change(edit, scope=f"T-{number}", link=link)
+            self.assertIn(message, events[-1]["result"])
+            self.assertFalse(self.shown(f"T-{number}")["canApprove"])
+            self.assertEqual(self.git("rev-parse", f"chat-T-{number}"), base)
+            self.assertFalse([d for d in self.docker() if "run" in d["argv"] or "up" in d["argv"]])
+
+    def test_a_rewritten_git_pointer_is_not_followed(self):
+        self.change({"web/a.ts": "two\n", ".git": "gitdir: /nowhere\n"})
+        self.assertEqual(self.git("show", "chat-T-1:web/a.ts"), "two")
+
+    def test_what_can_change_code(self):
+        def refused(status, **request):
+            _, response = self.ask(**{"scope": "T-1", "mode": "change", **request})
+            self.assertEqual(response.status, status, response.read())
+
+        refused(400, scope="Application/risk")
+        refused(400, mode="ask")
+        self.atlas.items["T-1"]["status"] = "Done"
+        refused(409)
+        self.assertEqual(self.call("GET", "/changes/T-1")[1], {"change": None, "canStart": False, "reason": "T-1 is Done"})
+        self.atlas.items["T-1"].update(status="Backlog", team="Architecture")
+        refused(409)
+        self.assertEqual(self.git("branch", "--list", "chat-*"), "")
+        self.assertEqual(self.call("GET", "/changes/T-9")[0], 404)
+        self.assertEqual(self.call("POST", "/changes/T-1/push", {"commit": ""})[0], 404)
+        self.assertEqual(self.call("POST", "/changes/T-1/approve", {"commit": "main"})[0], 400)
+
+    def test_a_question_never_changes_code(self):
+        self.plan(proposing({"kind": "task", "title": "x", "criteria": "y"}))
+        self.events(scope="T-1", question="Change the code now")
+        self.assertIsNone(self.shown())
+        self.assertEqual(self.git("worktree", "list").count("\n"), 0)
+
+    def test_approval_waits_for_the_shared_lock_and_a_clean_path(self):
+        import fcntl
+        self.change({"web/a.ts": "two\n"})
+        base = self.git("rev-parse", "main")
+        with open(self.repo / ".git/atlas-integrate.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertIn("being merged", self.act("approve")["error"])
+        (self.repo / "web/a.ts").write_text("my own edit\n")
+        self.assertIn("Main was not changed", self.act("approve")["error"])
+        self.assertEqual((self.git("rev-parse", "main"), (self.repo / "web/a.ts").read_text()), (base, "my own edit\n"))
+        self.assertEqual(self.shown()["state"], "open")
+
+    def test_closing_removes_the_preview_and_keeps_the_change(self):
+        self.change({"web/a.ts": "two\n"})
+        self.act("preview")
+        commit = self.shown()["commit"]
+        self.end_helper()
+        self.assertIn("down", self.docker()[-1]["argv"])
+        self.restart(root=self.repo)
+        self.assertEqual((self.shown()["commit"], self.shown()["preview"]["url"], self.shown()["canApprove"]),
+                         (commit, "", True))
+
+
 class HelperKilled(Case):
     def test_sigkill_of_the_helper_leaves_nothing(self):
         self.plan({**HANG, "child": "group"})
@@ -2330,7 +2692,8 @@ class Tools(Case):
                       catalog.trace_relationships("Product/a", "out")["edges"]):
             self.assertEqual([e.get("derived") for e in edges], [True, None])
         texts = chat.prompts(chat.ROOT)
-        for role, prompt in texts.items():
+        for role in ("orchestrator", *chat.SPECIALISTS):
+            prompt = texts[role]
             self.assertIn("declared or derived", prompt, role)
             self.assertIn("result is truncated", prompt, role)
 
@@ -2421,8 +2784,8 @@ class InstalledClaude(Case):
         self.assertTrue(stream.missing)
 
 
-def parallel():
-    """Each test has its own directory and random ports. Tests that patch the module run last."""
+def parallel(names):
+    """Run every test, or those whose ID contains one of the names. Each test has its own directory and random ports. Tests that patch the module run last."""
     def flatten(suite):
         for test in suite:
             yield from flatten(test) if isinstance(test, unittest.TestSuite) else [test]
@@ -2433,6 +2796,7 @@ def parallel():
         return result, output.getvalue()
 
     tests = list(flatten(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])))
+    tests = [t for t in tests if not names or any(name in t.id() for name in names)]
     started = time.monotonic()
     with ThreadPoolExecutor(8) as pool:
         results = list(pool.map(run, [t for t in tests if not getattr(t, "serial", False)]))
@@ -2446,4 +2810,4 @@ def parallel():
 
 
 if __name__ == "__main__":
-    sys.exit(parallel())
+    sys.exit(parallel(sys.argv[1:]))
