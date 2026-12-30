@@ -89,6 +89,14 @@ func TestDecisionHTTPRegression(t *testing.T) {
 	if seq < 2 || len(list(first["history"])) != seq || len(list(first["examples"])) == 0 || len(list(first["schema"])) != len(decisionRules) {
 		t.Fatal("Explorer lost seed history, examples or relationship rules")
 	}
+	const evidencePath = "/api/decisions/evidence?subject=Application%2Forders%23ledger"
+	call("/api/decisions/evidence", nil, 400)
+	call(evidencePath, doc{}, 405)
+	call(evidencePath+"&sequence=1", nil, 409)
+	evidence := call(fmt.Sprintf("%s&sequence=%d", evidencePath, seq), nil, 200)
+	if evidence["sequence"] != first["sequence"] || !strings.Contains(string(raw(evidence["current"])), "Product/amazon-aurora") {
+		t.Fatal("Expected read-only Orders Ledger evidence at the Explorer sequence")
+	}
 	const orders = "Application/orders"
 	filtered := call("/api/decisions/catalog?kind=Application&q=Application%2Forders", nil, 200)
 	records := list(filtered["records"])
