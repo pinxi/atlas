@@ -61,7 +61,14 @@
 }
 .chat-card { padding: 11px 14px; background: white; border: 1px solid var(--line); border-radius: 9px; }
 .chat .chat-summary { color: var(--ink); white-space: pre-line; }
-.chat small.chat-unsupported { color: #a63e22; font-weight: 600; }
+.chat .chat-unsupported { color: #a63e22; font-weight: 600; }
+.chat-panel { margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.chat-panel summary { padding: 6px 10px; border-radius: 6px; font-size: 12px; color: var(--dim); cursor: pointer; }
+.chat-panel summary:hover { background: #f4f8ff; }
+.chat-panel summary strong { color: var(--ink); }
+.chat-panel summary span { margin-left: 8px; }
+.chat-panel > div { padding: 2px 10px 6px; border-top: 1px solid var(--line); }
+.chat .chat-read { margin-top: 8px; }
 .chat-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .chat-row > .work-state { margin-left: auto; }
 .chat-row button { font-size: 12px; padding: 5px 10px; }

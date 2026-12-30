@@ -276,7 +276,7 @@ function EvidenceSave({ entry, item, chat, work }: { entry: Entry; item: Work; c
       )}
       {(state === "changed" || state === "failed") && <p className="work-warning"><CircleAlert />{text}</p>}
       <small>{state === "saved" ? "Added" : "Adds this"} to the evidence on {item.id}. {state !== "saved" && "The status does not change."}</small>
-      <blockquote>{added}</blockquote>
+      <Panel name={state === "saved" ? "Text added" : "Text to add"}><blockquote>{added}</blockquote></Panel>
       {state === "saved" && objectives.map((o) => (
         <UseVersion key={o.id} chat={chat} objective={o} task={item} needed={version!} label={"Share with " + o.id}>
           {o.id}'s other chats don't see this yet.
@@ -286,33 +286,54 @@ function EvidenceSave({ entry, item, chat, work }: { entry: Entry; item: Work; c
   );
 }
 
+/** One closed line with a count. A warning stays on that line, so closing the panel never hides it. */
+function Panel({ name, count, warning, open, children }: {
+  name: string; count?: string; warning?: string; open?: boolean; children: ReactNode;
+}) {
+  return (
+    <details className="chat-panel" open={open}>
+      <summary><strong>{name}</strong>{count && <span>{count}</span>}
+        {warning && <span className="chat-unsupported">{warning}</span>}</summary>
+      <div>{children}</div>
+    </details>
+  );
+}
+
 function AnswerCard({ entry, item, chat, work }: { entry: Entry; item?: Work; chat: string; work?: Workspace }) {
   const answer = entry.answer!;
   const read = item && rootRun(entry)?.workedOn.find((w) => w.id === item.id)?.version;
+  const unsupported = answer.known.filter((fact) => fact.basis !== "work" && !(fact.supported && fact.refs.length)).length;
+  // Said once when it holds for every fact.
+  const allSaved = answer.known.length > 1 && answer.known.every((fact) => fact.basis === "work");
+  const saved = <small>From saved work, not checked in the catalog.</small>;
   return (
     <div className="chat-card" role="group" aria-label="Answer">
       {answer.summary && <p className="chat-summary">{answer.summary}</p>}
-      <h3>Known</h3>
-      {answer.known.length ? (
-        <ul>
-          {answer.known.map((fact, i) => (
-            <li key={i}>
-              {fact.text}
-              {fact.supported && fact.refs.length ? (
-                <small>{fact.refs.map((ref, j) => (
-                  <span key={ref}>{j > 0 && ", "}{known(ref) || workId.test(ref) ? <a href={path(ref)}>{nameOf(ref)}</a> : ref}</span>
-                ))}</small>
-              ) : fact.basis !== "work" && <small className="chat-unsupported">Unsupported. No {item ? "work item or " : ""}catalog record backs this.</small>}
-              {fact.basis === "work" && <small>From saved work, not checked in the catalog.</small>}
-            </li>
-          ))}
-        </ul>
-      ) : <p>No facts were returned.</p>}
-      <h3>Unknown</h3>
-      {answer.unknown.length ? <ul>{answer.unknown.map((gap, i) => <li key={i}>{gap}</li>)}</ul>
-        : <p>No unknowns were listed.</p>}
-      {item && read && <small>Read {item.id} at v{read}{read !== item.version && ". It is now v" + item.version}</small>}
-      <small>
+      <Panel name="Known" count={answer.known.length ? counted(answer.known.length, "fact") : "None returned"}
+        warning={unsupported ? unsupported + " unsupported" : ""} open={!answer.summary}>
+        {allSaved && saved}
+        {answer.known.length ? (
+          <ul>
+            {answer.known.map((fact, i) => (
+              <li key={i}>
+                {fact.text}
+                {fact.supported && fact.refs.length ? (
+                  <small>{fact.refs.map((ref, j) => (
+                    <span key={ref}>{j > 0 && ", "}{known(ref) || workId.test(ref) ? <a href={path(ref)}>{nameOf(ref)}</a> : ref}</span>
+                  ))}</small>
+                ) : fact.basis !== "work" && <small className="chat-unsupported">Unsupported. No {item ? "work item or " : ""}catalog record backs this.</small>}
+                {fact.basis === "work" && !allSaved && saved}
+              </li>
+            ))}
+          </ul>
+        ) : <p>No facts were returned.</p>}
+      </Panel>
+      <Panel name="Unknown" count={answer.unknown.length ? counted(answer.unknown.length, "gap") : "None listed"} open={!answer.summary}>
+        {answer.unknown.length ? <ul>{answer.unknown.map((gap, i) => <li key={i}>{gap}</li>)}</ul>
+          : <p>No unknowns were listed.</p>}
+      </Panel>
+      <small className="chat-read">
+        {item && read && "Read " + item.id + " at v" + read + (read !== item.version ? ". It is now v" + item.version : "") + " · "}
         Catalog sequence {answer.sequence}
         {answer.sequence !== decisionData.sequence && ". This page shows sequence " + decisionData.sequence}
       </small>
