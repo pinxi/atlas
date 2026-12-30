@@ -248,6 +248,84 @@ function fakeHelper() {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ state, server, port: server.address().port })));
 }
 
+async function checkBacklog(browser) {
+  const page = await browser.newPage({ viewport: { width: 1380, height: 910 }, hasTouch: true });
+  page.setDefaultTimeout(5000);
+  const atlas = fakeAtlas();
+  const writes = [];
+  await page.route("**/*", (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    writes.push(route.request().url());
+    return route.abort();
+  });
+  await atlas.install(page);
+  const blocked = { status: "Blocked", priority: "High", owner: "test_owner" };
+  atlas.add("task", { ...blocked, title: "Journal" });
+  atlas.add("task", { ...blocked, title: "Archive", owner: "another" });
+  atlas.add("task", { ...blocked, title: "Journal", team: "Architecture" });
+  atlas.add("task", { ...blocked, title: "Journal", priority: "Normal" });
+  atlas.add("task", { ...blocked, title: "Journal", status: "Done" });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const chat = page.locator(".chat");
+  const field = chat.getByRole("textbox", { name: "Filter backlog" });
+  const rows = page.locator(".work-row");
+  const ids = () => rows.evaluateAll((list) => list.map((a) => a.hash));
+  const shot = async (name) => {
+    if (!shots) return;
+    mkdirSync(shots, { recursive: true });
+    await page.screenshot({ path: shots + "/backlog-" + name + ".png" });
+  };
+  await page.goto(base + "/#tasks/backlog");
+  await page.getByLabel("Search work").fill("Journal");
+  for (const [key, value] of Object.entries({ ...blocked, team: "Development" }))
+    await page.getByLabel("Filter by " + key).selectOption(value);
+  await expect(rows).toHaveCount(1);
+  const manual = await ids();
+  await page.getByLabel("Search work").fill("");
+  await page.getByLabel("Filter by owner").selectOption("");
+  await button("Open chat").press("Enter");
+  await expect(field).toBeFocused();
+  const request = "Show blocked high-priority Development tasks";
+  await field.fill(request);
+  await field.press("Enter");
+  await expect(chat).toContainText("Proposed · 2 tasks");
+  await field.press("Tab");
+  await expect(button("Preview filters")).toBeFocused();
+  expect(await button("Preview filters").evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+  await shot("wide");
+  await chat.getByLabel("Proposed team").selectOption("Architecture");
+  await button("Cancel").press("Enter");
+  await expect(field).toBeFocused();
+  await expect(rows).toHaveCount(2);
+  await field.fill(request + " owned by test_owner about Journal");
+  await field.press("Enter");
+  await expect(chat).toContainText("Proposed · 1 task");
+  await expect(rows).toHaveCount(2);
+  await button("Apply filters").press("Enter");
+  await expect(chat).toContainText("Applied · 1 task");
+  expect(await ids()).toEqual(manual);
+  await field.fill("Delete tasks");
+  await field.press("Enter");
+  await expect(chat.getByRole("alert")).toContainText("unchanged");
+  expect(await ids()).toEqual(manual);
+  await button("Undo").press("Enter");
+  await expect(rows).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(request).tap();
+  await chat.getByLabel("Proposed text").fill("unmatched".repeat(30));
+  await expect(chat).toContainText("No matches");
+  expect(await chat.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await shot("narrow");
+  await button("Apply filters").tap();
+  await field.press("Escape");
+  await expect(button("Open chat")).toBeFocused();
+  await expect(page.locator(".work-empty")).toContainText("No matching work");
+  await button("Undo filters").tap();
+  await expect(rows).toHaveCount(2);
+  expect([...writes, ...atlas.posts]).toEqual([]);
+  await page.close();
+}
+
 // Creating, opening and recording work.
 async function checkWork(browser) {
   const { state, server, port } = await fakeHelper();
@@ -336,11 +414,10 @@ async function checkWork(browser) {
       await expect(view).not.toContainText("Unable to load runs");
     }
 
-    // Task lists have nothing to ask about.
+    // The backlog chat filters the list locally.
     await page.goto(base + "/#chat=" + port + "." + token);
     await page.goto(base + "/#tasks/backlog");
-    await expect(chat).toContainText("Open a task or objective to ask about it.");
-    await expect(field).toHaveCount(0);
+    await expect(chat.getByRole("textbox", { name: "Filter backlog" })).toBeVisible();
 
     // Opening a task from the list starts a chat on it.
     await view.locator(".work-row").filter({ hasText: "Confirm the callers" }).click();
@@ -1203,6 +1280,9 @@ async function checkChanges(browser) {
   const { state, server, port } = await fakeHelper();
   const browser = await chromium.launch();
   try {
+    await checkBacklog(browser);
+    console.log("Backlog chat check passed");
+    if (process.env.BACKLOG_ONLY) return;
     const page = await browser.newPage({ viewport: { width: 1380, height: 910 } });
     page.setDefaultTimeout(8000);
     const problems = [];

@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { BacklogChat, type Filters } from "./BacklogChat";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AlertCircle, ArrowRight, ArrowUpRight, ChevronRight, ListChecks, PanelLeft, Pencil,
@@ -70,50 +72,69 @@ function TaskRow({ item, objective, data }: { item: Work; objective?: Work; data
   );
 }
 
-function WorkList({ data, backlog }: { data: Workspace; backlog: boolean }) {
+function WorkList({ data, backlog, filterPanel }: { data: Workspace; backlog: boolean; filterPanel: HTMLDivElement | null }) {
   const clear = { query: "", team: "", owner: "", priority: "", status: "" };
   const [filters, setFilters] = useState<typeof clear>(() => ({
     ...clear, status: backlog ? "" : "Active", ...history.state?.workFilters,
   }));
+  const [undo, setUndo] = useState<Filters>();
   function change(patch: Partial<typeof clear>) {
     const next = { ...filters, ...patch };
-    setFilters(next);
     history.replaceState({ ...history.state, workFilters: next }, "");
+    setFilters(next);
+    setUndo(undefined);
   }
-  const { query, team, owner, priority, status } = filters;
   const list = backlog ? data.tasks : data.objectives;
   const owners = [...new Set(list.map((w) => w.owner || "Unassigned"))].sort();
-  const search = query.trim().toLowerCase();
-  const shown = list.filter((item) =>
-    (!team || item.team === team) &&
-    (!priority || item.priority === priority) &&
-    (!owner || (item.owner || "Unassigned") === owner) &&
-    (!status || hasStatus(item, status, data.tasks)) &&
-    (backlog && search.startsWith("class:")
-      ? item.refs.some((ref) => ref.toLowerCase() === search)
-      : [item.title, item.id, ...item.refs].join(" ").toLowerCase().includes(search)));
-  return (
-    <>
-      <div className="work-filters">
-        <input aria-label="Search work" type="search" value={query} onChange={(e) => change({ query: e.target.value })}
+  function matching({ query, team, owner, priority, status }: Filters) {
+    const search = query.trim().toLowerCase();
+    return list.filter((item) =>
+      (!team || item.team === team) &&
+      (!priority || item.priority === priority) &&
+      (!owner || (item.owner || "Unassigned") === owner) &&
+      (!status || hasStatus(item, status, data.tasks)) &&
+      (backlog && search.startsWith("class:")
+        ? item.refs.some((ref) => ref.toLowerCase() === search)
+        : [item.title, item.id, ...item.refs].join(" ").toLowerCase().includes(search)));
+  }
+  const shown = matching(filters);
+  function fields({ query, team, owner, priority, status }: Filters, change: (patch: Partial<Filters>) => void, preview = false) {
+    return (
+      <div className={preview ? "proposal-fields" : "work-filters"}>
+        <input aria-label={preview ? "Proposed text" : "Search work"} type="search" value={query} onChange={(e) => change({ query: e.target.value })}
           placeholder={backlog ? "Title, ID, reference or class:Agent" : "Search title, ID or catalog reference"} />
-        <select aria-label="Filter by team" value={team} onChange={(e) => change({ team: e.target.value })}>
+        <select aria-label={preview ? "Proposed team" : "Filter by team"} value={team} onChange={(e) => change({ team: e.target.value })}>
           <option value="">Both teams</option><option>Architecture</option><option>Development</option>
         </select>
-        <select aria-label="Filter by owner" value={owner} onChange={(e) => change({ owner: e.target.value })}>
+        <select aria-label={preview ? "Proposed owner" : "Filter by owner"} value={owner} onChange={(e) => change({ owner: e.target.value })}>
           <option value="">All owners</option>
           {owners.map((value) => <option key={value}>{value}</option>)}
         </select>
-        <select aria-label="Filter by priority" value={priority} onChange={(e) => change({ priority: e.target.value })}>
+        <select aria-label={preview ? "Proposed priority" : "Filter by priority"} value={priority} onChange={(e) => change({ priority: e.target.value })}>
           <option value="">All priorities</option><option>High</option><option>Normal</option><option>Low</option>
         </select>
-        <select aria-label="Filter by status" value={status} onChange={(e) => change({ status: e.target.value })}>
+        <select aria-label={preview ? "Proposed status" : "Filter by status"} value={status} onChange={(e) => change({ status: e.target.value })}>
           <option value="">All statuses</option>
           <option value="Active">Active</option>
           {statuses.map((value) => <option key={value}>{value}</option>)}
           {backlog && starts.map((value) => <option key={value}>{value}</option>)}
         </select>
       </div>
+    );
+  }
+  return (
+    <>
+      {fields(filters, change)}
+      {backlog && <div className="work-count" role="status">
+        {shown.length} of {list.length} tasks
+        {undo && <button onClick={() => change(undo)}>Undo filters</button>}
+      </div>}
+      {backlog && filterPanel && createPortal(
+        <BacklogChat owners={owners} statuses={["Active", ...statuses, ...starts]} priorities={priorities}
+          fields={fields} count={(draft) => matching(draft).length} current={filters} undo={undo}
+          apply={(draft) => { change(draft); setUndo(filters); }} restore={() => undo && change(undo)} />,
+        filterPanel,
+      )}
       {!shown.length ? (
         <div className="work-empty">
           {backlog ? <ListChecks /> : <Target />}
@@ -383,8 +404,8 @@ export function TaskPanel({ close }: { close: () => void }) {
   );
 }
 
-export function Tasks({ hash, expand, chatToggle, report, resume }: {
-  hash: string; expand: () => void; chatToggle: ReactNode;
+export function Tasks({ hash, expand, chatToggle, report, resume, filterPanel }: {
+  hash: string; expand: () => void; chatToggle: ReactNode; filterPanel: HTMLDivElement | null;
   report: (work: Workspace) => void; resume: (item: Work, run: SavedRun) => void;
 }) {
   const { data, error, refresh, editor, edit, saved } = useWorkspace();
@@ -433,7 +454,7 @@ export function Tasks({ hash, expand, chatToggle, report, resume }: {
         {!data ? !error && <p>Loading tasks…</p> : missing ? <p>This work item or link is unavailable.</p>
           : objective || task ? <WorkDetail data={data} objective={objective} task={task} edit={edit} resume={resume} />
           : overview ? <Overview work={data} filter={showTasks} />
-          : <WorkList data={data} backlog={backlog} />}
+          : <WorkList data={data} backlog={backlog} filterPanel={filterPanel} />}
       </div>
       {editor && data && <WorkEditor edit={editor} data={data} close={() => edit(undefined)} saved={openSaved} />}
     </>

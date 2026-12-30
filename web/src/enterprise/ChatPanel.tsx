@@ -562,7 +562,8 @@ export function ChatToggle({ open }: { open: () => void }) {
   );
 }
 
-export function ChatPanel({ scope, item, work, hint, close }: {
+export function ChatPanel({ scope, item, work, hint, close, filterPanel }: {
+  filterPanel?: (element: HTMLDivElement | null) => void;
   scope?: string; item?: Work; work?: Workspace; hint: string; close: () => void;
 }) {
   useChat();
@@ -581,7 +582,7 @@ export function ChatPanel({ scope, item, work, hint, close }: {
   const ready = helper.state === "checking" || (helper.state === "ready" && helper.claude?.available);
   const others = [...chats].filter(([key, other]) => key !== scope && other.entries.length);
   const count = chat?.entries.length;
-  const heading = scope && title(scope, work);
+  const heading = filterPanel ? "Backlog filters" : scope && title(scope, work);
   const name = item ? item.id : scope && items[scope].name;
 
   useEffect(() => { checkHelper(); }, []);
@@ -647,7 +648,7 @@ export function ChatPanel({ scope, item, work, hint, close }: {
             )}
           </details>
         )}
-        {helper.state === "ready" && (
+        {!filterPanel && helper.state === "ready" && (
           <details>
             <summary>Client: Claude Code</summary>
             <p>Uses your Claude subscription. The question and the {helper.canCreateWork || item ? "catalog and task facts" : "catalog facts"} it reads go to Anthropic.{coding && " For a code change, so does the code it reads."}</p>
@@ -664,7 +665,7 @@ export function ChatPanel({ scope, item, work, hint, close }: {
         )}
       </div>
       <div className="chat-thread" ref={thread}>
-        {!scope ? (
+        {filterPanel ? <div ref={filterPanel} /> : !scope ? (
           <div className="chat-card"><p>{hint}</p></div>
         ) : !count && ready && !card && (
           <div className="chat-card">
@@ -688,7 +689,7 @@ export function ChatPanel({ scope, item, work, hint, close }: {
           </div>
         ))}
       </div>
-      {!ready ? <div className="chat-foot"><Unavailable /></div> : chat && scope && (
+      {filterPanel ? null : !ready ? <div className="chat-foot"><Unavailable /></div> : chat && scope && (
         <div className="chat-foot">
           {chat.continues && !chat.entries.some((e) => e.active) && (
             <div className="chat-continues" role="group" aria-label="Continue chat">
