@@ -3,8 +3,10 @@ import argparse
 import json
 from pathlib import Path
 import secrets
+import socket
 import subprocess
 import tempfile
+import time
 
 from atlas_preview import build, load_images
 
@@ -73,18 +75,67 @@ def create(k, image):
         ready(k, *names)
 
 
+def desktop_web(image):
+    # Resolve the namespace-local API Service as in the worktree previews.
+    labels = {"app": "web"}
+    container = dict(name="web", image=image, imagePullPolicy="Never", command=["/bin/sh", "-ec"],
+        args=[r"""sed -i '/resolver 127\.0\.0\.11/d; /set \$backend api/d; s/\$backend:8000/api:8000/' /etc/nginx/conf.d/default.conf
+exec nginx -g 'daemon off;'
+"""],
+        readinessProbe=dict(httpGet={"path": "/", "port": 80}, periodSeconds=2))
+    return [
+        resource("Service", "web", spec=dict(selector=labels, ports=[{"port": 80}])),
+        resource("Deployment", "web", spec=dict(selector={"matchLabels": labels},
+            template=dict(metadata={"labels": labels},
+                          spec=dict(automountServiceAccountToken=False, containers=[container])))),
+    ]
+
+
+def desktop(k, ports):
+    if len(set(ports)) != 3 or any(port < 1024 or port > 65535 for port in ports):
+        raise SystemExit("Choose three distinct loopback ports between 1024 and 65535")
+    ready(k, "web", "api")
+    while True:
+        # kubectl accepts partial success. Never silently split the desktop between stacks.
+        for port in ports:
+            try:
+                with socket.socket() as probe:
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    probe.bind(("127.0.0.1", port))
+            except OSError as exc:
+                raise SystemExit(f"Cannot use 127.0.0.1:{port}. Choose free --ports. {exc}") from exc
+        subprocess.run([*k, "port-forward", "--address", "127.0.0.1", "service/web",
+                        *(f"{port}:80" for port in ports)])
+        # A port-forward ends when its chosen pod is replaced.
+        time.sleep(2)
+
+
 def main(args):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["up", "open", "check"])
-    action = parser.parse_args(args).action
+    parser.add_argument("action", choices=["up", "open", "check", "desktop"])
+    parser.add_argument("--ports", nargs=3, type=int)
+    options = parser.parse_args(args)
+    action = options.action
+    if options.ports and action != "desktop":
+        parser.error("--ports applies only to desktop")
     check = action == "check"
     ns = "atlas-restore-" + secrets.token_hex(6) if check else REFERENCE
     k = ["kubectl", "-n", ns]
+    if action == "desktop":
+        try:
+            desktop(k, options.ports or [18081, 18082, 18085])
+        except KeyboardInterrupt:
+            pass
+        return
     if action == "open":
         subprocess.run([*k, "port-forward", "--address", "127.0.0.1", "service/api", "18093:8000"], check=True)
         return
     image = build("api", Path(__file__).resolve().parents[1])
-    load_images([image])
+    if check:
+        load_images([image])
+    else:
+        web = build("web", Path(__file__).resolve().parents[1])
+        load_images([image, web])
     namespace = resource("Namespace", ns)
     namespace["metadata"]["labels"] = {LABEL: ns}
     # Never adopt a pre-existing namespace, even on a retry.
@@ -95,7 +146,10 @@ def main(args):
             with tempfile.TemporaryDirectory() as directory:
                 exercise(k, ns, image, Path(directory))
         else:
-            print("Reference API ready. Run just k8s reference open")
+            command([*k, "create", "-f", "-"], json.dumps(dict(
+                apiVersion="v1", kind="List", items=desktop_web(web))).encode())
+            ready(k, "web")
+            print("Reference ready. Run just k8s reference desktop --ports 18181 18182 18185")
     finally:
         if check:
             subprocess.run(["kubectl", "delete", "namespace", "-l", LABEL+"="+ns,
