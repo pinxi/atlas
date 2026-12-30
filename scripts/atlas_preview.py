@@ -25,6 +25,15 @@ def name_for(root):
     return "atlas-preview-" + hashlib.sha256(os.fsencode(root.resolve())).hexdigest()[:12]
 
 
+def worktree_pin(root):
+    root = root.resolve()
+    common = ("rev-parse", "--path-format=absolute", "--git-common-dir")
+    if (Path(output("git", "-C", root, *common)).resolve() != Path(output("git", *common)).resolve()
+            or Path(output("git", "-C", root, "rev-parse", "--show-toplevel")).resolve() != root):
+        raise SystemExit("Select an Atlas worktree root")
+    return output("git", "-C", root, "rev-parse", "HEAD")
+
+
 def build(component, root):
     context = root.resolve() / component
     if not (context / "Dockerfile").is_file():
@@ -203,6 +212,10 @@ def main():
     if (os.environ.get("ATLAS_CLUSTER") != CLUSTER or not os.environ.get("KUBECONFIG")
             or output("kubectl", "config", "current-context") != f"kind-{CLUSTER}"):
         parser.error("Run through scripts/atlas-k8s preview on the isolated pilot")
+    if args.command == "up":
+        for root in dict.fromkeys([args.worktree, args.api, args.ui]):
+            if root:
+                print(root.resolve(), worktree_pin(root), flush=True)
     name = name_for(args.worktree)
     if args.command in ("up", "check", "reset", "down"):
         with Path(os.environ["KUBECONFIG"]).with_name(name + ".lock").open("a") as lock:

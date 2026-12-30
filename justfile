@@ -255,6 +255,11 @@ walkthrough case:
         *) echo "Choose banking, orders, risk, okta or all" >&2; exit 2 ;;
     esac
 
+# Use a task's linked worktree without changing the desktop selection.
+[positional-arguments]
+preview action *args:
+    @python3 -B scripts/atlas-k8s preview "$@"
+
 # Manage the local Atlas pilot.
 [positional-arguments]
 k8s +args:

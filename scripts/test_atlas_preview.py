@@ -20,6 +20,11 @@ IMAGES = ["atlas-web:" + "a" * 64, "atlas-api:" + "b" * 64]
 
 
 class Preview(unittest.TestCase):
+    def test_worktree_root(self):
+        self.assertEqual(preview.worktree_pin(ROOT), preview.output("git", "rev-parse", "HEAD"))
+        with self.assertRaisesRegex(SystemExit, "worktree root"):
+            preview.worktree_pin(ROOT / "web")
+
     def test_targets_are_worktree_scoped(self):
         name = preview.name_for(ROOT)
         self.assertEqual(name, preview.name_for(ROOT / "api/.."))
