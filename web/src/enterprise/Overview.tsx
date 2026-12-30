@@ -273,13 +273,14 @@ export function Overview({ work, filter }: { work: Workspace; filter: (status: s
   const tasksRead = <Age source="Tasks" at={readAt} now={now} />;
   const active = objectives.filter((o) => o.status !== "Backlog");
   const later = objectives.length - active.length;
-  const count = (value: number, label: string, status = label) => (
-    <a key={label} href="#tasks/backlog" onClick={(e) => {
+  const list = (status: string, body: ReactNode) => (
+    <a key={status} href="#tasks/backlog" onClick={(e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
       filter(status);
-    }}><b>{value}</b>{label}</a>
+    }}>{body}</a>
   );
+  const count = (value: number, label: string, status = label) => list(status, <><b>{value}</b>{label}</>);
   return (
     <>
       {alert}
@@ -295,7 +296,9 @@ export function Overview({ work, filter }: { work: Workspace; filter: (status: s
           ))}
           {!needsUser.length && <None title="Nothing is marked as needing you">
             {open ? "Agents mark a task when they need your answer." : "Create an objective to start tracking work."}
+            {!!states.Blocked && <> An agent can forget to. {list("Blocked", "Check why " + counted(states.Blocked, "task") + (states.Blocked === 1 ? " is" : " are") + " blocked")}.</>}
           </None>}
+          {needsUser.length > 0 && <p className="ov-note">Answer in your Claude Code or Codex session. The agent then clears the item.</p>}
         </Card>
         <Capacity data={data} now={now} />
         <Card title="Moving and stuck" wide meta={tasksRead}>
@@ -318,7 +321,7 @@ export function Overview({ work, filter }: { work: Workspace; filter: (status: s
               </a>
             ))}
             <p className="ov-note">
-              Waiting means a prerequisite is unfinished. Done does not prove quality.
+              Not started means no prerequisite is unfinished. Waiting means one is. Done does not prove quality.
               {later > 0 && <> <a href="#tasks/objectives">{counted(later, "objective")} in the backlog</a></>}
             </p>
           </>}

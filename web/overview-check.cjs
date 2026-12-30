@@ -227,8 +227,18 @@ async function verify() {
     await expect(agents.locator("details")).toHaveCount(0);
     await expect(view).toContainText("Nothing is marked as needing you");
     await expect(view).toContainText("No open work");
+    await expect(card("Needs you").getByRole("link")).toHaveCount(0);
     await expect(view).toContainText("No sessions recorded");
     if (shots) await page.screenshot({ path: shots + "/empty.png" });
+    // Nobody marked a question, but blocked work may still hide one.
+    const unmarked = full();
+    unmarked.work.needsUser = [];
+    await show(unmarked);
+    if (shots) await page.screenshot({ path: shots + "/unmarked.png" });
+    await card("Needs you").getByRole("link", { name: "Check why 1 task is blocked" }).click();
+    await expect(page).toHaveURL(/#tasks\/backlog$/);
+    await expect(view.getByLabel("Filter by status")).toHaveValue("Blocked");
+    await page.goto(base + "/#tasks");
     await show({ ...full(), runs: undefined });
     await expect(agents).toContainText("does not list runs");
     await show({ ...full(), sessions: null, limits: null, sessionsGap: "unavailable" });
