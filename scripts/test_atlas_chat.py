@@ -553,10 +553,20 @@ class Admission(Case):
             self.assertEqual(self.raw("POST", "/runs", self.headers(**changes))[0], expected,
                              changes)
 
+    def test_codex_write_request_is_refused_before_launch(self):
+        target = self.directory / "untouched.txt"
+        target.write_text("original")
+        _, response = self.ask(client="codex", question=f"Edit {target} and create a task.")
+        self.assertEqual(response.status, 409)
+        self.assertEqual(target.read_text(), "original")
+        self.assertFalse((self.directory / "seen.json").exists())
+        self.assertEqual(self.atlas.items, {})
+        self.assertEqual(self.helper.runs, {})
+
     def test_request_fields(self):
         for request, expected in (
                 (dict(agent="atlas_engineer"), 400), (dict(client="gemini"), 400),
-                (dict(client="codex"), 409), (dict(chat_id="../../etc"), 400),
+                (dict(chat_id="../../etc"), 400),
                 (dict(chat_id="short"), 400), (dict(question="  "), 400),
                 (dict(request_id="short"), 400), (dict(request_id="a/b/c/d/e"), 400),
                 (dict(request_id="evidence-RUN-1"), 400), (dict(scope="T-99"), 400),

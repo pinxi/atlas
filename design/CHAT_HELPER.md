@@ -200,12 +200,13 @@ keeps the objective's ID in `sessions/ID.objective`, because two chats can conti
 
 ## Codex is off
 
-Probed with codex-cli 0.153.4 against a local stand-in: with shell, apps, web, hooks and memories
-disabled it still offers `apply_patch` (blocked by the read-only sandbox, but offered), a script tool,
-MCP resource tools and others, and it sends `~/.codex/AGENTS.md`. Its MCP tools did run without any
-approval setting. `codex exec --json` does not report specialists. The experimental `codex app-server`
-does separate their threads and has not been evaluated. Codex is off because its tool set cannot be
-reduced to the allowed one. Probe again before turning it on.
+Chat refuses Codex requests before launch. Run `python3 -B scripts/agent-evaluation/probe_codex.py`
+to inspect the review launcher's synthetic request against a local stand-in. With codex-cli 0.153.4,
+an isolated home excluded the global instruction but still offered `apply_patch` and `exec` outside
+the chat allowlist. The probe ends before inference and does not demonstrate a successful write.
+The earlier `codex exec --json` trial did not identify specialists. Before enabling Codex, verify
+the allowed tools and check that a request to edit a file and create a task leaves both unchanged.
+Show specialist names only when the client reports them.
 
 ## Resuming sessions elsewhere
 
