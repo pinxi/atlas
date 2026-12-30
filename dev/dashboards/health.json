@@ -1,0 +1,243 @@
+{
+  "uid": "atlas-health",
+  "title": "Atlas · API and infrastructure",
+  "schemaVersion": 41,
+  "tags": [
+    "atlas"
+  ],
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Atlas dashboards",
+      "tags": [
+        "atlas"
+      ],
+      "asDropdown": true,
+      "keepTime": true
+    },
+    {
+      "type": "link",
+      "title": "Atlas Tasks",
+      "url": "http://127.0.0.1:18081/#tasks",
+      "keepTime": true
+    },
+    {
+      "type": "link",
+      "title": "Profiles",
+      "url": "/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22pyroscope%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22profileTypeId%22%3A%22process_cpu%3Acpu%3Ananoseconds%3Acpu%3Ananoseconds%22%2C%22labelSelector%22%3A%22%7Bservice_name%3D%5C%22atlas-api%5C%22%7D%22%2C%22queryType%22%3A%22profile%22%7D%5D%7D%7D",
+      "keepTime": true
+    },
+    {
+      "type": "link",
+      "title": "Traces",
+      "url": "/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22query%22%3A%22%7B%20resource.service.name%20%3D%20%5C%22atlas-api%5C%22%20%7D%22%2C%22queryType%22%3A%22traceql%22%7D%5D%7D%7D",
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP requests per second",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (http_route) (rate(atlas_http_requests_total[5m]))",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "description": "Missing means unknown. Build samples reflect retained local observations at refresh time. Use just obs-sample to refresh."
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "P95 latency",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le,http_route) (rate(http_server_request_duration_seconds_bucket[5m])))",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "description": "Missing means unknown. Build samples reflect retained local observations at refresh time. Use just obs-sample to refresh."
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "HTTP errors per second",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (http_route) (rate(atlas_http_errors_total[5m]))",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "description": "Missing means unknown. Build samples reflect retained local observations at refresh time. Use just obs-sample to refresh."
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Container health · 1 healthy, 0 unhealthy",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "atlas_build_healthy",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "description": "Missing means unknown. Build samples reflect retained local observations at refresh time. Use just obs-sample to refresh."
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "API requests · expand a row for trace ID and commit",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "uid": "loki",
+        "type": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"atlas-api\"}",
+          "datasource": {
+            "uid": "loki",
+            "type": "loki"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "description": "Missing means unknown. Build samples reflect retained local observations at refresh time. Use just obs-sample to refresh."
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Last Build sample age",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 16
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - atlas_build_snapshot_timestamp",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "description": "Missing means unknown. Build samples reflect retained local observations at refresh time. Use just obs-sample to refresh."
+    }
+  ]
+}

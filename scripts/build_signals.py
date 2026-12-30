@@ -16,9 +16,10 @@ def attributes(values):
 
 def send(signal, entries):
     endpoint = int(os.environ.get("ATLAS_DEV_OTLP") or 4318)
-    data = {f"resource{signal}": [{
+    group = "Spans" if signal == "Traces" else signal
+    data = {f"resource{group}": [{
         "resource": {"attributes": attributes({"service.name": "atlas-build"})},
-        f"scope{signal}": [entries]}]}
+        f"scope{group}": [entries]}]}
     req = urllib.request.Request(f"http://127.0.0.1:{endpoint}/v1/{signal.lower()}",
         json.dumps(data).encode(), {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=1) as reply:

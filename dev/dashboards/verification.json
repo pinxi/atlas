@@ -1,0 +1,177 @@
+{
+  "uid": "atlas-verification",
+  "title": "Atlas · Verification efficiency",
+  "schemaVersion": 41,
+  "tags": [
+    "atlas"
+  ],
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Atlas dashboards",
+      "tags": [
+        "atlas"
+      ],
+      "asDropdown": true,
+      "keepTime": true
+    },
+    {
+      "type": "link",
+      "title": "Atlas Tasks",
+      "url": "http://127.0.0.1:18081/#tasks",
+      "keepTime": true
+    },
+    {
+      "type": "link",
+      "title": "Profiles",
+      "url": "/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22pyroscope%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22profileTypeId%22%3A%22process_cpu%3Acpu%3Ananoseconds%3Acpu%3Ananoseconds%22%2C%22labelSelector%22%3A%22%7Bservice_name%3D%5C%22atlas-api%5C%22%7D%22%2C%22queryType%22%3A%22profile%22%7D%5D%7D%7D",
+      "keepTime": true
+    },
+    {
+      "type": "link",
+      "title": "Traces",
+      "url": "/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22query%22%3A%22%7B%20resource.service.name%20%3D%20%5C%22atlas-api%5C%22%20%7D%22%2C%22queryType%22%3A%22traceql%22%7D%5D%7D%7D",
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Duration by outcome",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "atlas_build_verify_seconds",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "description": "Missing means unknown. Build samples reflect retained local observations at refresh time. Use just obs-sample to refresh."
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Number of checks in last run",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "atlas_build_verify_checks",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "description": "Missing means unknown. Build samples reflect retained local observations at refresh time. Use just obs-sample to refresh."
+    },
+    {
+      "id": 3,
+      "type": "logs",
+      "title": "Verification runs · expand for trace and task",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "uid": "loki",
+        "type": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"atlas-build\"} |= \"atlas.verify\"",
+          "datasource": {
+            "uid": "loki",
+            "type": "loki"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "description": "Missing means unknown. Build samples reflect retained local observations at refresh time. Use just obs-sample to refresh."
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Last Build sample age",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 8
+      },
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - atlas_build_snapshot_timestamp",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "description": "Missing means unknown. Build samples reflect retained local observations at refresh time. Use just obs-sample to refresh."
+    }
+  ]
+}
