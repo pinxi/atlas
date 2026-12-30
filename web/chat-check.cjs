@@ -363,6 +363,7 @@ async function checkWork(browser) {
     await shot("task-history");
 
     // Save the answer as evidence. Another client changed the task first.
+    await answer.getByText("Text to add").click();
     await expect(answer).toContainText("Read " + one + " at v1");
     const added = await answer.locator("blockquote").innerText();
     expect(added).toMatch(/^2026-01-0[23] · Chat answer from RUN-\d+\n> Market Risk includes one application\.\n> </);
@@ -688,6 +689,7 @@ async function checkNotes(browser) {
     await expect(open).toContainText("The run was given these notes from saved records, and also " + main + " at v1, which is open here.");
     await expect(open).not.toContainText("This chat reads");
     const fact = answer.getByRole("listitem").filter({ hasText: "The format is agreed." });
+    await answer.locator("summary", { hasText: "3 facts" }).click();
     await expect(fact).toContainText("From saved work, not checked in the catalog.");
     await expect(answer.getByText("From saved work")).toHaveCount(1);
     await expect(answer.getByText("Unsupported.")).toHaveCount(1);
@@ -1296,6 +1298,18 @@ async function checkChanges(browser) {
     const answer = chat.getByRole("group", { name: "Answer" });
     await expect(answer).toContainText("Market Risk includes one application.");
     await expect(live).toHaveText("Run finished. The answer is ready.");
+    // The answer comes first. Details start closed, with counts and warnings on the closed line.
+    const facts = answer.locator("summary", { hasText: "2 facts" });
+    const gaps = answer.locator("summary", { hasText: "1 gap" });
+    await expect(answer.locator(".chat-summary")).toBeVisible();
+    await expect(facts).toContainText("1 unsupported");
+    await expect(answer.getByRole("listitem")).toHaveCount(0);
+    await shot("answer-closed");
+    await facts.press("Enter");
+    await expect(answer.getByText("Nightly results are always complete.")).toBeVisible();
+    await expect(answer.getByRole("listitem")).toHaveCount(2);
+    await gaps.press("Space");
+    await expect(answer.getByRole("listitem")).toHaveCount(3);
     await expect(answer).toContainText("Unsupported. No catalog record backs this.");
     await expect(answer.getByRole("link")).toHaveCount(1);
     await expect(answer).toContainText("constructor");
@@ -1362,6 +1376,7 @@ async function checkChanges(browser) {
     await expect(page.getByRole("complementary", { name: "Task manager" })).toBeVisible();
     await button("Open chat").click();
     await expect(page.locator(".task-panel")).toHaveCount(0);
+    await answer.locator("summary", { hasText: "2 facts" }).click();
     await answer.getByRole("link", { name: "Risk Engine" }).press("Enter");
     await expect(chat.getByRole("heading", { name: "Application · Risk Engine" })).toBeVisible();
     await page.goto(base + "/#tasks");
@@ -1399,6 +1414,7 @@ async function checkChanges(browser) {
     await page.locator(".task-shade").click({ position: { x: 20, y: 300 } });
     await expect(chat).toHaveCount(0);
     await button("Open chat").click();
+    await answer.first().locator("summary", { hasText: "2 facts" }).click();
     await answer.first().getByRole("link").press("Enter");
     await expect(chat).toHaveCount(0);
     await expect(button("Open chat")).toBeFocused();

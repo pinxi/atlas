@@ -1,13 +1,14 @@
 """Session summaries, attribution and launcher settings offline. Opt in to a real Memgraph refresh."""
 from contextlib import redirect_stdout
 import copy
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import urllib.error
 from unittest.mock import patch
 
 import dev_graph
@@ -114,6 +115,28 @@ class StackTests(unittest.TestCase):
             _, links, _ = dev_stack.evidence(copy.deepcopy(WORK))
         self.assertIn(("Session:claude/d", "WORKED_ON", "Revision:T-1@1"), links)
         self.assertFalse([l for l in links if l[0] == "Session:claude/c"])
+
+    def test_local_sessions_fill_gaps_and_join_chat_runs(self):
+        self.write(event("T-1@1", event__name="api_request", session__id="both", event__timestamp="2030-01-01T00:00:00Z", cost_usd=2))
+        counts = dict(dev_stack.local_sessions.summary(), requests=9, startedAt="2030-01-01T00:00:00+00:00", endedAt="2030-01-01T00:01:00+00:00")
+        run = dict(recorder="helper", client="claude", sessionRef="chat", agent="atlas_orchestrator",
+                   workedOn=[dict(id="T-1", version=1), dict(id="OBJ-1", version=1)])
+
+        def answer(path):
+            if path.endswith("RUN-1"):  # A skipped number does not end the list.
+                raise urllib.error.HTTPError(path, 404, "missing", None, BytesIO())
+            if path.endswith("RUN-2"):
+                return dict(run=run)
+            raise urllib.error.HTTPError(path, 404, "missing", None, BytesIO())
+        with (patch.object(dev_stack.Path, "home", return_value=self.home.parent), patch.object(dev_stack, "HOME", self.home.parent / ".atlas-dev"),
+              patch.object(dev_stack, "lines", side_effect=lambda pattern: map(json.loads, (self.home / "telemetry/agents.jsonl").read_text().splitlines()) if "agents" in pattern else []),
+              patch.object(dev_stack, "atlas", side_effect=answer),
+              patch.object(dev_stack.local_sessions, "load", return_value={"claude/both": dict(counts), "claude/chat": dict(counts)}) as load):
+            rows = dev_stack.sessions()
+        self.assertEqual(load.call_args.args[2], {"chat"})
+        self.assertEqual((rows["claude/both"]["requests"], rows["claude/both"]["costUsd"]), (1, 2))
+        self.assertEqual((rows["claude/chat"]["requests"], rows["claude/chat"]["costUsd"], rows["claude/chat"]["role"]), (9, None, "atlas_orchestrator"))
+        self.assertEqual(rows["claude/chat"]["work"], {"T-1@1", "OBJ-1@1"})
 
     def test_agent_launches_without_collector_or_task_lookup(self):
         with (patch.object(dev_stack, "collecting", return_value=False), patch.object(dev_stack, "pinned") as pin,

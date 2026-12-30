@@ -42,7 +42,7 @@ Every query first compares the graph with its sources and replaces it in one tra
 | Commit, File | Git, all local branches |
 | Run, Check, Evaluation | Reviewed records in `.ai/evaluations/` |
 | Lesson | `.ai/lessons/*.md` committed to local main |
-| Session | Collector files, `just dev work` and graph queries |
+| Session | Collector files, local client session files, chat run records, `just dev work` and graph queries |
 | Limit | The last `just dev limits` reading of each client |
 
 A Lesson links to the tasks it names and the files it mentions. To correct one, change the file in Git. The graph keeps the current text and the number of revisions. A draft never enters the graph. Lessons are context only. [Product scope](../.ai/policies/ATLAS_PRODUCT_SCOPE.md) wins any conflict and blind reviews receive no lessons.
@@ -61,6 +61,17 @@ To let Atlas read session usage for the [dashboard](DASHBOARD_MEASURES.md), set 
 
 To export from the running Atlas, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` in its `.env` and recreate the API. Disposable test stacks do not export.
 
+## Desktop and chat sessions
+
+These send no telemetry. Current Claude Code and Codex ignore telemetry settings in a project, and account settings would cover every project. Instead, [local_sessions.py](../scripts/local_sessions.py) reads the session files both clients already keep on this desktop. It needs no settings change.
+
+- It reads a session only if it started in a checkout of this repository, or a saved chat run names it. For any other Codex session it reads the first line, which holds the folder. Sessions from a removed worktree drop out.
+- It keeps counts, model, effort and times, with file paths and session IDs, in `~/.atlas-dev/sessions.json`. Prompts, answers, commands and output are read past and never kept.
+- Subagents count toward the session that started them. Elapsed time includes idle time. Cost is unknown.
+- If telemetry exists for a session, it is used instead. A disposable `ATLAS_DEV_HOME` never reads these files.
+
+The file formats are not documented and can change. A file that no longer parses leaves its session unknown.
+
 ## Account limits
 
 `just dev limits` asks the installed clients, using their existing sign-in. Claude answers `/usage` and Codex answers its app-server's rate limits request. Neither starts a model request or changes client settings. Only the window name, percent used, reset time and read time are kept, in `~/.atlas-dev/limits.json`. The figures cover the whole account, including work outside Atlas.
@@ -70,5 +81,6 @@ Nothing reads them on a schedule. If a client fails, its last reading stays and 
 ## Limits
 
 - A sandboxed Codex session has no network and must ask for approval to reach Tasks or the graph.
-- Interactive desktop sessions and the chat helper send no telemetry. `just dev work` still links a desktop session to its task.
+- A desktop session has no task until it runs `just dev work`. A chat takes its tasks and objective from its saved run.
+- Codex telemetry reports tool calls without their failures. Local session files record both.
 - Replays with `--runs`, `--work` or `--observation` use a [disposable graph](DEVELOPMENT_GRAPH.md), so test evidence never enters this one.

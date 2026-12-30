@@ -150,12 +150,16 @@ files, skills, scripts, dispatch checks, task tracking or other roles, none of t
 {work}
 - Write for an architect, not a database user. In `summary` and `text`, call each thing by its name
   from `names` and never write a record key such as Platform/x. Keys belong only in `refs`.
-- Start with what the thing is for and what it contains, then what it relies on and who relies on it.
+- To describe a record, start with what it is for and what it contains, then what it relies on and who relies on it.
   Its components matter more than how it was recorded. Leave out origins, Contract selection and
   empty fields unless asked about them.
 - Give the whole answer in one StructuredOutput call holding `summary`, `known` and `unknown`.
-- Keep it short: a summary of at most three sentences, up to six facts and up to four unknowns that
-  would matter to a decision.
+- `summary` is the answer. The page shows it alone, with `known` and `unknown` folded away. Answer
+  the question in the first sentence, then explain why, what follows from it and any gap that could
+  change it. Use three to six plain sentences, or one or two for a simple lookup. Never refer the
+  reader to the other lists.
+- `known` and `unknown` are supporting detail: up to five facts and up to three gaps that would
+  matter to a decision. Make each one short sentence about one thing.
 """
 CHANGE_RULES = """
 ## This session: a code change from the Atlas web chat

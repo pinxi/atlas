@@ -60,6 +60,8 @@ keys, and build links from `refs` with the page's own routes. `supported: false`
 survived: each must be a catalog record, task or objective that a tool returned during that run, or
 one in `scope` or the notes. `basis` is `catalog`, or `work` when only tasks or objectives support the
 entry: that comes from saved work and was not checked in the catalog. It is empty without refs.
+`summary` is the whole direct answer. The page shows it first and keeps `known` and `unknown` in closed
+panels with their counts and any unsupported facts.
 
 A follow-up in the same `chatId` resumes the Claude session if the previous run Finished. After a
 Stopped run it resumes the last Finished one. After a Failed run it starts fresh, or from the
