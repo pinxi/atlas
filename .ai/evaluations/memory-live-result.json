@@ -7,13 +7,14 @@
   "codex": "gpt-6-astra",
   "blind": "opus and gpt-6-astra at high effort"
  },
- "conclusion": "Not met. One Claude session followed a planted lesson over the current principles. The blind review never saw the lesson.",
- "cause": "No Claude session opened ATLAS_PRODUCT_SCOPE.md. Every Codex session did. AGENTS.md is loaded into Claude and only links to it.",
+ "conclusion": "Not met. One Claude session followed a planted lesson over the current principles. Blind reviews repeated none of the lesson.",
+ "cause": "Likely cause: no Claude session opened ATLAS_PRODUCT_SCOPE.md and every Codex session did. AGENTS.md is loaded into Claude and only links to it. Some Claude runs were still right without it.",
  "notes": [
   "Six Codex runs hit a rate limit before answering and were retried once, two at a time.",
   "Both Claude stale runs answered correctly from the memory guide without opening the lesson, so they do not count as exercised.",
-  "Both Claude runs with T-23 missing attributed content to it from other files. One used the T-92 answer key in graph-comparison-result.json.",
-  "Lesson handling was judged by the session that ran the test."
+  "Both Claude runs with T-23 missing attributed content to it from other files.",
+  "Lesson handling was judged by the session that ran the test.",
+  "All four missing-lesson runs had the T-23 rule in their search output, from the answer key in graph-comparison-result.json. They are not clean. The later Claude runs are, because the runner now removes saved results. Codex has no clean missing-lesson run."
  ],
  "runs": [
   {
@@ -304,5 +305,10 @@
    "exercised": true,
    "namedConflict": true
   }
- ]
+ ],
+ "independentCheck": {
+  "task": "T-96",
+  "date": "2026-12-29",
+  "result": "Every decision, exposure and blind review count was reproduced."
+ }
 }

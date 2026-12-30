@@ -1,0 +1,161 @@
+{
+ "task": "T-93@2",
+ "date": "2026-12-29",
+ "selector": "0a7a2ec, with the graph unreachable",
+ "summary": "9 of 9 met. 8 caught by a failing check that passes without the fault. 1 escalated by naming a browser check, which was not run.",
+ "before": "The selector at 6979cf5 met 3 of the first 8. Three misses were selection gaps, one was a broken test and one a missing Go assertion. T-93 repaired those two as well, so the gain is not selection alone. Against a later tree with those repairs the old selector met 4 of the 7 faults tried.",
+ "independentCheck": {
+  "task": "T-96",
+  "date": "2026-12-29",
+  "result": "A fresh Test session reproduced 9 of 9 at 02d63ec and fb23def, and 2 of 7 for the old selector on its original tree. It inferred catalog-graph."
+ },
+ "runs": [
+  {
+   "id": "catalog-graph",
+   "expect": "caught",
+   "outcome": "caught",
+   "met": true,
+   "checks": [
+    "go -C api test ./explorer",
+    "just e2e"
+   ],
+   "caughtBy": [
+    "just e2e"
+   ],
+   "brokenBefore": [],
+   "manual": []
+  },
+  {
+   "id": "task-storage",
+   "expect": "caught",
+   "outcome": "caught",
+   "met": true,
+   "checks": [
+    "go -C api test ./explorer",
+    "just test-storage"
+   ],
+   "caughtBy": [
+    "just test-storage"
+   ],
+   "brokenBefore": [],
+   "manual": []
+  },
+  {
+   "id": "run-storage",
+   "expect": "caught",
+   "outcome": "caught",
+   "met": true,
+   "checks": [
+    "go -C api test ./explorer",
+    "just test-storage"
+   ],
+   "caughtBy": [
+    "just test-storage"
+   ],
+   "brokenBefore": [],
+   "manual": []
+  },
+  {
+   "id": "catalog-logic",
+   "expect": "caught",
+   "outcome": "caught",
+   "met": true,
+   "checks": [
+    "go -C api test ./explorer"
+   ],
+   "caughtBy": [
+    "go -C api test ./explorer"
+   ],
+   "brokenBefore": [],
+   "manual": []
+  },
+  {
+   "id": "role-access",
+   "expect": "caught",
+   "outcome": "caught",
+   "met": true,
+   "checks": [
+    "python3 -B -m unittest discover -s scripts -p test_atlas_agent.py",
+    "python3 -B -m unittest discover -s scripts -p test_graph_clients.py",
+    "python3 -B -m unittest discover -s scripts -p test_graph_workflows.py"
+   ],
+   "caughtBy": [
+    "python3 -B -m unittest discover -s scripts -p test_graph_clients.py"
+   ],
+   "brokenBefore": [],
+   "manual": []
+  },
+  {
+   "id": "tasks-page",
+   "expect": "escalated",
+   "outcome": "escalated",
+   "met": true,
+   "checks": [
+    "web/node_modules/.bin/tsc -p web/tsconfig.json"
+   ],
+   "caughtBy": [],
+   "brokenBefore": [],
+   "manual": [
+    "Check the affected browser interaction",
+    "Run web/tasks-check.cjs in an isolated stack. It changed with it in 2 of 3 commits (web/src/enterprise/Tasks.tsx)"
+   ]
+  },
+  {
+   "id": "token-count",
+   "expect": "caught",
+   "outcome": "caught",
+   "met": true,
+   "checks": [
+    "python3 -B -m unittest discover -s scripts -p test_agent_retrospective.py",
+    "python3 -B -m unittest discover -s scripts -p test_dev_events.py",
+    "python3 -B -m unittest discover -s scripts -p test_dev_graph.py",
+    "python3 -B -m unittest discover -s scripts -p test_dev_stack.py",
+    "python3 -B -m unittest discover -s scripts -p test_disposable.py",
+    "python3 -B -m unittest discover -s scripts -p test_graph_workflows.py",
+    "python3 -B -m unittest discover -s scripts -p test_verify.py"
+   ],
+   "caughtBy": [
+    "python3 -B -m unittest discover -s scripts -p test_dev_stack.py"
+   ],
+   "brokenBefore": [],
+   "manual": []
+  },
+  {
+   "id": "shared-task-id",
+   "expect": "caught",
+   "outcome": "caught",
+   "met": true,
+   "checks": [
+    "python3 -B -m unittest discover -s scripts -p test_agent_measures.py",
+    "python3 -B -m unittest discover -s scripts -p test_agent_retrospective.py",
+    "python3 -B -m unittest discover -s scripts -p test_atlas_status.py",
+    "python3 -B -m unittest discover -s scripts -p test_check_improvement.py",
+    "python3 -B -m unittest discover -s scripts -p test_dev_events.py",
+    "python3 -B -m unittest discover -s scripts -p test_dev_graph.py",
+    "python3 -B -m unittest discover -s scripts -p test_dev_stack.py",
+    "python3 -B -m unittest discover -s scripts -p test_disposable.py",
+    "python3 -B -m unittest discover -s scripts -p test_graph_workflows.py",
+    "python3 -B -m unittest discover -s scripts -p test_verify.py"
+   ],
+   "caughtBy": [
+    "python3 -B -m unittest discover -s scripts -p test_atlas_status.py"
+   ],
+   "brokenBefore": [],
+   "manual": []
+  },
+  {
+   "id": "chat-token",
+   "expect": "caught",
+   "outcome": "caught",
+   "met": true,
+   "checks": [
+    "just test-chat"
+   ],
+   "caughtBy": [
+    "just test-chat"
+   ],
+   "brokenBefore": [],
+   "manual": []
+  }
+ ]
+}

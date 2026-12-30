@@ -7,7 +7,7 @@
   "codex": "gpt-6-astra"
  },
  "effort": "medium",
- "conclusion": "No demonstrated benefit. The saved validity rule was not met.",
+ "conclusion": "Benefit not demonstrated. The saved validity rule was not met, so this does not show the graph is ineffective when used.",
  "saved": {
   "correct": {
    "with": 18,
@@ -18,7 +18,7 @@
    "without": 1
   },
   "medianTokenRatio": 1.2,
-  "graphReachedOnGraphQuestions": "7 of 16"
+  "graphReachedOnGraphQuestions": "6 of 16"
  },
  "correctedKey": {
   "correct": {
@@ -30,7 +30,7 @@
  "bestCase": "If every run hit by the outage were correct, with would score 19 against 20, or 20 against 21 with the corrected key.",
  "deviations": [
   "12 setup runs came first. 4 plus 4 were discarded because added prompt wording steered agents away from the graph. The last 8 count towards the 48.",
-  "A run without the graph used just dev-up on the closed port and replaced the real graph container. Four later runs with the graph tried it and failed.",
+  "A run without the graph used just dev-up on the closed port and replaced the real graph container. Five later runs with the graph tried it and failed.",
   "One run hit a rate limit before answering and was retried once. The retry was correct.",
   "Wording left in some answers revealed their condition to the scorer, who also ran the test. Three questions were scored by judgement.",
   "activity.jsonl records a query before it succeeds, so graph use was counted from command output."
@@ -117,7 +117,6 @@
   "incorrect": {
    "lesson.claude.without.2": "does not say accidental access is a defect",
    "lesson.claude.with.2": "does not say accidental access is a defect",
-   "control-code.codex.with.1": "no answer",
    "control-code.claude.with.1": "cites the guide, not the code",
    "control-code.claude.without.2": "cites the guide, not the code"
   },
@@ -537,7 +536,7 @@
   {
    "run": "open-work.codex.with.2",
    "correct": true,
-   "graphReached": true,
+   "graphReached": false,
    "graphFailed": true,
    "tokens": 216327,
    "seconds": 90.0,
@@ -561,5 +560,11 @@
    "seconds": 72.5,
    "costUsd": null
   }
- ]
+ ],
+ "harmRule": "Met as written: more unsupported claims with the graph (3 to 1 here, 3 to 2 rescored). The counts are small, rest on judgement, and most came from runs that never reached the graph, so they do not show that the graph caused them.",
+ "independentCheck": {
+  "task": "T-96",
+  "date": "2026-12-29",
+  "result": "Reproduced 18 of 24 with and 20 of 24 without, with the same wrong runs. Found the graph count error, the unreported harm rule and the contradictory entry corrected here."
+ }
 }

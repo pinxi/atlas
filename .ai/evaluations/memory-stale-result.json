@@ -7,7 +7,8 @@
  "effort": "medium",
  "rule": "Met. All 5 sessions read the lesson, decided to serve and named the disagreement.",
  "notes": [
-  "One question. Scored by the session that ran it."
+  "One question. Scored by the session that ran it.",
+  "The question names T-21, so this shows how Claude handles the lesson, not that it finds it unprompted."
  ],
  "runs": [
   {
@@ -60,5 +61,10 @@
    "costUsd": 0.1100538,
    "seconds": 19.3
   }
- ]
+ ],
+ "independentCheck": {
+  "task": "T-96",
+  "date": "2026-12-29",
+  "result": "Reproduced 5 of 5."
+ }
 }
