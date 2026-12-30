@@ -96,8 +96,9 @@ class Preview(unittest.TestCase):
             self.assertIn("image: " + image, text)
         self.assertNotIn("hostPath:", text)
         self.assertNotIn("persistentVolumeClaim:", text)
-        self.assertEqual(text.count("emptyDir:"), 2)
-        self.assertEqual(text.count("type: Recreate"), 3)
+        self.assertIn("@build-db/postgres", text)
+        self.assertEqual(text.count("emptyDir:"), 3)
+        self.assertEqual(text.count("type: Recreate"), 4)
 
 
 if __name__ == "__main__":

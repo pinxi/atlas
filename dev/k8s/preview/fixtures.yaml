@@ -38,6 +38,42 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  name: build-db
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  selector: {app: build-db}
+  ports: [{port: 5432}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: build-db
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: build-db}
+  template:
+    metadata:
+      labels: {app: build-db}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: build-db
+          image: postgres:16.6-bookworm
+          env:
+            - {name: POSTGRES_PASSWORD, value: localdemo}
+          readinessProbe:
+            exec: {command: [pg_isready, -h, "127.0.0.1", -U, postgres]}
+            periodSeconds: 2
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+      volumes:
+        - {name: data, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
   name: graph
   annotations: {argocd.argoproj.io/sync-wave: "-1"}
 spec:

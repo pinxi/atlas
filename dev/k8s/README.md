@@ -21,8 +21,24 @@ In another terminal run `just k8s preview open --worktree "$B" --port 18092` wit
 
 The canonical worktree path selects the namespace. Components default to that worktree. The invoking checkout supplies the preview templates. Each up builds current files, including uncommitted edits, and pins image tags to Docker image IDs. It snapshots the top-level YAML in `preview/` into a local bare Git repository. Argo reads that commit through a cluster-only, read-only Git service. No push is needed. Keep secrets out of templates. Use `just k8s snapshot` to print the template revision without deploying it.
 
+## Check or discard one preview
+
+Each command accepts `--worktree PATH` and defaults to the current checkout. Only one operation can change or check a given preview at a time.
+
+| Command | Effect |
+| --- | --- |
+| `just k8s preview check` | Verify the catalog and Build schemas, seeded journal, then Health, Tasks and Explorer through the web proxy. |
+| `just k8s preview reset` | **Discard all data in this preview.** Recreate the same pinned builds and template revision, then check them. Reopen the port forward afterward. |
+| `just k8s preview down` | Remove this preview's Argo Application, namespace and project. Safe to repeat after interruption. |
+
+The API applies its embedded schemas to separate PostgreSQL pods at startup. Its first health read seeds an empty catalog. The check verifies those results without introducing a second writer. Use API builds with the separate Build database for these checks.
+
+One [Kubernetes Job](https://kubernetes.io/docs/concepts/workloads/controllers/job/) runs the store checks before starting the smoke container. Its deadline is 90 seconds with no automatic retries. Consider [Argo Workflows](https://argo-workflows.readthedocs.io/en/latest/walk-through/retrying-failed-or-errored-steps/) if steps need independent retry policies. The Job and reset are explicit commands outside Argo CD sync, so reconciliation cannot replay them.
+
+Use Ctrl-C to cancel a check. The runner saves the pins, output and result in `~/.atlas-dev/k8s/runs/`, then removes its Job. Fix the first failed step and rerun `preview check` to retry without resetting data. If the runner is killed, the Job expires ten minutes after finishing. An unfinished Job, unexpected resources or a volume claim blocks reset and removal. Inspect the namespace before retrying.
+
 ## Recovery
 
 Rerun `just k8s up` to reapply the pinned installation and probe. Inspect applications with `just k8s status`. For details use `kubectl --kubeconfig "$HOME/.atlas-dev/k8s/kubeconfig" -n argocd describe application NAME`. The launcher checks the Docker socket, kind node identity and dedicated kubeconfig. It ignores the current Kubernetes context.
 
-**`just k8s down` removes the entire atlas-pilot cluster and every preview across worktrees.** Coordinate with other sessions first. Rebuild with `just k8s up` and rerun each preview command. Local image caches and template snapshots under `~/.atlas-dev/k8s/repos` are reusable. This pilot has no durable stores or per-preview teardown.
+**`just k8s down` removes the entire atlas-pilot cluster and every preview across worktrees.** Coordinate with other sessions first. Rebuild with `just k8s up` and rerun each preview command. Local image caches and template snapshots under `~/.atlas-dev/k8s/repos` are reusable. This pilot has no durable stores.

@@ -1,6 +1,7 @@
 """One Argo CD Application per worktree. Invoke through scripts/atlas-k8s preview."""
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -117,6 +118,10 @@ def up(args, name):
         owned(kind, name)
     images = [build("web", args.ui or args.worktree), build("api", args.api or args.worktree)]
     load_images(images)
+    deploy(name, url, revision, images)
+
+
+def deploy(name, url, revision, images):
     for obj in objects(name, url, revision, images):
         subprocess.run(["kubectl", "apply", "-f", "-"], text=True, input=json.dumps(obj), check=True)
     for _ in range(120):
@@ -131,16 +136,43 @@ def status(name, app):
     sync = state.get("sync", {})
     print(name, sync.get("status"), state.get("health", {}).get("status"), sync.get("revision"))
     print(f"Loopback via preview open → web.{name}:80 → api.{name}:8000")
-    print(f"Disposable stores: db.{name}:5432, graph.{name}:7687")
+    print(f"Disposable stores: db.{name}:5432, build-db.{name}:5432, graph.{name}:7687")
     subprocess.run(["kubectl", "-n", name, "get", "pods", "-o",
                     "custom-columns=POD:.metadata.name,READY:.status.containerStatuses[*].ready,"
                     "IMAGE:.spec.containers[*].image,ID:.status.containerStatuses[*].imageID"], check=True)
 
 
+def operate(args, name):
+    from atlas_preview_cleanup import cleanup, validate
+    from atlas_preview_job import check
+
+    if args.command == "down":
+        cleanup(name)
+        return
+    if args.command == "up":
+        up(args, name)
+        status(name, owned("Application", name))
+        return
+    validate(name)
+    app = owned("Application", name)
+    source = app["spec"]["source"]
+    images = source["kustomize"]["images"]
+    revision = source["targetRevision"]
+    if not ready(name, app.get("status", {}), revision, images):
+        raise SystemExit("Wait for the selected preview to be synced and healthy")
+    if args.command == "reset":
+        # Recreate from the same pins, preserving mixed builds and the other previews.
+        cleanup(name)
+        deploy(name, source["repoURL"], revision, images)
+        validate(name)
+        app = owned("Application", name)
+    check(name, app)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("up", "status", "open"):
+    for command in ("up", "status", "open", "check", "reset", "down"):
         sub = commands.add_parser(command)
         sub.add_argument("--worktree", type=Path, default=Path.cwd())
         if command == "up":
@@ -153,8 +185,14 @@ def main():
             or output("kubectl", "config", "current-context") != f"kind-{CLUSTER}"):
         parser.error("Run through scripts/atlas-k8s preview on the isolated pilot")
     name = name_for(args.worktree)
-    if args.command == "up":
-        up(args, name)
+    if args.command in ("up", "check", "reset", "down"):
+        with Path(os.environ["KUBECONFIG"]).with_name(name + ".lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                parser.error(f"Another operation is running for {name}")
+            operate(args, name)
+        return
     app = owned("Application", name)
     if not app or not owned("Namespace", name):
         parser.error(f"No preview for {args.worktree}")

@@ -23,6 +23,9 @@ spec:
       containers:
         - name: api
           image: atlas-api:preview
+          env:
+            - name: ATLAS_BUILD_DB_DSN
+              value: postgres://postgres:localdemo@build-db/postgres?sslmode=disable
           imagePullPolicy: Never
           readinessProbe:
             httpGet: {path: /api/health, port: 8000}
