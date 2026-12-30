@@ -40,13 +40,14 @@ Every request sends `Authorization: Bearer TOKEN`. POST bodies are `application/
 | Request | Answer |
 |---|---|
 | `GET /status` | `{dataClass, clients: {claude, codex: {available, version, reportsSpecialists, reason}}, canCreateWork, workReason, sharesNotes, changesCode, changesReason}` |
-| `POST /runs` `{chatId, requestId, scope, question, client}`, optional `continuesRunId`, `objective`, `mode` and `createdTeam` | NDJSON events. Closing the connection stops the run |
+| `POST /runs` `{chatId, requestId, mode, scope, question, client}`, optional `continuesRunId`, `objective` and `createdTeam` | NDJSON events. Closing the connection stops the run |
 | `POST /runs/{id}/stop` `{}` | `{id, status, result}`, returned after the processes are gone |
 | `GET /changes/T-n` | `{change, canStart, reason}`. See [Code changes](#code-changes) |
 | `POST /changes/T-n/{approve, reject, update, preview, preview-stop}` `{commit}` | `{change}` at once. Read it again until `busy` is empty |
 
 For a fresh start from a creation result, send `createdTeam` in a new chat with a new request ID.
-Use `Development` with `mode: "change"` or `Architecture` without a mode for analysis only.
+Use `Development` with `mode: "change"` or `Architecture` with `mode: "developer"` for analysis only.
+A fresh analysis has no catalog tools and cannot propose or save additional work.
 The helper rechecks the team, version, status, blocker and prerequisites against Tasks at admission.
 It refuses a stale start with HTTP 409. Ordinary questions and code changes omit this field.
 
@@ -58,13 +59,22 @@ run alive for about a minute.
 
 `chatId` and `requestId` are 8 to 64 letters, digits, `-` or `_`. `requestId` is new for each question
 and the same on Retry. It cannot start with `evidence-`. `scope` is a record key in the current
-catalog or a saved `T-n` or `OBJ-n`. `objective` goes with a `T-n` and must link it. `question` is at most 4 KiB. A refusal is `{error}` with 400, 401,
+catalog, `developer` for new work or a saved `T-n` or `OBJ-n`. `objective` goes with a `T-n` and must link it. `question` is at most 4 KiB. A refusal is `{error}` with 400, 401,
 403, 404, 409 (chat busy or client unavailable), 411, 413, 415, 429 (two runs active), 500 (end not
 confirmed), 502 (Atlas unavailable or did not record the run) or 503.
 
+Every request requires a mode that matches its scope (400 on mismatch). Start a new `chatId`
+when switching modes, tasks or objectives (409 on reuse). Reload older pages after updating the helper.
+
+| Mode | Scope | Access |
+|---|---|---|
+| `atlas` | Catalog record key | Catalog questions and architecture specialists. No work proposals or task notes. |
+| `developer` | `developer`, `T-n` or `OBJ-n` | Find work and propose Backlog items. A saved scope adds shared notes. No catalog retrieval. Answer sequence is 0. |
+| `change` | Development `T-n` | [Code changes](#code-changes) on a separate copy. The task controls continuation. |
+
 | Event `type` | Fields |
 |---|---|
-| `run` | `id, version, parentRunId, continuesRunId, client, agent, workedOn, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`, `resumed` once known, and on the chat's own run `canCreateWork`. Sent again on each change. Replace by `id` |
+| `run` | `id, version, parentRunId, continuesRunId, client, agent, workedOn, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`, `resumed` once known, and on the chat's own run `recorded` (saved in Atlas) and `canCreateWork` (Developer only). Sent again on each change. Replace by `id` |
 | `notes` | `runId, open, objective, tasks, truncated, reason`, once after the first `run`. See [Shared notes](#shared-notes). Not sent for a catalog record |
 | `activity` | `runId, text`. Written by the helper from the tool and record names |
 | `answer` | `runId, sequence, summary, known: [{text, refs, supported, basis}], unknown: [string]`. Only for a Finished run |
@@ -84,9 +94,9 @@ panels with their counts and any unsupported facts.
 
 A follow-up in the same `chatId` resumes the Claude session if the previous run Finished. After a
 Stopped run it resumes the last Finished one. After a Failed run it starts fresh, or from the
-request's `continuesRunId`. That names any Finished top-level chat run and works after a restart, with
-any scope. A chat's own finished session comes first. `resumed` is `false` when the session could not
-be opened on this machine, or holds another objective's notes, and the run started without it.
+request's `continuesRunId`. That names a Finished top-level chat question in the same mode and work
+context. A chat's own finished session comes first. A different context is refused (409). Missing
+sessions and older sessions without a mode marker start fresh with `resumed: false`.
 
 Every role runs at medium effort, to keep answers quick, although routing lists high for some.
 
@@ -151,7 +161,7 @@ The next helper with the same Atlas and port sends what is held, then marks what
 with `End not observed` and any items the run created. It first checks that Atlas still has the
 same run, by recorder, status and start time, so a reset never makes it end another run.
 
-The model has no write tool. It can add a proposal to its answer: one task, or one objective with up
+Only a Developer answer can include a work proposal, which the helper saves: one task, or one objective with up
 to six tasks. After a successful run has ended and its processes are gone, the helper keeps the
 allowed fields, sets the rest and saves to Backlog. A stop before then saves nothing. The activity
 "Saving to the backlog" marks that point, and a stop after it is ignored. Request IDs are
@@ -200,20 +210,20 @@ notes. If the live task is newer, `latest` gives its version and status only.
   `[earlier text cut]`. Then long lines end in `[cut]` and lists start with `[3 earlier not shown]`. If
   the first tasks are left out, `reason` counts them. `truncated` is true for any of these.
 
-The notes go with every question, and the model is told that the newest replace earlier ones and any
+The notes go with every question about a saved work item, and the model is told that the newest replace earlier ones and any
 answer based on them. A resumed chat still holds its earlier messages, so start a new chat to leave
 them behind. Neither Atlas nor the helper stores the notes, but Claude Code keeps each chat's session,
 including them, under `~/.claude/`.
 
-A session is resumed only for the same objective, or if it has held no objective's notes. The helper
-keeps the objective's ID in `sessions/ID.objective`, because two chats can continue the same saved run.
+The helper keeps the mode and, for Developer, the scope and objective ID in `sessions/ID.objective`
+to ensure that a saved run can only resume in the same context after a restart.
 
 ## Protections
 
 - **Web pages:** loopback only; exact `Host`, configured `Origin` and a new 256-bit token are checked
   before any body is read. Only configured origins pass a preflight.
-- **No write path for the model:** outside a code change, the session has the Agent tool, three catalog tools that only GET
-  `/api/explorer`, and `find_work`, which only GETs `/api/work`. Specialists have only the three.
+- **No write path for the model:** Atlas has the Agent tool and three catalog tools that only GET
+  `/api/explorer`. Specialists have only those three. Developer has only `find_work`, which GETs `/api/work`.
   Command lines are fixed apart from the session ID; the question travels on stdin as data and there
   is no shell.
 - **One write function:** it can only POST a run to `/api/runs`, a new Backlog item to `/api/work`, or the
@@ -292,7 +302,7 @@ separate code-change sessions that run in worktrees. Only updated helpers hold t
   Idle reads time out after ten seconds, but many simultaneous connections can still consume threads.
 - If session storage is unavailable or the tab was closed, check the backlog before asking again.
   A new request can create the same work twice.
-- Catalog or task text may influence a proposed task. The default leaves it in Backlog for review.
+- Task text may influence a proposed task. The default leaves it in Backlog for review.
   Only the operator can choose to start a new task immediately. The proposal cannot authorize a start.
 - Whether a request asked for work is the model's judgment. The helper limits what is saved, not why.
 - Refs are checked against the starting catalog. Tools fetch their own snapshot on first use.
