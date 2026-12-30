@@ -124,7 +124,10 @@ function fakeHelper() {
       state.live.get(stopping[1])("Stopped", "Stopped on request");
       return reply(200, { id: stopping[1], status: "Stopped", result: "Stopped on request" });
     }
-    if (body.mode && !state.changesCode) return reply(400, { error: "Unknown field mode" });
+    const developer = body.scope === "developer" || /^(T|OBJ)-/.test(body.scope);
+    if (body.mode !== (developer ? "developer" : "atlas") && !(body.mode === "change" && /^T-/.test(body.scope)))
+      return reply(400, { error: "Mode and scope do not match" });
+    if (body.mode === "change" && !state.changesCode) return reply(400, { error: "Unknown field mode" });
     if (body.objective && !state.sharesNotes) return reply(400, { error: "Unknown field objective" });
     if (body.question === "refuse") return reply(429, { error: "Two runs are already active" });
     response.writeHead(200, { ...headers, "Content-Type": "application/x-ndjson" });
@@ -138,7 +141,7 @@ function fakeHelper() {
       ...(body.continuesRunId ? { resumed: state.resumes } : {}),
     });
     const root = "RUN-" + ++state.runs;
-    if (body.mode) {
+    if (body.mode === "change") {
       const now = changing(body.scope);
       // The run outlives its page, so a page that is gone hears of it only from /changes.
       const report = (status, result) => {
@@ -442,7 +445,7 @@ async function checkWork(browser) {
     await expect(button("What is blocking this?")).toBeVisible();
     await button("What is left to do?").press("Enter");
     await expect(answer).toBeVisible();
-    expect(Object.keys(asked()[0]).sort()).toEqual(["chatId", "client", "question", "requestId", "scope"]);
+    expect(Object.keys(asked()[0]).sort()).toEqual(["chatId", "client", "mode", "question", "requestId", "scope"]);
     expect(asked()[0].scope).toBe(one);
     expect(asked()[0].requestId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
     // A question creates nothing.
@@ -1060,7 +1063,7 @@ async function checkChanges(browser) {
     await field.fill("Who asked for this?");
     await field.press("Enter");
     await expect(chat.getByRole("group", { name: "Answer" })).toHaveCount(2);
-    for (const body of asked()) expect(Object.keys(body).sort()).toEqual(["chatId", "client", "question", "requestId", "scope"]);
+    for (const body of asked()) expect(Object.keys(body).sort()).toEqual(["chatId", "client", "mode", "question", "requestId", "scope"]);
     await expect(card).toHaveCount(0);
 
     // Change mode says what will happen before anything is sent, by keyboard.
@@ -1113,7 +1116,9 @@ async function checkChanges(browser) {
     await field.fill("What changed?");
     await field.press("Enter");
     await expect(chat.getByRole("group", { name: "Answer" })).toHaveCount(3);
-    expect(asked()[4].mode).toBeUndefined();
+    expect(asked()[4].mode).toBe("developer");
+    expect(asked()[4].chatId).toBe(asked()[0].chatId);
+    expect(asked()[2].chatId).not.toBe(asked()[0].chatId);
     await expect(card).toHaveCount(1);
 
     // A failed run also keeps its work, and Retry stays a code change.
@@ -1345,7 +1350,7 @@ async function checkStart(browser) {
     await send("Create and start a task: analyze Architecture");
     await expect(chat.getByText(/Task run · Finished/)).toHaveCount(2);
     expect(requests().at(-1)).toMatchObject({ scope: "T-7", createdTeam: "Architecture" });
-    expect(requests().at(-1).mode).toBeUndefined();
+    expect(requests().at(-1).mode).toBe("developer");
     await expect(field).toHaveAttribute("placeholder", "Ask or request work");
     await chat.getByRole("button", { name: "Continue chat from RUN-1" }).click();
     await send("hold");

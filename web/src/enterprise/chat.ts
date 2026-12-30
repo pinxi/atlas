@@ -114,6 +114,7 @@ export type Entry = {
   stopError?: string;
 };
 export type Chat = {
+  changeId?: string;
   id: string;
   /** A saved run the next question resumes. */
   continues?: { id: string; result: string };
@@ -319,7 +320,8 @@ export async function ask(key: string, question: string, { retry, change = false
   retry?: Pick<Entry, "requestId" | "continues">; change?: boolean; start?: boolean; createdTeam?: string;
 } = {}) {
   const chat = chatFor(key);
-  if (blocked(chat) || !question) return;
+  const developer = workChat.test(key);
+  if (blocked(chat) || !question || (change && !workChat.test(key))) return;
   const entry: Entry = {
     id: ++entries, change, requestId: retry?.requestId || newId(), continues: change ? "" : retry ? retry.continues : chat.continues?.id || "",
     question, active: true, stopping: false, runs: [],
@@ -336,10 +338,10 @@ export async function ask(key: string, question: string, { retry, change = false
   const used = connection;
   try {
     const response = await call("/runs", {
-      chatId: chat.id, requestId: entry.requestId, scope: workChat.test(key) ? itemOf(key) : key, question, client: "claude",
+      chatId: change ? (chat.changeId ??= newId()) : chat.id, requestId: entry.requestId, scope: workChat.test(key) ? itemOf(key) : key, question, client: "claude",
       // An older helper refuses a field it does not know.
       ...(helper.sharesNotes && workChat.test(key) && objectiveOf(key) ? { objective: objectiveOf(key) } : {}),
-      ...(change ? { mode: "change" } : {}),
+      mode: change ? "change" : developer ? "developer" : "atlas",
       ...(createdTeam ? { createdTeam } : {}),
       ...(entry.continues ? { continuesRunId: entry.continues } : {}),
     }, controller.signal);
