@@ -40,8 +40,50 @@ export type Notes = {
   truncated: boolean;
   reason: string;
 };
+/** What one agent did to the code for a task, in a separate copy. A task has at most one that is open. */
+export type Change = {
+  state: "open" | "merged" | "rejected";
+  branch: string;
+  /** The version on screen. An action names it, so nothing newer is approved unseen. */
+  commit: string;
+  running: boolean;
+  /** The last run on it. The helper keeps a run going when its page closes. */
+  runId: string;
+  busy: string;
+  error: string;
+  files: { path: string; status: string; added: number; removed: number; diff: string; cut: boolean }[];
+  hidden: number;
+  checks: { name: string; status: string; detail: string }[];
+  unchecked: string[];
+  behind: number;
+  conflicts: string[];
+  unsaved: boolean;
+  preview: string;
+  canApprove: boolean;
+  why: string;
+  mergedAs: string;
+};
+export type Outcome = { summary: string; done: string[]; unfinished: string[] };
+export type Action = "approve" | "reject" | "update" | "preview" | "preview-stop";
+type Changing = {
+  change?: Change;
+  canStart: boolean;
+  reason: string;
+  /** From the last run in this tab that finished. The helper does not keep it. */
+  outcome?: Outcome;
+  sending: boolean;
+  /** The run that was asked to stop. */
+  stopping?: string;
+  problem: string;
+  /** Counts what this tab heard, so an older reply cannot replace a newer one. */
+  turn: number;
+  /** The turn a request in progress was made in, or -1. */
+  loading: number;
+};
 export type Entry = {
   id: number;
+  /** The user asked for a code change, not an answer. */
+  change: boolean;
   /** Retry sends the same one, so the helper can find work it already saved. */
   requestId: string;
   continues: string;
@@ -67,13 +109,15 @@ export type Chat = {
   /** A saved run the next question resumes. */
   continues?: { id: string; result: string };
   draft: string;
+  /** The next message changes code. Only the user turns it on, and sending turns it off. */
+  changing: boolean;
   notice: string;
   entries: Entry[];
 };
 type Client = { available: boolean; reason: string };
 
 export const chats = new Map<string, Chat>();
-export let helper: { state: "none" | "checking" | "ready" | "off"; claude?: Client; codex?: Client; canCreateWork?: boolean; workReason?: string; sharesNotes?: boolean } = { state: "none" };
+export let helper: { state: "none" | "checking" | "ready" | "off"; claude?: Client; codex?: Client; canCreateWork?: boolean; workReason?: string; sharesNotes?: boolean; changesCode?: boolean; changesReason?: string } = { state: "none" };
 export let said = { key: "", text: "" };
 export let linked = false;
 
@@ -173,11 +217,11 @@ export async function checkHelper() {
   try {
     const response = await call("/status", undefined, AbortSignal.timeout(10000));
     if (response.ok) {
-      const { clients, canCreateWork, workReason, sharesNotes } = await response.json();
+      const { clients, canCreateWork, workReason, sharesNotes, changesCode, changesReason } = await response.json();
       next = {
         state: "ready", claude: client(clients?.claude), codex: client(clients?.codex),
         canCreateWork: canCreateWork === true || creates === used, workReason: text(workReason),
-        sharesNotes: sharesNotes === true,
+        sharesNotes: sharesNotes === true, changesCode: changesCode === true, changesReason: text(changesReason),
       };
     }
   } catch { /* Not reachable. */ }
@@ -194,12 +238,16 @@ const newId = () =>
 export function chatFor(key: string) {
   let chat = chats.get(key);
   if (!chat) {
-    chats.set(key, (chat = { id: newId(), draft: "", notice: "", entries: [] }));
+    chats.set(key, (chat = { id: newId(), draft: "", changing: false, notice: "", entries: [] }));
   }
   return chat;
 }
 export function setDraft(key: string, draft: string) {
   chatFor(key).draft = draft;
+  changed();
+}
+export function setChanging(key: string, changing: boolean) {
+  chatFor(key).changing = changing;
   changed();
 }
 /** Resume a saved run with the next question, or start over without one. */
@@ -222,17 +270,19 @@ export function blocked(chat: Chat) {
     ? "New requests are unavailable while a run is in progress. Stop it or wait." : "";
 }
 
+export const kept = "Any work so far was kept.";
 let entries = 0;
-export async function ask(key: string, question: string, retry?: Entry) {
+export async function ask(key: string, question: string, retry?: Entry, change = false) {
   const chat = chatFor(key);
   if (blocked(chat) || !question) return;
   const entry: Entry = {
-    id: ++entries, requestId: retry?.requestId || newId(), continues: retry ? retry.continues : chat.continues?.id || "",
+    id: ++entries, change, requestId: retry?.requestId || newId(), continues: change ? "" : retry ? retry.continues : chat.continues?.id || "",
     question, active: true, stopping: false, runs: [],
     lost: true, saving: false,
   };
   chat.entries.push(entry);
   chat.notice = "";
+  if (change) Object.assign(changeFor(itemOf(key)), { outcome: undefined, problem: "" });
   said = { key, text: "Run started." };
   changed();
   const controller = new AbortController();
@@ -243,9 +293,10 @@ export async function ask(key: string, question: string, retry?: Entry) {
       chatId: chat.id, requestId: entry.requestId, scope: workChat.test(key) ? itemOf(key) : key, question, client: "claude",
       // An older helper refuses a field it does not know.
       ...(helper.sharesNotes && workChat.test(key) && objectiveOf(key) ? { objective: objectiveOf(key) } : {}),
+      ...(change ? { mode: "change" } : {}),
       ...(entry.continues ? { continuesRunId: entry.continues } : {}),
     }, controller.signal);
-    if (response.ok) await read(response, entry, controller);
+    if (response.ok) await read(response, entry, controller, itemOf(key));
     else {
       entry.refused = await refusal(response);
       entry.lost = false;
@@ -258,10 +309,13 @@ export async function ask(key: string, question: string, retry?: Entry) {
   const status = entry.refused ? "Not started" : rootRun(entry)?.status || "Unknown";
   if (status === "Unknown" || entry.lost) checkHelper();
   // This chat now has its own session. Until then, each new question starts from the saved one.
-  if (status === "Finished" && chat.continues?.id === entry.continues) chat.continues = undefined;
+  if (!change && status === "Finished" && chat.continues?.id === entry.continues) chat.continues = undefined;
   // The helper starts a new session after a failure.
-  if (status === "Failed" && chat.entries.some((e) => e.answer)) chat.notice = notCarried;
-  said = { key, text: {
+  if (!change && status === "Failed" && chat.entries.some((e) => e.answer)) chat.notice = notCarried;
+  said = { key, text: change ? {
+    Running: "", Finished: "Run finished. The change is below.", Failed: "Run failed. " + kept, Stopped: "Run stopped. " + kept,
+    Unknown: "Connection lost. Run status unknown. " + kept, "Not started": "The run did not start.",
+  }[status] : {
     Running: "", Finished: entry.lost ? "Connection lost after the run finished." : "Run finished. The answer is ready." + savedWork(entry), Failed: "Run failed.", Stopped: "Run stopped.",
     Unknown: "Connection lost. Run status unknown.", "Not started": "The run did not start.",
   }[status] };
@@ -277,7 +331,7 @@ function savedWork({ work }: Entry) {
     (work.unconfirmed ? " Saving was not confirmed." : work.error ? " Some work was not saved." : "");
 }
 
-async function read(response: Response, entry: Entry, controller: AbortController) {
+async function read(response: Response, entry: Entry, controller: AbortController, item: string) {
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   // The helper sends a heartbeat every second. Longer silence means the connection is gone.
   const silent = () => setTimeout(() => controller.abort(), 20000);
@@ -295,7 +349,7 @@ async function read(response: Response, entry: Entry, controller: AbortControlle
         if (!line.trim()) continue;
         const event = JSON.parse(line);
         if (event.type === "heartbeat") continue;
-        apply(event, entry);
+        apply(event, entry, item);
         changed();
         if (event.type === "end") return;
       }
@@ -315,7 +369,7 @@ const noted = (item: any): Noted => ({
   questions: list(item?.questions).map(text).filter(Boolean),
 });
 
-function apply(event: any, entry: Entry) {
+function apply(event: any, entry: Entry, item: string) {
   const run = entry.runs.find((r) => r.id === (event.type === "run" ? event.id : event.runId));
   if (event.type === "run") {
     const next: Run = {
@@ -334,7 +388,16 @@ function apply(event: any, entry: Entry) {
     }
   } else if (event.type === "activity" && run) {
     run.activity = text(event.text);
-    if (!run.parentRunId && run.activity === "Saving to the backlog") entry.saving = true;
+    if (!entry.change && !run.parentRunId && run.activity === "Saving to the backlog") entry.saving = true;
+  } else if (event.type === "outcome" && entry.change) {
+    changeFor(item).outcome = {
+      summary: text(event.summary), done: list(event.done).map(text).filter(Boolean),
+      unfinished: list(event.unfinished).map(text).filter(Boolean),
+    };
+  } else if (event.type === "change" && entry.change) {
+    const state = changeFor(item);
+    state.turn++;
+    state.change = changeOf(event.change);
   } else if (event.type === "answer") {
     entry.answer = {
       sequence: Number(event.sequence),
@@ -489,4 +552,127 @@ export async function adopt(key: string, objective: Work, task: Work) {
   said = { key, text: result };
   changed();
   if (work) announceWork(work);
+}
+
+/* ---------- code changes ---------- */
+
+/** By task, because a task has one change whichever chat it was asked for in. */
+export const changes = new Map<string, Changing>();
+function changeFor(task: string) {
+  let state = changes.get(task);
+  if (!state) changes.set(task, (state = { canStart: false, reason: "", sending: false, problem: "", turn: 0, loading: -1 }));
+  return state;
+}
+/** A run in this tab reports its own progress, so nothing needs to ask for it. */
+export const changingHere = (task: string) =>
+  [...chats].some(([key, chat]) => itemOf(key) === task && chat.entries.some((e) => e.active && e.change));
+
+function changeOf(value: any): Change | undefined {
+  if (!value || !["open", "merged", "rejected"].includes(value.state)) return undefined;
+  return {
+    state: value.state, branch: text(value.branch), commit: text(value.commit), running: value.running === true, runId: text(value.runId),
+    busy: text(value.busy), error: text(value.error),
+    files: list(value.files).map((file) => ({
+      path: text(file?.path), status: text(file?.status), added: Number(file?.added) || 0, removed: Number(file?.removed) || 0,
+      diff: text(file?.diff), cut: file?.cut === true,
+    })),
+    hidden: Number(value.hidden) || 0,
+    checks: list(value.checks).map((check) => ({ name: text(check?.name), status: text(check?.status), detail: text(check?.detail) })),
+    unchecked: list(value.unchecked).map(text).filter(Boolean),
+    behind: Number(value.behind) || 0, conflicts: list(value.conflicts).map(text).filter(Boolean), unsaved: value.unsaved === true,
+    preview: text(value.preview?.url), canApprove: value.canApprove === true, why: text(value.why), mergedAs: text(value.mergedAs),
+  };
+}
+
+/** Store what the helper reports, and say what finished since the last report. */
+function settle(key: string, next?: Change, acted = false) {
+  const state = changeFor(itemOf(key));
+  const before = state.change;
+  state.change = next;
+  if (!before || !next) return;
+  const moved = before.state !== next.state;
+  if (moved && next.state === "merged") announceWork();
+  if (next.busy) {
+    if (next.busy !== before.busy) said = { key, text: next.busy + "." };
+  } else if (moved) {
+    said = { key, text: next.state === "merged" ? "Approved. The change is on local main. It was not pushed."
+      : next.state === "rejected" ? "Rejected. Main did not change. The branch was kept." : "A new change was started." };
+  } else if (before.running && !next.running) {
+    said = { key, text: "The agent is no longer working on the change. It is below." };
+  } else if (acted || before.busy) {
+    said = { key, text: next.error || (next.preview && !before.preview ? "The preview is ready."
+      : before.preview && !next.preview ? "The preview was stopped." : "The change is up to date on this page.") };
+  }
+}
+
+export async function loadChange(key: string) {
+  const task = itemOf(key);
+  const state = changeFor(task);
+  if (!connection || state.loading === state.turn) return;
+  const turn = state.turn;
+  state.loading = turn;
+  try {
+    const response = await call("/changes/" + task, undefined, AbortSignal.timeout(10000));
+    const body = response.ok ? await response.json() : undefined;
+    if (state.turn !== turn) return;
+    if (body) {
+      state.canStart = body.canStart === true;
+      state.reason = text(body.reason);
+      settle(key, changeOf(body.change));
+    } else if (response.status !== 401) {
+      state.canStart = false;
+      state.reason = "The change could not be read. " + await refusal(response) + ".";
+    }
+  } catch {
+    checkHelper();
+  } finally {
+    if (state.loading === turn) state.loading = -1;
+    changed();
+  }
+}
+
+/** Ask the helper to act on the version of the change that is on screen. */
+export async function act(key: string, action: Action, commit: string) {
+  const state = changeFor(itemOf(key));
+  if (state.sending) return;
+  state.sending = true;
+  state.problem = "";
+  state.turn++;
+  changed();
+  try {
+    const response = await call("/changes/" + itemOf(key) + "/" + action, { commit }, AbortSignal.timeout(20000));
+    if (response.ok) settle(key, changeOf((await response.json()).change), true);
+    else state.problem = (await refusal(response)).replace(/\.?$/, ".");
+  } catch {
+    state.problem = "The helper did not answer, so this may or may not have been done.";
+  }
+  state.sending = false;
+  state.turn++;
+  if (state.problem) said = { key, text: state.problem };
+  changed();
+  loadChange(key);
+}
+
+/** Stop a run that this tab does not follow, such as one started before a reload. */
+export async function stopChange(key: string, runId: string) {
+  const state = changeFor(itemOf(key));
+  if (state.stopping === runId) return;
+  state.stopping = runId;
+  state.problem = "";
+  changed();
+  let error = "";
+  try {
+    const response = await call("/runs/" + encodeURIComponent(runId) + "/stop", {});
+    if (!response.ok) error = await refusal(response);
+  } catch {
+    error = "The helper did not answer";
+  }
+  if (error) {
+    state.stopping = undefined;
+    state.problem = "Stop was not confirmed. " + error + ".";
+    said = { key, text: state.problem };
+  }
+  state.turn++;
+  changed();
+  loadChange(key);
 }

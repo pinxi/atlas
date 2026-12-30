@@ -62,13 +62,14 @@ function fakeAtlas() {
 
 // The question decides what the helper does.
 function fakeHelper() {
-  const state = { sharesNotes: false, notes: () => undefined, canCreateWork: false, runCanCreate: false, lateStop: false, resumes: true, atlas: fakeAtlas(), runs: 0, requests: [], live: new Map(), closed: [], reject: false };
+  const state = { changesCode: undefined, changesReason: "", changes: {}, sharesNotes: false, notes: () => undefined, canCreateWork: false, runCanCreate: false, lateStop: false, resumes: true, atlas: fakeAtlas(), runs: 0, requests: [], live: new Map(), closed: [], reject: false };
   const server = http.createServer(async (request, response) => {
     const headers = {
       "Access-Control-Allow-Origin": request.headers.origin || "",
       "Access-Control-Allow-Headers": "Authorization, Content-Type",
       "Access-Control-Allow-Methods": "GET, POST",
     };
+    const changing = (id) => (state.changes[id] ||= { change: null, canStart: true, reason: "" });
     const reply = (status, body) => {
       response.writeHead(status, { ...headers, "Content-Type": "application/json" });
       response.end(body && JSON.stringify(body));
@@ -80,11 +81,36 @@ function fakeHelper() {
     state.requests.push({ path: request.url, body });
     if (state.reject || request.headers.authorization !== "Bearer " + token) return reply(401, { error: "Missing or wrong token" });
     if (request.url === "/status") {
-      return reply(200, { dataClass: "synthetic", ...(state.sharesNotes ? { sharesNotes: true } : {}), canCreateWork: state.canCreateWork,
+      return reply(200, { dataClass: "synthetic", ...(state.sharesNotes ? { sharesNotes: true } : {}),
+        ...(state.changesCode === undefined ? {} : { changesCode: state.changesCode, changesReason: state.changesReason }), canCreateWork: state.canCreateWork,
         workReason: state.canCreateWork ? "" : "This Atlas has no run records.", clients: {
         claude: { available: true, version: "2", reportsSpecialists: true, reason: "" },
         codex: { available: false, version: "", reportsSpecialists: false, reason: "Codex stays off for this check." },
       } });
+    }
+    const [, id, action] = /^\/changes\/(T-\d+)(?:\/([a-z-]+))?$/.exec(request.url) || [];
+    if (id && !action) {
+      const reading = copy(changing(id));
+      if (state.slowRead) await new Promise((resolve) => setTimeout(resolve, state.slowRead));
+      // The work behind an action ends after it was seen in progress once.
+      if (changing(id).change?.busy) state.settle(changing(id).change);
+      return reply(200, reading);
+    }
+    if (id) {
+      const { change } = changing(id);
+      if (state.moved || body.commit !== change.commit) {
+        state.moved?.(change);
+        state.moved = undefined;
+        return reply(409, { error: "The change moved on. Review it again" });
+      }
+      change.busy = { approve: "Putting the change on main", reject: "Removing the separate copy", update: "Updating and checking",
+        preview: "Starting the preview", "preview-stop": "Stopping the preview" }[action];
+      state.settle = (now) => Object.assign(now, { busy: "" }, { approve: { state: "merged", mergedAs: now.commit, canApprove: false },
+        reject: { state: "rejected", canApprove: false }, update: { behind: 0, commit: now.behind ? "d".repeat(40) : now.commit, canApprove: true, why: "",
+          checks: now.checks.map((check) => ({ ...check, status: "Passed" })) },
+        preview: { preview: { url: state.previewUrl } }, "preview-stop": { preview: { url: "" } } }[action]);
+      if (action === "approve") state.atlas.change(id, { status: "Verification" });
+      return reply(200, { change });
     }
     const stopping = /^\/runs\/(RUN-\d+)\/stop$/.exec(request.url);
     if (stopping && state.lateStop) {
@@ -98,6 +124,7 @@ function fakeHelper() {
       state.live.get(stopping[1])("Stopped", "Stopped on request");
       return reply(200, { id: stopping[1], status: "Stopped", result: "Stopped on request" });
     }
+    if (body.mode && !state.changesCode) return reply(400, { error: "Unknown field mode" });
     if (body.objective && !state.sharesNotes) return reply(400, { error: "Unknown field objective" });
     if (body.question === "refuse") return reply(429, { error: "Two runs are already active" });
     response.writeHead(200, { ...headers, "Content-Type": "application/x-ndjson" });
@@ -111,6 +138,27 @@ function fakeHelper() {
       ...(body.continuesRunId ? { resumed: state.resumes } : {}),
     });
     const root = "RUN-" + ++state.runs;
+    if (body.mode) {
+      const now = changing(body.scope);
+      // The run outlives its page, so a page that is gone hears of it only from /changes.
+      const report = (status, result) => {
+        now.canStart = true;
+        now.change = { ...state.made, runId: root, running: false, unsaved: status !== "Finished" };
+        if (status === "Finished") send({ type: "outcome", runId: root, ...state.outcome });
+        send({ type: "change", runId: root, change: now.change });
+        send(run(root, "", "atlas_frontend", status, result));
+        send({ type: "end", runId: root, status, result });
+        response.end();
+      };
+      state.live.set(root, report);
+      Object.assign(now, { canStart: false, reason: "An agent is already changing this task",
+        change: { ...state.made, commit: "", files: [], checks: [], canApprove: false, runId: root, running: true } });
+      send(run(root, "", "atlas_frontend", "Running"));
+      send({ type: "activity", runId: root, text: "Editing web/src/x.tsx" });
+      if (body.question.startsWith("hold")) return;
+      if (body.question.startsWith("fail")) return report("Failed", "Timed out after 30 minutes");
+      return setTimeout(() => report("Finished", "Changed"), 200);
+    }
     const children = [];
     const child = (agent) => {
       const id = "RUN-" + ++state.runs;
@@ -828,6 +876,308 @@ async function checkNotes(browser) {
   }
 }
 
+// Changing code from a task, then approving or rejecting it.
+async function checkChanges(browser) {
+  const { state, server, port } = await fakeHelper();
+  const { atlas } = state;
+  try {
+    state.canCreateWork = state.runCanCreate = true;
+    const page = await browser.newPage({ viewport: { width: 1380, height: 910 } });
+    page.setDefaultTimeout(8000);
+    const problems = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    page.on("request", (request) => {
+      if (!request.url().startsWith("http://127.0.0.1:" + port) && request.method() !== "GET") problems.push("Atlas write " + request.url());
+    });
+    state.sequence = (await (await page.request.get(base + "/api/explorer")).json()).sequence;
+    await atlas.install(page);
+    const [one, two, three] = ["Shorten the page title", "Fix the empty list", "Tidy the footer"].map((title) => atlas.add("task", { title }).id);
+    const other = atlas.add("task", { title: "Map the callers", team: "Enterprise Architecture" }).id;
+    const goal = atlas.add("objective", { title: "Clearer pages", links: [{ taskId: two, version: 1 }] }).id;
+    const first = "a".repeat(40), second = "b".repeat(40);
+    state.outcome = { summary: "Shortened the title. " + secretHtml, done: ["Changed the title"], unfinished: ["The narrow layout was not looked at"] };
+    state.made = {
+      task: one, state: "open", branch: "chat-" + one, path: "/tmp/chat-" + one, base: "c".repeat(40), commit: first, running: false, runId: "",
+      busy: "", error: "", hidden: 0, unchecked: [], behind: 0, conflicts: [], unsaved: false, preview: { url: "" }, canApprove: true, why: "", mergedAs: "",
+      files: [
+        { path: "web/src/enterprise/a-long-folder-name/PageTitleWithALongName.tsx", status: "Changed", added: 2, removed: 1, cut: false,
+          diff: "--- a/x\n+++ b/x\n@@ -1,3 +1,4 @@\n const a = 1;\n-const title = 'Long';\n+const title = 'Short'; // " + secretHtml + "\n+const wide = '" + "wide ".repeat(40) + "';\n" },
+        { path: "web/logo.png", status: "Added", added: 0, removed: 0, diff: "", cut: true },
+      ],
+      checks: [{ name: "Web", status: "Passed", detail: "Types and build" }, { name: "API", status: "Passed", detail: "" }],
+    };
+    const failing = { checks: [{ name: "Web", status: "Failed", detail: "src/x.tsx(3,1): error TS2304: Cannot find name 'Titel'." },
+      { name: "API", status: "Passed", detail: "" }, { name: "Agents", status: "Not run", detail: "Python was not found" }], unchecked: ["design/NOTES.md"] };
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const chat = page.getByRole("complementary", { name: "Chat" });
+    const field = chat.getByRole("textbox");
+    const live = chat.locator("[aria-live]");
+    const mode = chat.getByRole("checkbox", { name: "Change code" });
+    const card = chat.getByRole("group", { name: "Code change", exact: true });
+    const view = page.locator(".work-view");
+    const primary = card.locator("button.primary");
+    const asked = () => state.requests.filter((r) => r.path === "/runs").map((r) => r.body);
+    const sent = () => state.requests.filter((r) => /^\/changes\/T-\d+\/./.test(r.path)).map((r) => [r.path.split("/").at(-1), r.body.commit]);
+    const reads = () => state.requests.filter((r) => /^\/changes\/T-\d+$/.test(r.path)).length;
+    const task = (id) => page.goto(base + "/#tasks/backlog/" + id);
+    const open = async () => {
+      await expect(page.locator(".chat, .chat-toggle").first()).toBeVisible();
+      if (!await chat.count()) await button("Open chat").click();
+      await expect(chat).toBeVisible();
+    };
+    const reload = async () => { await page.reload(); await open(); };
+    const change = async (text) => {
+      await mode.check();
+      await field.fill(text);
+      await button("Start change").click();
+    };
+    // Both widths, tall enough to show the whole card.
+    const shot = async (name) => {
+      if (!shots) return;
+      for (const [suffix, width] of [["wide", 1380], ["narrow", 390]]) {
+        await page.setViewportSize({ width, height: 1400 });
+        await open();
+        await card.evaluate((el) => (el.closest(".chat-thread").scrollTop += el.getBoundingClientRect().top - 100));
+        expect(await chat.locator(".chat-thread").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+        await page.screenshot({ path: shots + "/" + name + "-" + suffix + ".png" });
+      }
+      await page.setViewportSize({ width: 1380, height: 910 });
+      await open();
+    };
+
+    // An older helper: nothing new, and nothing is asked for.
+    await page.goto(base + "/#chat=" + port + "." + token);
+    await task(one);
+    await expect(button("What is left to do?")).toBeVisible();
+    await expect(mode).toHaveCount(0);
+    await expect(chat).not.toContainText("change code");
+    expect(reads()).toBe(0);
+    // A helper that cannot do it says why.
+    state.changesCode = false;
+    state.changesReason = "This folder is not a Git repository";
+    await reload();
+    await expect(chat).toContainText("Can't change code here. This folder is not a Git repository.");
+    await expect(mode).toHaveCount(0);
+    state.changesCode = true;
+    state.changesReason = "";
+    await reload();
+
+    // A question stays a question. A quick action never changes code.
+    await expect(mode).not.toBeChecked();
+    await button("What is left to do?").click();
+    await expect(chat.getByRole("group", { name: "Answer" })).toHaveCount(1);
+    await field.fill("Who asked for this?");
+    await field.press("Enter");
+    await expect(chat.getByRole("group", { name: "Answer" })).toHaveCount(2);
+    for (const body of asked()) expect(Object.keys(body).sort()).toEqual(["chatId", "client", "question", "requestId", "scope"]);
+    await expect(card).toHaveCount(0);
+
+    // Change mode says what will happen before anything is sent, by keyboard.
+    await mode.focus();
+    await page.keyboard.press("Space");
+    await expect(mode).toBeChecked();
+    await expect(chat).toContainText("An agent will work in a separate copy. Nothing reaches main until you approve it.");
+    await expect(chat.getByRole("group", { name: "Quick actions" })).toHaveCount(0);
+    expect(asked()).toHaveLength(2);
+    await field.fill("hold the title change");
+    await field.press("Enter");
+    await expect(chat.getByRole("group", { name: "Run Running" })).toContainText("Editing web/src/x.tsx");
+    expect(asked()[2]).toMatchObject({ mode: "change", scope: one, question: "hold the title change" });
+    await expect(mode).toHaveCount(1);
+    await expect(mode).not.toBeChecked();
+
+    // Stop keeps the work, and the change can continue.
+    await button("Stop run").click();
+    const stopped = chat.getByRole("group", { name: "Run Stopped" });
+    await expect(stopped).toContainText("Any work so far was kept. Retry continues from it.");
+    await expect(live).toHaveText("Run stopped. Any work so far was kept.");
+    await expect(card).toContainText("Not finished");
+    await expect(card).toContainText("Continue the change to save them.");
+    await button("Continue change").click();
+    await expect(mode).toBeChecked();
+    await expect(field).toHaveValue("Continue the change.");
+    await expect(field).toBeFocused();
+    expect(asked()).toHaveLength(3);
+    await field.press("Enter");
+    await expect(live).toHaveText("Run finished. The change is below.");
+    expect(asked()[3].mode).toBe("change");
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText("Ready to review");
+    await expect(card).toContainText("Shortened the title. " + secretHtml);
+    await expect(card).toContainText("The narrow layout was not looked at");
+    await expect(card).toContainText("It is not pushed.");
+    await expect(card.locator("img, b")).toHaveCount(0);
+    const file = card.locator(".chat-files li").first();
+    await expect(file.locator("pre")).toBeHidden();
+    await file.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(file.locator("pre")).toContainText("const title = 'Short'; // " + secretHtml);
+    await expect(file.locator("[data-line='-']")).toHaveCount(1);
+    await expect(button("Update")).toHaveAttribute("aria-disabled", "true");
+    await expect(card).toContainText("This already has the latest main.");
+    await expect(primary).toHaveText(["Approve"]);
+    await shot("change-open");
+
+    // A question on the same task still works and keeps the one card.
+    await field.fill("What changed?");
+    await field.press("Enter");
+    await expect(chat.getByRole("group", { name: "Answer" })).toHaveCount(3);
+    expect(asked()[4].mode).toBeUndefined();
+    await expect(card).toHaveCount(1);
+
+    // A failed run also keeps its work, and Retry stays a code change.
+    await change("fail this one");
+    await expect(chat.getByRole("group", { name: "Run Failed" })).toContainText("Any work so far was kept.");
+    await button("Retry").click();
+    await expect(chat.getByRole("group", { name: "Run Failed" })).toHaveCount(2);
+    expect(asked().at(-1).mode).toBe("change");
+
+    // A run goes on when the page reloads. The card follows it and can stop it.
+    await expect(mode).toBeVisible();
+    await change("hold this too");
+    await expect(chat.getByRole("group", { name: "Run Running" })).toBeVisible();
+    await reload();
+    await expect(chat.getByRole("group", { name: "Run Running" })).toHaveCount(0);
+    await expect(card).toContainText("Agent working");
+    await expect(chat).toContainText("Can't change code now. An agent is already changing this task.");
+    await button("Approve").press("Enter");
+    expect(sent()).toEqual([]);
+    await button("Stop run").click();
+    await expect(card).toContainText("Continue the change to save them.");
+    await expect(live).toHaveText("The agent is no longer working on the change. It is below.");
+    await expect(button("Stop run")).toHaveCount(0);
+    await expect(mode).toBeVisible();
+
+    // A reload finds the change again. Failed and unrun checks are said next to Approve.
+    Object.assign(state.changes[one].change, copy(state.made), failing);
+    await reload();
+    await expect(card).toContainText("Checks failed");
+    await expect(card).toContainText("Cannot find name 'Titel'");
+    await expect(card).toContainText("Failed: Web. Not run: Agents. 1 file has no check. Approve still puts this change on local main.");
+    await expect(card).toContainText("No check covers design/NOTES.md.");
+    await shot("change-failed-check");
+    // An unrun check can be run without newer work on main.
+    await button("Run checks").click();
+    await expect(card).toContainText("Ready to review");
+    await expect(button("Run checks")).toHaveCount(0);
+    expect(sent()).toEqual([["update", first]]);
+
+    // Another tab moved the change. Nothing is approved and the newer one is shown.
+    state.moved = (now) => Object.assign(now, { commit: second });
+    await button("Approve").click();
+    await expect(card).toContainText("The change moved on. Review it again.");
+    await expect(live).toHaveText("The change moved on. Review it again.");
+    await expect(card).toContainText("bbbbbbb");
+    expect(sent().slice(1)).toEqual([["approve", first]]);
+
+    // Behind main: Update is the one primary action.
+    Object.assign(state.changes[one].change, { ...copy(state.made), commit: second, behind: 2, canApprove: false, why: "Update it first" });
+    await reload();
+    await expect(card).toContainText("Main has 2 newer commits.");
+    await expect(primary).toHaveText(["Update"]);
+    await button("Approve").press("Enter");
+    await button("Update").click();
+    await expect(card).toContainText("Updating and checking.");
+    await expect(card).toContainText("ddddddd");
+    await expect(card).toContainText("Ready to review");
+    expect(sent().slice(2)).toEqual([["update", second]]);
+
+    // Only an address on this computer is linked.
+    state.previewUrl = "http://127.0.0.1.example.com:1";
+    await button("Preview").click();
+    await expect(card).toContainText("not on this computer");
+    await expect(card.getByRole("link")).toHaveCount(0);
+    await button("Stop preview").click();
+    await expect(button("Preview")).toHaveAttribute("aria-disabled", "false");
+    state.previewUrl = "http://127.0.0.1:18999";
+    await button("Preview").click();
+    await expect(card.getByRole("link", { name: "Open preview" })).toHaveAttribute("href", state.previewUrl);
+    await expect(live).toHaveText("The preview is ready.");
+    await button("Stop preview").click();
+    await expect(button("Preview")).toHaveAttribute("aria-disabled", "false");
+
+    // Approve names the version on screen, then the task is read again.
+    const count = sent().length;
+    await button("Approve").click();
+    await expect(card).toContainText("On local main");
+    await expect(card).toContainText("as ddddddd. It was not pushed.");
+    await expect(live).toHaveText("Approved. The change is on local main. It was not pushed.");
+    await expect(view).toContainText("Verification");
+    await expect(button("Approve")).toHaveCount(0);
+    expect(sent().slice(count)).toEqual([["approve", "d".repeat(40)]]);
+    await expect(field).toBeFocused();
+    // Nothing is polled once the work is done.
+    await page.waitForTimeout(500);
+    const quiet = reads();
+    await page.waitForTimeout(2500);
+    expect(reads()).toBe(quiet);
+    await shot("change-merged");
+
+    // Conflicts: the agent resolves them. The card belongs to the task, also under an objective.
+    state.changes[two] = { canStart: true, reason: "", change: { ...copy(state.made), task: two, branch: "chat-" + two, behind: 1,
+      conflicts: ["web/src/a.tsx"], canApprove: false, why: "It conflicts with main" } };
+    await page.goto(base + "/#tasks/" + goal + "/" + two);
+    await expect(card).toContainText("Main changed the same files: web/src/a.tsx.");
+    await expect(primary).toHaveText(["Continue change"]);
+    await button("Continue change").click();
+    await expect(field).toHaveValue("Resolve the conflicts with main.");
+    await mode.uncheck();
+    await field.fill("");
+    // Reject asks once and can be left by keyboard.
+    await button("Reject").focus();
+    await page.keyboard.press("Enter");
+    const confirm = card.getByRole("group", { name: "Confirm reject" });
+    await expect(confirm).toContainText("The branch chat-" + two + " is kept");
+    await expect(button("Keep change")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(button("Reject")).toBeFocused();
+    const before = sent().length;
+    await page.keyboard.press("Enter");
+    await button("Reject change").click();
+    await expect(card).toContainText("Main did not change. The branch chat-" + two + " was kept");
+    expect(sent().slice(before)).toEqual([["reject", first]]);
+
+    // Work in another tab is followed only while the panel is open.
+    state.changes[three] = { canStart: false, reason: "An agent is already changing this task",
+      change: { ...copy(state.made), task: three, running: true, runId: "RUN-1" } };
+    await task(three);
+    await expect(card).toContainText("in another tab");
+    const polled = reads();
+    await expect.poll(reads).toBeGreaterThan(polled);
+    await button("Close chat").click();
+    await page.waitForTimeout(500);
+    const closed = reads();
+    await page.waitForTimeout(2500);
+    expect(reads()).toBe(closed);
+    await button("Open chat").click();
+    state.changes[three] = { canStart: true, reason: "", change: { ...state.changes[three].change, running: false } };
+    await expect(card).toContainText("Ready to review");
+    await expect(mode).toBeVisible();
+
+    // A late reply stays with its own task. Other teams and objectives have no code to change.
+    await reload();
+    await expect(card).toBeVisible();
+    state.slowRead = 700;
+    await task(one);
+    await task(three);
+    await task(other);
+    await expect(chat.getByRole("heading", { name: new RegExp("Task " + other) })).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(card).toHaveCount(0);
+    await expect(mode).toHaveCount(0);
+    await task(one);
+    await expect(card).toContainText("Code change for " + one);
+    state.slowRead = 0;
+    await page.goto(base + "/#tasks/" + goal);
+    await expect(field).toBeVisible();
+    await expect(mode).toHaveCount(0);
+    expect(problems).toEqual([]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
 (async () => {
   const { state, server, port } = await fakeHelper();
   const browser = await chromium.launch();
@@ -1047,7 +1397,9 @@ async function checkNotes(browser) {
     await expect(field).toBeVisible();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
-    await ask("hello");
+    // The field goes away as soon as the page notices.
+    await field.fill("hello");
+    await field.press("Enter");
     await expect(chat.getByRole("group", { name: "Run status unknown" })).toBeVisible();
     await expect(chat).toContainText("The local helper is not responding");
     await expect(button("Check again")).toBeVisible();
@@ -1058,6 +1410,8 @@ async function checkNotes(browser) {
     console.log("Chat work check passed");
     await checkNotes(browser);
     console.log("Chat notes check passed");
+    await checkChanges(browser);
+    console.log("Chat code change check passed");
   } finally {
     await browser.close();
     server.closeAllConnections();

@@ -96,6 +96,39 @@
   font-size: 12px;
   white-space: pre-wrap;
 }
+.chat-mode { margin-bottom: 8px; }
+.chat-mode label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.chat-mode input { margin: 0; }
+.chat-change :is(ins, del, summary small) { display: inline; text-decoration: none; }
+.chat-change ins { color: #11614a; }
+.chat-change del { color: #9e3515; }
+.chat-change summary { cursor: pointer; }
+.chat-files { margin-top: 10px; }
+.chat-files > summary { font-weight: 600; }
+.chat .chat-change :is(.chat-files > ul, .chat-checks) { list-style: none; padding: 0; }
+.chat-files li { font-size: 12px; }
+/* As wide as the longest line, so a colored line has no gap when scrolled. */
+.chat-change pre {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr);
+  max-height: 300px;
+  overflow: auto;
+  margin: 6px 0;
+  padding: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: normal;
+}
+.chat-change pre span { padding: 0 8px; }
+.chat-change pre [data-line="+"] { background: #def5ed; }
+.chat-change pre [data-line="-"] { background: #ffede2; }
+.chat-change pre [data-line="@"] { color: var(--dim); }
+.chat-change .work-warning { margin: 8px 0; align-items: flex-start; }
+.chat-change .work-warning > svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.chat .chat-change .chat-actions ~ :is(.chat-why, small) { margin: 8px 0 0; }
+.chat .chat-change .chat-why:empty { margin: 0; }
 .chat-continues { margin-bottom: 8px; }
 .chat-continues button { margin-left: auto; }
 .chat-continues small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

@@ -2297,6 +2297,10 @@ class CodeChange(Case):
         for path in (str(self.repo), str(self.repo / ".git")):
             self.assertIn(path, box["filesystem"]["denyWrite"])
         self.assertIn(str(self.directory), box["filesystem"]["denyRead"])
+        # The CLI adds rules for every worktree it finds through .git, until commands are too long to start.
+        self.assertNotIn(".git", seen["files"])
+        self.assertTrue((Path(code) / ".git").is_file())
+        self.assertLess(sum(len(paths) for paths in box["filesystem"].values()), 12)
         self.assertEqual(settings["permissions"]["allow"], [
             f"Edit(/{code}/**)", f"Edit(/{folder}/tmp/**)", f"Read(/{code}/**)", f"Read(/{folder}/tmp/**)"])
         self.assertEqual((value("--permission-mode"), value("--setting-sources"), value("--tools")),

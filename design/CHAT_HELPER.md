@@ -3,7 +3,8 @@
 The Atlas web chat needs Claude Code's sign-in, which lives on the operator's machine and not in
 Docker. [`scripts/atlas-chat`](../scripts/atlas-chat) is a small local program that starts read-only
 runs for the page and records them in Atlas. When the operator asks for work, it can also save new
-Backlog tasks and objectives. It is for one operator on a trusted desktop.
+Backlog tasks and objectives. When the operator chooses it on a saved Development task, an agent can
+[change code](#code-changes) in a separate copy. It is for one operator on a trusted desktop.
 
 ## Start and stop
 
@@ -24,9 +25,11 @@ Every request sends `Authorization: Bearer TOKEN`. POST bodies are `application/
 
 | Request | Answer |
 |---|---|
-| `GET /status` | `{dataClass, clients: {claude, codex: {available, version, reportsSpecialists, reason}}, canCreateWork, workReason, sharesNotes}` |
-| `POST /runs` `{chatId, requestId, scope, question, client}`, optional `continuesRunId` and `objective` | NDJSON events. Closing the connection stops the run |
+| `GET /status` | `{dataClass, clients: {claude, codex: {available, version, reportsSpecialists, reason}}, canCreateWork, workReason, sharesNotes, changesCode, changesReason}` |
+| `POST /runs` `{chatId, requestId, scope, question, client}`, optional `continuesRunId`, `objective` and `mode` | NDJSON events. Closing the connection stops the run |
 | `POST /runs/{id}/stop` `{}` | `{id, status, result}`, returned after the processes are gone |
+| `GET /changes/T-n` | `{change, canStart, reason}`. See [Code changes](#code-changes) |
+| `POST /changes/T-n/{approve, reject, update, preview, preview-stop}` `{commit}` | `{change}` at once. Read it again until `busy` is empty |
 
 `sharesNotes` is true when this helper and Atlas support [shared notes](#shared-notes). Send `objective`
 only then, because an older helper refuses unknown fields.
@@ -65,6 +68,50 @@ any scope. A chat's own finished session comes first. `resumed` is `false` when 
 be opened on this machine, or holds another objective's notes, and the run started without it.
 
 Every role runs at medium effort, to keep answers quick, although routing lists high for some.
+
+## Code changes
+
+`mode: "change"` on `POST /runs` starts one agent on one saved Development task that is not Done or
+Cancelled. Only the page's explicit control sends it. A question, a chip or the model cannot.
+
+- **Agent:** `atlas_frontend` when it owns the task, else `atlas_engineer`, with the routing model. It has no
+  specialists and no Mobbin access. It can run for 30 minutes. Closing the page does not stop it.
+- **Separate copy:** a Git worktree on branch `chat-T-n` (then `chat-T-n-2`), from local `main`, under
+  `~/.local/state/atlas-chat/changes/HOST-PORT/T-n/`. A task has one open change. Later requests continue it,
+  in the last finished session.
+- **Saving:** the helper commits after every run, also a stopped or failed one. Edits left by a killed helper
+  show as `unsaved` and are committed when the change continues.
+- **Checks:** web type-check and build, and Go vet and tests, in containers. The agent can start the same ones.
+  The helper runs them again on the commit. `unchecked` lists other changed files. Browser tests, database
+  tests and Python tests are not run.
+- **Preview:** a disposable Atlas with sample data, in the change's own Compose project. A new commit, approve,
+  reject or closing the helper removes it.
+- **Approve:** takes `.git/atlas-integrate.lock` and fast-forwards local `main` to exactly the commit the page
+  showed. It refuses when `main` has newer work, edits are unsaved or local edits in the main checkout are in the
+  way. The task moves to Verification with the commit, run and checks as evidence. Failed checks do not
+  block it, but the page says so.
+- **Update:** merges newer `main` into the change and checks again. On a conflict nothing changes, and the next
+  request gives the conflict to the agent.
+- **Reject:** removes the copy and keeps the branch. Delete it with `git branch -D chat-T-n`.
+- **Push:** there is no request for it. Pushing `main` is a separate decision outside the chat.
+
+`change` is `{task, state, branch, path, runId, base, commit, running, busy, error, files, hidden, checks, unchecked,
+behind, conflicts, unsaved, preview, canApprove, why, mergedAs}`. `state` is `open`, `merged` or `rejected`.
+A code change run also sends `{type: "change", runId, change}` as it moves on, and
+`{type: "outcome", runId, summary, done, unfinished}` in place of `answer`. The model writes the
+outcome. The files and checks come from Git and the containers.
+
+What limits the agent:
+
+- Claude Code's sandbox, required to start, keeps commands to writing in the copy and its own temporary
+  folder, with no network, local ports, Docker or keychain, and no reading of the home folder or main checkout.
+  Permission rules hold the file tools to the same two folders. Approval prompts are refused.
+- The copy's `.git` file is away during a run. Claude Code would otherwise add rules for every worktree, and
+  with about 15 no command can start. Read-only Git works with an explicit folder.
+- The helper names the Git folder itself, turns off hooks and file monitors, and refuses a copy that holds
+  another repository or a link that leaves it. It takes the Compose file from `main`.
+
+Checked on 2026-12-29 with claude 2.1.220 on macOS. Repeat the self-test after a Claude Code update.
 
 ## Saved runs and work
 
@@ -126,12 +173,13 @@ keeps the objective's ID in `sessions/ID.objective`, because two chats can conti
 
 - **Web pages:** loopback only; exact `Host`, configured `Origin` and a new 256-bit token are checked
   before any body is read. Only configured origins pass a preflight.
-- **No write path for the model:** the session has the Agent tool, three catalog tools that only GET
+- **No write path for the model:** outside a code change, the session has the Agent tool, three catalog tools that only GET
   `/api/explorer`, and `find_work`, which only GETs `/api/work`. Specialists have only the three.
   Command lines are fixed apart from the session ID; the question travels on stdin as data and there
   is no shell.
-- **One write function:** it can only POST a run to `/api/runs` or a new Backlog item to `/api/work`,
-  with fixed fields, on the configured loopback Atlas. It cannot change, start or close an item.
+- **One write function:** it can only POST a run to `/api/runs`, a new Backlog item to `/api/work`, or the
+  progress of a task whose code change the operator started or approved, with fixed fields, on the configured
+  loopback Atlas. It cannot close an item.
 - **Own sessions only:** a saved reference must be a UUID with a directory the helper left under
   `~/.local/state/atlas-chat/sessions`. The CLI must then report that same session.
 - **First event:** the run is killed unless its tools, agents, MCP server, permission mode and key
@@ -174,6 +222,10 @@ terminal's own tools and permissions, not the limits above. The interactive term
 
 ## Known limits
 
+- Containers that build or check a change run its code with network access, so that code can reach local ports,
+  including Atlas. Read an unexpected change before starting a preview.
+- During a code change, commands can write to Claude Code's shared folder `/tmp/claude-UID`, though not read it.
+- The agent cannot edit files Claude Code protects, such as those in `.claude/`.
 - Script running on the Atlas origin, or another program running as the operator, can use the helper
   to start bounded runs, including ones that create Backlog items.
 - Other local accounts can see prompts, models and session IDs in the process list, but never the

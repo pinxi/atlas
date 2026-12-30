@@ -102,6 +102,17 @@ class Change:
             "--git-dir", str(self.repo.common)]
         return self.repo.run(where, args, self.code if tree else self.repo.root, check)
 
+    def pointer(self, present):
+        """The worktree's .git file. It is away while an agent runs, because the CLI follows it to every
+        worktree and adds rules for each, until no command can start. Nothing here reads it."""
+        path = self.code / ".git"
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
+        if present:
+            path.write_text(f"gitdir: {self.data['gitDir']}\n")
+
     def inspect(self):
         """Refuse anything that could make Git or Docker act outside this folder."""
         if self.code.is_symlink() or not self.code.is_dir():
@@ -330,6 +341,7 @@ class Change:
         """Remove the stack and the clean worktree. A rejected branch stays, so the work can be recovered."""
         problems = []
         for step in (self.remove_stack,
+                     lambda: self.pointer(True),
                      lambda: self.git("worktree", "remove", str(self.code), tree=False),
                      *([lambda: self.git("branch", "-d", self.branch, tree=False)] if delete else [])):
             try:

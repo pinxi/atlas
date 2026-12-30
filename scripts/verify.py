@@ -115,7 +115,7 @@ def select(paths, full=False, related=None, why=None):
                       "scripts/disposable_memgraph.py", "scripts/test_disposable.py"):
             add(unit("disposable"), path)
             gaps.append("Confirm teardown with an isolated Docker fixture")
-        elif path in ("scripts/atlas-chat", "scripts/test_atlas_chat.py"):
+        elif path in ("scripts/atlas-chat", "scripts/chat_changes.py", "scripts/test_atlas_chat.py"):
             add(CHAT, path)
         elif path.startswith("scripts/") and path.endswith(".py"):
             name = Path(path).stem.removeprefix("test_")

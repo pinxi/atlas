@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Check, CircleAlert, LoaderCircle, MessageSquare, Square, Unplug, X } from "lucide-react";
 import { decisionData, items } from "./start";
 import { entityPath, nameOf } from "./entity-path";
 import {
-  adopt, adoptions, ask, blocked, chatFor, chats, checkHelper, continueChat, evidenceOf, helper, rootRun, said, saveEvidence, setDraft,
-  stop, useChat, type Chat, type Created, type Entry, type Notes, type Run,
+  act, adopt, adoptions, ask, blocked, changes, changingHere, chatFor, chats, checkHelper, continueChat, evidenceOf, helper, kept, loadChange,
+  rootRun, said, saveEvidence, setChanging, setDraft, stop, stopChange, useChat, type Action, type Change, type Chat, type Created, type Entry,
+  type Notes, type Run,
 } from "./chat";
 import { itemOf, objectiveOf, workChat, workId, workPath, type Work, type Workspace } from "./work";
 import "./tasks.css";
@@ -178,22 +179,25 @@ function RunCard({ entry, actions, notes }: { entry: Entry; actions: ReactNode; 
   return (
     <div className="chat-card" role="group" aria-label={label}>
       <div className="chat-row">
-        <strong>{run?.agent || "atlas_orchestrator"}</strong>
+        <strong>{run?.agent || (entry.change ? "Code change" : "atlas_orchestrator")}</strong>
         {entry.refused ? <span className="work-state" data-status="Blocked">Not started</span> : <Badge status={status} />}
       </div>
-      <small>Orchestrator · Claude Code{run && started(run)}</small>
+      <small>{entry.change ? "Code change" : "Orchestrator"} · Claude Code{run && started(run)}</small>
       {entry.refused ? <p className="work-warning"><CircleAlert />{entry.refused}</p>
-        : status === "Failed" ? <p className="work-warning"><CircleAlert />{run?.result || "No reason was reported"}. No answer was produced.</p>
-        : status === "Unknown" ? <p>The connection to the helper was lost{run ? "" : " before a run was reported"}. The run may have
-          ended without an answer. {run && progress(run)}</p>
+        : status === "Failed" ? <p className="work-warning"><CircleAlert />{run?.result || "No reason was reported"}.{!entry.change && " No answer was produced."}</p>
+        : status === "Unknown" ? <p>The connection to the helper was lost{run ? "" : " before a run was reported"}. The run may {entry.change
+          ? "still be going. " : "have ended without an answer. "}{run && progress(run)}</p>
         : status === "Finished" ? entry.lost && !entry.active && <p>The connection to the helper was lost after the run finished.</p>
         : <p>{run ? progress(run) : "Starting"}</p>}
-      {!entry.active && entry.lost && entry.recorded !== false && !entry.work && <p>{maybeSaved(entry)}</p>}
+      {entry.change && !entry.active && !entry.refused && status !== "Finished" && (
+        <p>{kept} Retry continues from it. So does another message with Change code on.</p>
+      )}
+      {!entry.change && !entry.active && entry.lost && entry.recorded !== false && !entry.work && <p>{maybeSaved(entry)}</p>}
       {entry.continues && run?.resumed !== undefined && (
         <small>{run.resumed ? "Continued from " + entry.continues + "."
           : "This started without the session for " + entry.continues + ". It is not on this computer, or it used another objective's notes."}</small>
       )}
-      {!entry.continues && run?.resumed === false && (
+      {!entry.change && !entry.continues && run?.resumed === false && (
         <small>Earlier answers did not carry over. They used another objective's notes, or their session is gone.</small>
       )}
       {specialists.length > 0 && (
@@ -221,7 +225,7 @@ function RunCard({ entry, actions, notes }: { entry: Entry; actions: ReactNode; 
           )}
         </div>
       )}
-      {(!entry.answer || (entry.lost && !entry.work)) && actions}
+      {(entry.change ? status !== "Finished" : !entry.answer || (entry.lost && !entry.work)) && actions}
     </div>
   );
 }
@@ -321,6 +325,177 @@ function AnswerCard({ entry, item, chat, work }: { entry: Entry; item?: Work; ch
   );
 }
 
+const listed = (names: string[]) => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
+/** Failed and unrun checks in words, or nothing when every check passed. */
+function doubts({ checks, unchecked }: Change) {
+  const named = (status: string) => checks.filter((check) => check.status === status).map((check) => check.name);
+  const failed = named("Failed");
+  const unrun = checks.filter((check) => !["Passed", "Failed"].includes(check.status)).map((check) => check.name);
+  return [
+    failed.length && "Failed: " + listed(failed) + ".",
+    unrun.length && "Not run: " + listed(unrun) + ".",
+    !checks.length && "No checks were run.",
+    unchecked.length && counted(unchecked.length, "file") + (unchecked.length === 1 ? " has" : " have") + " no check.",
+  ].filter(Boolean).join(" ");
+}
+
+function Diff({ file }: { file: Change["files"][number] }) {
+  let inside = false;
+  return (
+    <details>
+      <summary>
+        <span>{file.path}</span> <small>{file.status} <ins>+{file.added}</ins> <del>−{file.removed}</del></small>
+      </summary>
+      {file.diff ? (
+        <pre tabIndex={0} role="group" aria-label={"Changes in " + file.path}>
+          {file.diff.replace(/\n$/, "").split("\n").map((line, i) => {
+            inside ||= line.startsWith("@@");
+            return <span key={i} data-line={inside ? line[0] : undefined}>{line + "\n"}</span>;
+          })}
+        </pre>
+      ) : <p>There is no text to show.</p>}
+      {file.cut && <p>The rest of this file's changes are not shown.</p>}
+    </details>
+  );
+}
+
+function ChangeActions({ change, chat, off, resume }: { change: Change; chat: string; off: string; resume: () => void }) {
+  // "back" returns focus to Reject when the user keeps the change.
+  const [asking, setAsking] = useState<"" | "yes" | "back">("");
+  const { behind, conflicts, unsaved, preview } = change;
+  const doubt = doubts(change);
+  // Without newer work on main, Update only runs the checks.
+  const unrun = !behind && change.checks.some((check) => check.status === "Not run");
+  const checkFirst = unrun && !change.canApprove;
+  const stuck = conflicts.length > 0 || unsaved;
+  const empty = !change.commit && "Nothing has been saved in the separate copy yet.";
+  const noApprove = off || (!change.canApprove && (change.why || "This can't be approved yet."));
+  const noUpdate = off || empty || (stuck && "Continue the change before updating.") || (!behind && !unrun && "This already has the latest main.");
+  const noPreview = off || empty;
+  // One sentence can explain several buttons.
+  const why = [...new Set([noApprove, noUpdate, noPreview].filter(Boolean) as string[])].map(sentence).join(" ");
+  const does = (action: Action) => act(chat, action, change.commit);
+  const button = (label: string, no: string | false, run: () => void, primary = false, focus = false) => (
+    <button className={primary ? "primary" : undefined} aria-disabled={!!no} aria-describedby="change-why" autoFocus={focus}
+      onClick={() => !no && run()}>{label}</button>
+  );
+  if (asking === "yes") {
+    return (
+      <div className="chat-newer" role="group" aria-label="Confirm reject">
+        <p>Reject this change? Main stays as it is and the separate copy is removed. The branch {change.branch} is kept, so the
+          work can be recovered.{unsaved && " Edits that are not saved yet are added to it first."}</p>
+        {off && <p id="change-why">{sentence(off)}</p>}
+        <div className="chat-row">
+          {button("Reject change", off, () => { setAsking(""); does("reject"); })}
+          {button("Keep change", "", () => setAsking("back"), false, true)}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <>
+      {change.canApprove && (doubt
+        ? <p className="work-warning"><CircleAlert /><span>{doubt} Approve still puts this change on local main. It is not pushed.</span></p>
+        : <p>Approve puts this change on local main. It is not pushed.</p>)}
+      <div className="chat-row chat-actions">
+        {stuck && button("Continue change", off, resume, true)}
+        {button("Approve", noApprove, () => does("approve"), !stuck && !behind && !checkFirst)}
+        {button(unrun ? "Run checks" : "Update", noUpdate, () => does("update"), !stuck && (behind > 0 || checkFirst))}
+        {!preview && button("Preview", noPreview, () => does("preview"))}
+        {button("Reject", off, () => setAsking("yes"), false, asking === "back")}
+      </div>
+      <p className="chat-why" id="change-why">{why}</p>
+      {!preview && !noPreview && <small>Preview starts a throwaway Atlas with sample data. It takes 1 to 3 minutes.</small>}
+    </>
+  );
+}
+
+function ChangeCard({ task, chat, resume }: { task: string; chat: string; resume: () => void }) {
+  const { change, outcome, problem, sending, stopping } = changes.get(task)!;
+  if (!change) return null;
+  const { state, busy, running, checks, files, conflicts, behind, preview } = change;
+  const open = state === "open";
+  const failed = checks.some((check) => check.status === "Failed");
+  const [status, color] = state === "merged" ? ["On local main", "Done"] : state === "rejected" ? ["Rejected", ""]
+    : busy ? ["Working", "In progress"] : running ? ["Agent working", "In progress"]
+    : conflicts.length ? ["Conflicts with main", "Blocked"] : change.unsaved || !change.commit ? ["Not finished", ""]
+    : failed ? ["Checks failed", "Blocked"] : behind ? ["Needs an update", ""] : change.canApprove ? ["Ready to review", "Ready"] : ["Can't be approved yet", ""];
+  const off = !helper.changesCode ? "The local helper is not available." : sending ? "Sending." : busy ? busy
+    : running ? "Available when the agent stops." : "";
+  const total = (key: "added" | "removed") => files.reduce((n, file) => n + file[key], 0);
+  const local = /^http:\/\/(127\.0\.0\.1|localhost):\d{1,5}\/?$/.test(preview);
+  return (
+    <div className="chat-card chat-change" role="group" aria-label="Code change">
+      <div className="chat-row">
+        <strong>Code change for {task}</strong>
+        <span className="work-state" data-status={color} data-run={open && (busy || running) ? "Running" : undefined}>
+          {open && (busy || running) && <LoaderCircle />}{status}
+        </span>
+      </div>
+      <small>{change.branch}{change.commit && " · " + change.commit.slice(0, 7)}</small>
+      {state === "merged" && <p>Approved and put on local main{change.mergedAs && " as " + change.mergedAs.slice(0, 7)}. It was not pushed.</p>}
+      {state === "rejected" && <p>Main did not change. The branch {change.branch} was kept, so the work can be recovered.</p>}
+      {open && busy && <p>{sentence(busy)}</p>}
+      {open && running && !changingHere(task) && (
+        <>
+          <p>An agent is working on this. It was started before this page loaded or in another tab. This card updates by itself.</p>
+          {change.runId && helper.changesCode && (
+            <div className="chat-row chat-actions">
+              <button aria-disabled={stopping === change.runId} onClick={() => stopChange(chat, change.runId)}>
+                <Square />{stopping === change.runId ? "Stopping…" : "Stop run"}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {problem && <p className="work-warning"><CircleAlert /><span>{problem}</span></p>}
+      {change.error && <p className="work-warning"><CircleAlert /><span>{sentence(change.error)}</span></p>}
+      {outcome?.summary && <p className="chat-summary">{outcome.summary}</p>}
+      {!!outcome?.done.length && <><h3>Done</h3><ul>{outcome.done.map((line, i) => <li key={i}>{line}</li>)}</ul></>}
+      {!!outcome?.unfinished.length && <><h3>Not finished</h3><ul>{outcome.unfinished.map((line, i) => <li key={i}>{line}</li>)}</ul></>}
+      {open && conflicts.length > 0 && (
+        <div className="work-warning"><CircleAlert /><span>Main changed the same files: {conflicts.join(", ")}. Continue the change to
+          have the agent resolve this.</span></div>
+      )}
+      {open && change.unsaved && !running && <p>An interrupted run left edits that are not saved yet. Continue the change to save them.</p>}
+      {open && behind > 0 && !conflicts.length && <p>Main has {counted(behind, "newer commit")}. Update the change before approving it.</p>}
+      {files.length > 0 && (
+        <details className="chat-files" open={open && files.length < 7}>
+          <summary>{counted(files.length + change.hidden, "file")} changed{!change.hidden && <small> <ins>+{total("added")}</ins> <del>−{total("removed")}</del></small>}</summary>
+          <ul>{files.map((file) => <li key={file.path}><Diff file={file} /></li>)}</ul>
+          {change.hidden > 0 && <p>{counted(change.hidden, "more file")} not shown.</p>}
+        </details>
+      )}
+      {checks.length > 0 && (
+        <>
+          <h3>Checks</h3>
+          <ul className="chat-checks" aria-label="Checks">
+            {checks.map((check) => (
+              <li key={check.name}>
+                <div className="chat-row">
+                  <span>{check.name}</span>
+                  <span className="work-state" data-status={{ Passed: "Done", Failed: "Blocked" }[check.status]}>
+                    {check.status === "Passed" ? <Check /> : check.status === "Failed" && <CircleAlert />}{check.status}
+                  </span>
+                </div>
+                {check.detail && (check.status === "Failed" ? <p className="chat-lines">{check.detail}</p> : <small>{check.detail}</small>)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {change.unchecked.length > 0 && <p>No check covers {listed(change.unchecked)}.</p>}
+      {preview && (
+        <div className="chat-row chat-actions">
+          {local ? <a href={preview} target="_blank" rel="noreferrer">Open preview</a> : <span>The preview address is not on this computer, so it is not linked.</span>}
+          <button aria-disabled={!!off} onClick={() => !off && act(chat, "preview-stop", change.commit)}>Stop preview</button>
+        </div>
+      )}
+      {open && <ChangeActions key={change.commit} change={change} chat={chat} off={off} resume={resume} />}
+    </div>
+  );
+}
+
 function Unavailable() {
   const { state, claude } = helper;
   const port = location.port;
@@ -362,7 +537,13 @@ export function ChatPanel({ scope, item, work, hint, close }: {
   const field = useRef<HTMLTextAreaElement>(null);
   const focused = useRef<Element | null>(null);
   const chat = scope ? chatFor(scope) : undefined;
-  const why = chat ? blocked(chat) || (tooLong(chat.draft) ? "Shorten the question to 4 KiB." : "") : "";
+  // Only a saved Development task can have its code changed.
+  const task = item && item.id.startsWith("T-") && item.team === "Development" ? item.id : "";
+  const coding = !!task && helper.state === "ready" && !!helper.changesCode;
+  const code = task ? changes.get(task) : undefined;
+  const changing = !!chat?.changing;
+  const active = !!chat?.entries.some((e) => e.active);
+  const why = chat ? blocked(chat) || (changing && !(coding && code?.canStart) ? "This can't change code now. Turn off Change code to ask a question." : "") || (tooLong(chat.draft) ? "Shorten the message to 4 KiB." : "") : "";
   const ready = helper.state === "checking" || (helper.state === "ready" && helper.claude?.available);
   const others = [...chats].filter(([key, other]) => key !== scope && other.entries.length);
   const count = chat?.entries.length;
@@ -370,6 +551,14 @@ export function ChatPanel({ scope, item, work, hint, close }: {
   const name = item ? item.id : scope && items[scope].name;
 
   useEffect(() => { checkHelper(); }, []);
+  // What a task allows can change with the task and with each run.
+  useEffect(() => { if (coding && !active) loadChange(scope!); }, [scope, coding, active, item?.version]);
+  const watching = coding && !changingHere(task) && !!(code?.change?.busy || code?.change?.running);
+  useEffect(() => {
+    if (!watching) return;
+    const timer = setInterval(() => loadChange(scope!), 2000);
+    return () => clearInterval(timer);
+  }, [scope, watching]);
   // Show the newest question at the top, so its run and answer read downwards.
   useLayoutEffect(() => {
     const el = thread.current!;
@@ -386,15 +575,23 @@ export function ChatPanel({ scope, item, work, hint, close }: {
   useLayoutEffect(() => {
     if (document.activeElement === panel.current) field.current?.focus();
   }, [scope]);
-  function send(question: string, retry?: Entry) {
+  function send(question: string, retry?: Entry, change = false) {
     if (!scope || blocked(chatFor(scope)) || !question.trim() || tooLong(question)) return;
-    ask(scope, question.trim(), retry);
+    if (change && !(coding && code?.canStart)) return;
+    ask(scope, question.trim(), retry, change);
+    field.current?.focus();
+  }
+  // Nothing starts here. The user still reads what will happen and presses Start.
+  function resume() {
+    setChanging(scope!, true);
+    if (!chat!.draft.trim()) setDraft(scope!, code?.change?.conflicts.length ? "Resolve the conflicts with main." : "Continue the change.");
     field.current?.focus();
   }
   const actions = (entry: Entry) => (
-    <Retry entry={entry} chat={chat!} retry={() => send(entry.question, entry)}
-      edit={() => { setDraft(scope!, entry.question); field.current?.focus(); }} />
+    <Retry entry={entry} chat={chat!} retry={() => send(entry.question, entry, entry.change)}
+      edit={() => { setDraft(scope!, entry.question); setChanging(scope!, entry.change); field.current?.focus(); }} />
   );
+  const card = code?.change && <ChangeCard task={task} chat={scope!} resume={resume} />;
   return (
     <aside className="chat" aria-label="Chat" tabIndex={-1} ref={panel}
       onFocus={(e) => (focused.current = e.target)} onBlur={() => (focused.current = null)}>
@@ -408,7 +605,7 @@ export function ChatPanel({ scope, item, work, hint, close }: {
         {helper.state === "ready" && (
           <details>
             <summary>Client: Claude Code</summary>
-            <p>Uses your Claude subscription. The question and the {helper.canCreateWork || item ? "catalog and task facts" : "catalog facts"} it reads go to Anthropic.</p>
+            <p>Uses your Claude subscription. The question and the {helper.canCreateWork || item ? "catalog and task facts" : "catalog facts"} it reads go to Anthropic.{coding && " For a code change, so does the code it reads."}</p>
             <p>Codex is unavailable. {helper.codex?.reason}</p>
           </details>
         )}
@@ -424,7 +621,7 @@ export function ChatPanel({ scope, item, work, hint, close }: {
       <div className="chat-thread" ref={thread}>
         {!scope ? (
           <div className="chat-card"><p>{hint}</p></div>
-        ) : !count && ready && (
+        ) : !count && ready && !card && (
           <div className="chat-card">
             {helper.canCreateWork ? (
               <p>Ask about {name}, or ask for work. A question creates nothing. A request for work creates a task in the
@@ -433,14 +630,16 @@ export function ChatPanel({ scope, item, work, hint, close }: {
             {helper.canCreateWork === false && <p>Chat can't create tasks here. {helper.workReason}</p>}
           </div>
         )}
+        {!count && card}
         {chat?.entries.map((entry) => (
           <div className="chat-entry" key={entry.id}>
-            <div className="chat-said"><span className="chat-hidden">You asked: </span>{entry.question}</div>
+            <div className="chat-said"><span className="chat-hidden">You asked{entry.change && " for a code change"}: </span>{entry.question}</div>
             <RunCard entry={entry} actions={actions(entry)}
               notes={entry.notes && <NotesLine notes={entry.notes} chat={scope!} work={work} />} />
             {entry.work && <CreatedCard {...entry.work} actions={actions(entry)} />}
             {entry.answer && <AnswerCard entry={entry} item={item} chat={scope!} work={work} />}
             {chat.notice && entry === chat.entries.at(-1) && <small>{chat.notice}</small>}
+            {entry === chat.entries.at(-1) && card}
           </div>
         ))}
       </div>
@@ -456,26 +655,37 @@ export function ChatPanel({ scope, item, work, hint, close }: {
             </div>
           )}
           <p className="chat-why" id="chat-why">{why}</p>
-          <div className="chat-chips" role="group" aria-label="Quick actions">
+          {!changing && <div className="chat-chips" role="group" aria-label="Quick actions">
             {(item ? workActions(item) : [...common, extra[items[scope].kind] || "What does this depend on?"]).map((question) => (
               <button key={question} aria-disabled={!!blocked(chat)} aria-describedby="chat-why"
                 onClick={() => send(question)}>{question}</button>
             ))}
-          </div>
+          </div>}
+          {task && (coding || changing) && (changing || code?.canStart ? (
+            <div className="chat-mode">
+              <label><input type="checkbox" checked={changing} aria-describedby="chat-mode"
+                onChange={(e) => setChanging(scope, e.target.checked)} />Change code</label>
+              <small id="chat-mode">{changing && "An agent will work in a separate copy. Nothing reaches main until you approve it."}</small>
+            </div>
+          ) : code?.reason && !active && <p className="chat-why">Can't change code now. {sentence(code.reason)}</p>)}
+          {task && helper.changesCode === false && !changing && helper.changesReason &&
+            <p className="chat-why">Can't change code here. {sentence(helper.changesReason)}</p>}
           <form onSubmit={(e) => {
             e.preventDefault();
             if (why || !chat.draft.trim()) return;
-            send(chat.draft);
+            send(chat.draft, undefined, changing);
             setDraft(scope, "");
+            setChanging(scope, false);
           }}>
-            <textarea ref={field} rows={2} aria-label={"Question about " + name} aria-describedby="chat-why"
-              placeholder={helper.canCreateWork ? "Ask or request work" : "Ask a question"} value={chat.draft} onChange={(e) => setDraft(scope, e.target.value)}
+            <textarea ref={field} rows={2} aria-label={(changing ? "Code change for " : "Question about ") + name} aria-describedby="chat-why"
+              placeholder={changing ? "Say what to change" : helper.canCreateWork ? "Ask or request work" : "Ask a question"} value={chat.draft} onChange={(e) => setDraft(scope, e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
                 e.preventDefault();
                 e.currentTarget.form!.requestSubmit();
               }} />
-            <button className="primary" aria-label="Send" aria-disabled={!!why}><ArrowUp /></button>
+            {changing ? <button className="primary" aria-disabled={!!why}>Start change</button>
+              : <button className="primary" aria-label="Send" aria-disabled={!!why}><ArrowUp /></button>}
           </form>
         </div>
       )}
