@@ -115,6 +115,14 @@ class StackTests(unittest.TestCase):
         self.assertIn(("Session:claude/d", "WORKED_ON", "Revision:T-1@1"), links)
         self.assertFalse([l for l in links if l[0] == "Session:claude/c"])
 
+    def test_agent_launches_without_collector_or_task_lookup(self):
+        with (patch.object(dev_stack, "collecting", return_value=False), patch.object(dev_stack, "pinned") as pin,
+              patch("sys.argv", ["x", "agent", "codex", "T-1", "--role", "atlas_test", "--", "exec", "hi"]),
+              patch("sys.stderr", new_callable=StringIO), patch("os.execvpe") as start):
+            dev_stack.main()
+            pin.assert_not_called()
+            self.assertEqual(start.call_args.args[1], ["codex", "exec", "hi"])
+
     def test_codex_options_follow_exec(self):
         with (patch.object(dev_stack, "collecting", return_value=True), patch.object(dev_stack, "pinned", return_value="T-1@2"),
               patch("sys.argv", ["x", "agent", "codex", "T-1", "--role", "atlas_test", "--", "exec", "hi"]),

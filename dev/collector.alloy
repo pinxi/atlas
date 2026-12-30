@@ -1,0 +1,126 @@
+// Only Atlas API, Build summaries and Atlas-launched client events enter storage.
+otelcol.receiver.otlp "local" {
+  http { endpoint = "0.0.0.0:4318" }
+  output {
+    logs = [otelcol.processor.filter.agents.input, otelcol.processor.filter.server.input]
+    metrics = [otelcol.processor.filter.server.input]
+    traces = [otelcol.processor.filter.server.input]
+  }
+}
+
+otelcol.processor.filter "agents" {
+  error_mode = "propagate"
+  logs {
+    log_record = [
+      `resource.attributes["atlas.role"] == nil`,
+      `attributes["event.name"] == nil`,
+      `not IsMatch(attributes["event.name"], "^(api_request|api_error|tool_result|subagent_completed|codex[.](sse_event|tool_result|conversation_starts))$")`,
+      `attributes["event.name"] == "codex.sse_event" and attributes["event.kind"] != "response.completed"`,
+    ]
+  }
+  output { logs = [otelcol.processor.transform.agents.input] }
+}
+
+otelcol.processor.transform "agents" {
+  error_mode = "propagate"
+  log_statements {
+    context = "log"
+    statements = [
+      `keep_keys(resource.attributes, ["atlas.role","atlas.work"])`,
+      `set(resource.attributes["service.name"], "atlas-agent")`,
+      `keep_keys(instrumentation_scope.attributes, [])`,
+      `set(instrumentation_scope.name, "atlas-agent")`,
+      `set(body, attributes["event.name"])`,
+      `keep_keys(attributes, ["session.id","conversation.id","event.name","event.kind","event.timestamp","duration_ms","model","effort","reasoning_effort","input_tokens","output_tokens","cache_read_tokens","cache_creation_tokens","cost_usd","input_token_count","cached_token_count","output_token_count","success","attempt","retry_count"])`,
+      `delete_key(attributes, "attempt") where not IsInt(attributes["attempt"])`,
+      `delete_key(attributes, "retry_count") where not IsInt(attributes["retry_count"])`,
+    ]
+  }
+  output { logs = [otelcol.exporter.file.agents.input, otelcol.exporter.otlphttp.loki.input] }
+}
+
+otelcol.processor.filter "server" {
+  error_mode = "propagate"
+  logs {
+    log_record = [`not IsMatch(resource.attributes["service.name"], "^atlas-(api|build)$")`]
+  }
+  traces {
+    span = [`not IsMatch(resource.attributes["service.name"], "^atlas-(api|build)$")`]
+    spanevent = [`name != nil`]
+  }
+  metrics {
+    metric = [
+      `not IsMatch(resource.attributes["service.name"], "^atlas-(api|build)$")`,
+      `not IsMatch(name, "^(atlas[.]http[.](requests|errors)|http[.]server[.]request[.]duration|atlas[.]build[.][a-z_.]+)$")`,
+    ]
+  }
+  output {
+    logs = [otelcol.processor.transform.server.input]
+    traces = [otelcol.processor.transform.server.input]
+    metrics = [otelcol.processor.transform.server.input]
+  }
+}
+
+otelcol.processor.transform "server" {
+  error_mode = "propagate"
+  log_statements {
+    context = "log"
+    statements = [
+      `keep_keys(resource.attributes, ["service.name","atlas.commit"])`,
+      `keep_keys(instrumentation_scope.attributes, [])`,
+      `keep_keys(attributes, ["method","route","status","duration_seconds","committed","client","component","outcome","signal","atlas.work","atlas.run","atlas.commit","atlas.session","atlas.check","atlas.seconds","atlas.trace"])`,
+      `set(body, resource.attributes["service.name"]) where not IsMatch(String(body), "^(atlas[.](verify|snapshot|graph)|HTTP request|[A-Za-z ]+ unavailable(, serving journal and retrying on next read| after journal commit, retrying on next read)?)$")`,
+    ]
+  }
+  trace_statements {
+    context = "span"
+    statements = [
+      `keep_keys(resource.attributes, ["service.name","atlas.commit"])`,
+      `keep_keys(instrumentation_scope.attributes, [])`,
+      `keep_keys(attributes, ["http.request.method","http.route","http.response.status_code","client","component","outcome","signal","atlas.work","atlas.run","atlas.commit","atlas.session","atlas.check","atlas.seconds","atlas.trace"])`,
+      `set(status.message, "")`,
+    ]
+  }
+  metric_statements {
+    context = "datapoint"
+    statements = [
+      `keep_keys(resource.attributes, ["service.name","atlas.commit"])`,
+      `keep_keys(instrumentation_scope.attributes, [])`,
+      `keep_keys(attributes, ["http.request.method","http.route","http.response.status_code","client","component","outcome","signal"])`,
+    ]
+  }
+  output {
+    logs = [otelcol.exporter.file.api.input, otelcol.exporter.otlphttp.loki.input]
+    traces = [otelcol.exporter.file.api.input, otelcol.exporter.otlphttp.tempo.input]
+    metrics = [otelcol.exporter.file.api.input, otelcol.exporter.otlphttp.prometheus.input]
+  }
+}
+
+// Rotation opens existing files in append mode. Build reads only agents*.jsonl.
+otelcol.exporter.file "agents" {
+  path = "/telemetry/agents.jsonl"
+  rotation {
+    max_megabytes = 50
+    max_backups = 20
+  }
+}
+
+otelcol.exporter.file "api" {
+  path = "/telemetry/api.jsonl"
+  rotation {
+    max_megabytes = 50
+    max_backups = 5
+  }
+}
+
+otelcol.exporter.otlphttp "loki" {
+  client { endpoint = sys.env("LOKI") }
+}
+
+otelcol.exporter.otlphttp "tempo" {
+  client { endpoint = sys.env("TEMPO") }
+}
+
+otelcol.exporter.otlphttp "prometheus" {
+  client { endpoint = sys.env("PROMETHEUS") }
+}
