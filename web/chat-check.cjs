@@ -1199,6 +1199,81 @@ async function checkChanges(browser) {
   }
 }
 
+async function checkChatStatus(browser) {
+  const { state, server, port } = await fakeHelper();
+  const { atlas } = state;
+  const page = await browser.newPage({ viewport: { width: 1380, height: 910 } });
+  try {
+    state.canCreateWork = state.runCanCreate = true;
+    state.sequence = (await (await page.request.get(base + "/api/explorer")).json()).sequence;
+    await atlas.install(page);
+    const task = atlas.add("task", { title: "Check callers", evidence: "Prior check", nextAction: "Verify" }).id;
+    const goal = atlas.add("objective", { title: "Retire endpoint", links: [{ taskId: task, version: 1 }] }).id;
+    const chat = page.getByRole("complementary", { name: "Chat" });
+    const actions = chat.getByRole("region", { name: /^Actions for / });
+    const button = (name) => actions.getByRole("button", { name, exact: true });
+    const ask = async (path) => {
+      await page.goto(base + "/#tasks/" + path);
+      const field = chat.getByRole("textbox", { name: /^Question about/ });
+      await expect(button("Mark done")).toBeVisible();
+      await field.fill("Is this done?");
+      await field.press("Enter");
+      await expect(chat.getByRole("group", { name: "Answer", exact: true })).toBeVisible();
+      await expect(actions).toBeVisible();
+    };
+    await page.goto(base + "/#chat=" + port + "." + token);
+    await ask("backlog/" + task);
+    await button("Block").press("Enter");
+    await expect(button("Block · " + task)).toBeDisabled();
+    await actions.getByRole("textbox").fill("Missing review");
+    await button("Block · " + task).press("Enter");
+    await expect(actions).toContainText("moved to Blocked");
+    expect(atlas.find(task).blocker).toBe("Missing review");
+    await expect(button("Resume")).toBeVisible();
+    await button("Move to verification").click();
+    await button("Move to verification · " + task).click();
+    await expect(actions).toContainText("moved to Verification");
+    await button("Mark done").press("Enter");
+    await button("Use last answer as evidence").click();
+    await expect(actions.getByRole("textbox")).toHaveValue(/Chat answer from RUN-/);
+    await actions.getByRole("textbox").fill("Reviewed");
+    await button("Mark done · " + task).press("Enter");
+    await expect(actions).toContainText("moved to Done");
+    expect(atlas.find(task)).toMatchObject({ evidence: "Prior check\n\nReviewed", blocker: "", nextAction: "" });
+    await button("Reopen").click();
+    await button("Reopen · " + task).click();
+    await expect(actions).toContainText("moved to In progress");
+    await button("Draft follow-up").click();
+    await expect(chat.getByRole("textbox")).toHaveValue(new RegExp(task));
+    expect(state.requests.filter((r) => r.path === "/runs")).toHaveLength(1);
+    atlas.change(task, { status: "Done", title: "Check all callers for the new endpoint ".repeat(5) });
+    await ask(goal);
+    await expect(actions).toContainText(goal);
+    const review = async () => {
+      await button("Mark done").click();
+      await expect(button("Mark done · " + goal)).toBeDisabled();
+      await actions.getByRole("checkbox").check();
+      await actions.getByRole("textbox").fill("Reviewed all linked work");
+      expect(await actions.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    };
+    await review();
+    atlas.change(task, { evidence: "More evidence" });
+    await button("Update references & mark done").click();
+    await expect(actions).toContainText("work changed");
+    expect(atlas.find(goal).version).toBe(1);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await review();
+    await button("Update references & mark done").click();
+    await expect(actions).toContainText("moved to Done");
+    expect(atlas.find(goal)).toMatchObject({ status: "Done", links: [{ taskId: task, version: atlas.find(task).version }] });
+    expect(atlas.posts).toHaveLength(5);
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
 (async () => {
   const { state, server, port } = await fakeHelper();
   const browser = await chromium.launch();
@@ -1447,6 +1522,8 @@ async function checkChanges(browser) {
     console.log("Chat notes check passed");
     await checkChanges(browser);
     console.log("Chat code change check passed");
+    await checkChatStatus(browser);
+    console.log("Chat status check passed");
   } finally {
     await browser.close();
     server.closeAllConnections();

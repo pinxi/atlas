@@ -9,6 +9,7 @@ import {
 } from "./chat";
 import { itemOf, objectiveOf, workChat, workId, workPath, type Work, type Workspace } from "./work";
 import { RecordedWorkspace, WorkspaceSummary } from "./RecordedWorkspace";
+import { ChatStatus } from "./ChatStatus";
 import "./tasks.css";
 import "./chat.css";
 
@@ -626,6 +627,16 @@ export function ChatPanel({ scope, item, work, hint, close }: {
       edit={() => { setDraft(scope!, entry.question); setChanging(scope!, entry.change); field.current?.focus(); }} />
   );
   const card = code?.change && <ChangeCard task={task} chat={scope!} resume={resume} />;
+  const latest = chat?.entries.at(-1);
+  const statusActions = item?.team === "Development" && work && chat && scope && !active &&
+    code?.change?.state !== "open" && (!changing || code?.change?.state === "merged") && (
+    <ChatStatus key={scope} item={item} work={work}
+      answer={latest?.recorded && latest.answer && !latest.change ? evidenceOf(latest) : ""}
+      followUp={helper.canCreateWork && !chat.draft && !changing ? () => {
+        setDraft(scope, "Create a follow-up task for " + item.id + " to ");
+        field.current?.focus();
+      } : undefined} />
+  );
   return (
     <aside className="chat" aria-label="Chat" tabIndex={-1} ref={panel}
       onFocus={(e) => (focused.current = e.target)} onBlur={() => (focused.current = null)}>
@@ -676,6 +687,7 @@ export function ChatPanel({ scope, item, work, hint, close }: {
           </div>
         )}
         {!count && card}
+        {!count && statusActions}
         {chat?.entries.map((entry) => (
           <div className="chat-entry" key={entry.id}>
             <div className="chat-said"><span className="chat-hidden">You asked{entry.change && " for a code change"}: </span>{entry.question}</div>
@@ -685,6 +697,7 @@ export function ChatPanel({ scope, item, work, hint, close }: {
             {entry.answer && <AnswerCard entry={entry} item={item} chat={scope!} work={work} />}
             {chat.notice && entry === chat.entries.at(-1) && <small>{chat.notice}</small>}
             {entry === chat.entries.at(-1) && card}
+            {entry === chat.entries.at(-1) && statusActions}
           </div>
         ))}
       </div>
