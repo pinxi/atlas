@@ -2955,15 +2955,18 @@ class Tools(Case):
                     "Product/p", "Blueprint/b/1", "Blueprint/top/1", "Application/a", "Platform/bus", "Platform/bus#stream")),
                 contract("Contract/deep/1", "Assess", "Blueprint/top/1"), contract("Contract/done/1", "Released", "Product/p"),
                 contract("Contract/other/1", "Assess", "Application/a"), contract("Contract/part/1", "Adopt", "Platform/bus#stream")]})
-        with patch.object(chat, "request", lambda *_: {"current": {
-                "paths": [self.used("Application/a", "Product/p")], "connections": [self.bound("Application/a", "read")]}}):
+        with patch.object(chat, "request", lambda _, path: {"current": {
+                "paths": [self.used("Application/a", "Product/p")], "connections": [] if "Product" in path else [self.bound("Application/a", "read")]}}):
             product, bus = (catalog.trace_use("", key) for key in ("Product/p", "Platform/bus"))
+            app = catalog.trace_use("", "Application/a")
         # The second names the record that uses it.
         self.assertEqual(product["proposals"], [{"key": k, "status": "Assess"} for k in ("Contract/deep/1", "Contract/other/1")])
         self.assertIn({"key": "Contract/part/1", "status": "Adopt"}, bus["proposals"])
+        # A change to a service it subscribes to can cut it off, though no product path shows that.
+        self.assertEqual([p["key"] for p in app["proposals"]], ["Contract/other/1", "Contract/part/1"])
         self.assertNotIn("Contract/done/1", json.dumps(product["proposals"]))
         self.assertIn("Contract/deep/1", product["refs"])
-        self.assertEqual((product["uses"][0]["basis"], product["connections"][0]["basis"]), ("declared", "derived"))
+        self.assertEqual((product["uses"][0]["basis"], app["connections"][0]["basis"]), ("declared", "derived"))
 
     def test_trace_use_refuses_what_it_cannot_check(self):
         for given, evidence, reason in (

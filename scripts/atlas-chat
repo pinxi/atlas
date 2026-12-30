@@ -448,9 +448,9 @@ class Catalog:
             "note": "Declared and derived relationships to three steps. A missing path does not "
                     "show there is no dependency."}, edges)
 
-    def proposals(self, key, uses):
+    def proposals(self, key, uses, connections):
         """Contracts that are not released and name this record, one of its parts, a Blueprint that
-        includes it, or a record or service on its paths. Another record's choice of the same
+        includes it, a record or service on its paths, or a service it connects to. Another record's choice of the same
         Blueprint is not a change to this one."""
         near = {key}
         while more := {e["from"] for e in self.edges if e["type"] in ("INCLUDES", "SPECIALIZES")
@@ -459,6 +459,7 @@ class Catalog:
         near |= {k for k in self.records if k.startswith(key + "#")}
         near |= {step for row in uses for step in (row["from"], *row["through"])
                  if not step.startswith("Blueprint/")}
+        near |= {row["to"] for row in connections}
         found = []
         for key, record in sorted(self.records.items()):
             if record.get("kind") != "Contract":
@@ -548,12 +549,12 @@ class Catalog:
             if set(swap) == {"lost", "added"} and sum(row["from"] == start for row in uses) == 2:
                 swap["added"].update(change="changed", before=[*swap["lost"]["through"], swap["lost"]["product"]])
                 uses.remove(swap["lost"])
-        gaps, issues, proposals = sorted(gaps), sorted(issues), self.proposals(key, now[0].values())
+        gaps, issues, proposals = sorted(gaps), sorted(issues), self.proposals(key, now[0].values(), now[1].values())
         return self.result({
             "subject": key, "comparison": comparison, "connections": connections, "uses": uses,
             "gaps": gaps, "issues": issues, "proposals": proposals,
             "note": "proposals: every unreleased Contract that names this record, its parts, a Blueprint that "
-                    "includes it or a record or service on its paths. Nothing here shows that something is unused. Say that none is recorded. uses: one shortest path to each selected Product. connections: direct service bindings. "
+                    "includes it, a record or service on its paths or a service it connects to. Nothing here shows that something is unused. Say that none is recorded. uses: one shortest path to each selected Product. connections: direct service bindings. "
                     "kept, lost, added and changed are inferred from the catalog and are not observed. For a "
                     "Released Contract they say what differs today. Unrecorded consumers may exist."},
             connections, uses, gaps, issues, proposals)
