@@ -19,6 +19,20 @@ default browser, ignoring `$BROWSER`. Elsewhere, open the printed link yourself.
 the catalog's class in [routing](../.ai/routing.toml); `just chat` passes `synthetic`. `--origin URL`
 allows one more loopback Atlas. Without the helper, Atlas works as before.
 
+The chat heading shows what the question is about. Selecting an application component or a
+Data Explorer record scopes chat to that selection. A Blueprint link without a version uses the
+preferred version. In Tasks, open a task or objective to ask about it. Backlog filtering runs
+locally and needs no helper.
+
+New work waits in Backlog by default. Use **Start** on a saved task, or select **Start after creation**
+before sending a request. Typing `Create and start a task: <description>` selects that checkbox.
+You can clear it before sending. Immediate start requires one confirmed new task at version 1,
+with its creation run verified, no blocker and all prerequisites done. A retry never starts work
+automatically. Development starts a code change in a separate copy when available. Architecture
+starts an analysis. Neither approves a merge. If the original request mentions “Architecture” but
+the new task is Development, the creation card refuses to start code. Review the task and choose
+**Change code** there if that was your intent.
+
 ## What the page relies on
 
 Every request sends `Authorization: Bearer TOKEN`. POST bodies are `application/json`.
@@ -26,10 +40,16 @@ Every request sends `Authorization: Bearer TOKEN`. POST bodies are `application/
 | Request | Answer |
 |---|---|
 | `GET /status` | `{dataClass, clients: {claude, codex: {available, version, reportsSpecialists, reason}}, canCreateWork, workReason, sharesNotes, changesCode, changesReason}` |
-| `POST /runs` `{chatId, requestId, scope, question, client}`, optional `continuesRunId`, `objective` and `mode` | NDJSON events. Closing the connection stops the run |
+| `POST /runs` `{chatId, requestId, mode, scope, question, client}`, optional `continuesRunId`, `objective` and `createdTeam` | NDJSON events. Closing the connection stops the run |
 | `POST /runs/{id}/stop` `{}` | `{id, status, result}`, returned after the processes are gone |
 | `GET /changes/T-n` | `{change, canStart, reason}`. See [Code changes](#code-changes) |
 | `POST /changes/T-n/{approve, reject, update, preview, preview-stop}` `{commit}` | `{change}` at once. Read it again until `busy` is empty |
+
+For a fresh start from a creation result, send `createdTeam` in a new chat with a new request ID.
+Use `Development` with `mode: "change"` or `Architecture` with `mode: "developer"` for analysis only.
+A fresh analysis has no catalog tools and cannot propose or save additional work.
+The helper rechecks the team, version, status, blocker and prerequisites against Tasks at admission.
+It refuses a stale start with HTTP 409. Ordinary questions and code changes omit this field.
 
 `sharesNotes` is true when this helper and Atlas support [shared notes](#shared-notes). Send `objective`
 only then, because an older helper refuses unknown fields.
@@ -39,13 +59,22 @@ run alive for about a minute.
 
 `chatId` and `requestId` are 8 to 64 letters, digits, `-` or `_`. `requestId` is new for each question
 and the same on Retry. It cannot start with `evidence-`. `scope` is a record key in the current
-catalog or a saved `T-n` or `OBJ-n`. `objective` goes with a `T-n` and must link it. `question` is at most 4 KiB. A refusal is `{error}` with 400, 401,
+catalog, `developer` for new work or a saved `T-n` or `OBJ-n`. `objective` goes with a `T-n` and must link it. `question` is at most 4 KiB. A refusal is `{error}` with 400, 401,
 403, 404, 409 (chat busy or client unavailable), 411, 413, 415, 429 (two runs active), 500 (end not
 confirmed), 502 (Atlas unavailable or did not record the run) or 503.
 
+Every request requires a mode that matches its scope (400 on mismatch). Start a new `chatId`
+when switching modes, tasks or objectives (409 on reuse). Reload older pages after updating the helper.
+
+| Mode | Scope | Access |
+|---|---|---|
+| `atlas` | Catalog record key | Catalog questions and architecture specialists. No work proposals or task notes. |
+| `developer` | `developer`, `T-n` or `OBJ-n` | Find work and propose Backlog items. A saved scope adds shared notes. No catalog retrieval. Answer sequence is 0. |
+| `change` | Development `T-n` | [Code changes](#code-changes) on a separate copy. The task controls continuation. |
+
 | Event `type` | Fields |
 |---|---|
-| `run` | `id, version, parentRunId, continuesRunId, client, agent, workedOn, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`, `resumed` once known, and on the chat's own run `canCreateWork`. Sent again on each change. Replace by `id` |
+| `run` | `id, version, parentRunId, continuesRunId, client, agent, workedOn, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`, `resumed` once known, and on the chat's own run `recorded` (saved in Atlas) and `canCreateWork` (Developer only). Sent again on each change. Replace by `id` |
 | `notes` | `runId, open, objective, tasks, truncated, reason`, once after the first `run`. See [Shared notes](#shared-notes). Not sent for a catalog record |
 | `activity` | `runId, text`. Written by the helper from the tool and record names |
 | `answer` | `runId, sequence, summary, known: [{text, refs, supported, basis}], unknown: [string], traces`. Only for a Finished run. See [Changed and retained paths](#changed-and-retained-paths) |
@@ -65,9 +94,9 @@ panels with their counts and any unsupported facts.
 
 A follow-up in the same `chatId` resumes the Claude session if the previous run Finished. After a
 Stopped run it resumes the last Finished one. After a Failed run it starts fresh, or from the
-request's `continuesRunId`. That names any Finished top-level chat run and works after a restart, with
-any scope. A chat's own finished session comes first. `resumed` is `false` when the session could not
-be opened on this machine, or holds another objective's notes, and the run started without it.
+request's `continuesRunId`. That names a Finished top-level chat question in the same mode and work
+context. A chat's own finished session comes first. A different context is refused (409). Missing
+sessions and older sessions without a mode marker start fresh with `resumed: false`.
 
 Every role runs at medium effort, to keep answers quick, although routing lists high for some.
 
@@ -155,17 +184,31 @@ The next helper with the same Atlas and port sends what is held, then marks what
 with `End not observed` and any items the run created. It first checks that Atlas still has the
 same run, by recorder, status and start time, so a reset never makes it end another run.
 
-The model has no write tool. It can add a proposal to its answer: one task, or one objective with up
+Only a Developer answer can include a work proposal, which the helper saves: one task, or one objective with up
 to six tasks. After a successful run has ended and its processes are gone, the helper keeps the
 allowed fields, sets the rest and saves to Backlog. A stop before then saves nothing. The activity
 "Saving to the backlog" marks that point, and a stop after it is ignored. Request IDs are
 `chat-{requestId}/1` and so on, and each item's activity summary says "Created from chat, 1 of 4".
-Retry completes the first proposal, whatever the model says the second time. After a helper restart
+Retry completes the first proposal, whatever the model says the second time. For an interrupted save,
+the tab can remember one pending request ID per scope in session storage. It saves no question.
+After reloading, return to that scope and select **Retry** to send a generic status question with
+the same request ID. Reloading alone sends nothing. A successful retry or a helper change clears
+the marker. After a helper restart
 that proposal is gone, so Retry creates nothing if the request already has items. It shows them and
-says how many are missing.
+says how many are missing. Only a confirmed partial save from an earlier helper sends
+`retryable: false` on the `work` event. Hide Retry in that case.
 
 With an Atlas that has no `/api/runs`, chat answers questions with runs in memory, as before, and
 `canCreateWork` is false. The helper asks once, so restart it after updating Atlas.
+
+### Manual closure
+
+Only the orchestrator can recommend closure after a status assessment or review of a completed
+work cycle. It must ask the operator to close the item in the answer and explicitly return
+`closeReview` with `after` (`status` or `cycle`), `id` and `version`. The helper forwards only
+`answer.closeReview: {id, version}` matching the open Development item the run reviewed. The page
+checks that revision again before offering manual actions. A fresh chat, an ordinary answer, a
+finished code run and merge approval do not request closure. The recommendation writes nothing.
 
 ## Shared notes
 
@@ -190,20 +233,20 @@ notes. If the live task is newer, `latest` gives its version and status only.
   `[earlier text cut]`. Then long lines end in `[cut]` and lists start with `[3 earlier not shown]`. If
   the first tasks are left out, `reason` counts them. `truncated` is true for any of these.
 
-The notes go with every question, and the model is told that the newest replace earlier ones and any
+The notes go with every question about a saved work item, and the model is told that the newest replace earlier ones and any
 answer based on them. A resumed chat still holds its earlier messages, so start a new chat to leave
 them behind. Neither Atlas nor the helper stores the notes, but Claude Code keeps each chat's session,
 including them, under `~/.claude/`.
 
-A session is resumed only for the same objective, or if it has held no objective's notes. The helper
-keeps the objective's ID in `sessions/ID.objective`, because two chats can continue the same saved run.
+The helper keeps the mode and, for Developer, the scope and objective ID in `sessions/ID.objective`
+to ensure that a saved run can only resume in the same context after a restart.
 
 ## Protections
 
 - **Web pages:** loopback only; exact `Host`, configured `Origin` and a new 256-bit token are checked
   before any body is read. Only configured origins pass a preflight.
-- **No write path for the model:** outside a code change, the session has the Agent tool, four catalog tools that only GET
-  `/api/explorer` or `/api/decisions/evidence`, and `find_work`, which only GETs `/api/work`. Specialists have only the four.
+- **No write path for the model:** Atlas has the Agent tool and four catalog tools that only GET
+  `/api/explorer` or `/api/decisions/evidence`. Specialists have only those four. Developer has only `find_work`, which GETs `/api/work`.
   Command lines are fixed apart from the session ID; the question travels on stdin as data and there
   is no shell.
 - **One write function:** it can only POST a run to `/api/runs`, a new Backlog item to `/api/work`, or the
@@ -223,12 +266,13 @@ keeps the objective's ID in `sessions/ID.objective`, because two chats can conti
 
 ## Codex is off
 
-Probed with codex-cli 0.153.4 against a local stand-in: with shell, apps, web, hooks and memories
-disabled it still offers `apply_patch` (blocked by the read-only sandbox, but offered), a script tool,
-MCP resource tools and others, and it sends `~/.codex/AGENTS.md`. Its MCP tools did run without any
-approval setting. `codex exec --json` does not report specialists. The experimental `codex app-server`
-does separate their threads and has not been evaluated. Codex is off because its tool set cannot be
-reduced to the allowed one. Probe again before turning it on.
+Chat refuses Codex requests before launch. Run `python3 -B scripts/agent-evaluation/probe_codex.py`
+to inspect the review launcher's synthetic request against a local stand-in. With codex-cli 0.153.4,
+an isolated home excluded the global instruction but still offered `apply_patch` and `exec` outside
+the chat allowlist. The probe ends before inference and does not demonstrate a successful write.
+The earlier `codex exec --json` trial did not identify specialists. Before enabling Codex, verify
+the allowed tools and check that a request to edit a file and create a task leaves both unchanged.
+Show specialist names only when the client reports them.
 
 ## Resuming sessions elsewhere
 
@@ -249,6 +293,16 @@ To open a chat in a terminal, run `claude --resume ID` in
 `~/.local/state/atlas-chat/sessions/ID`, where ID is the run's `sessionRef`. That session has the
 terminal's own tools and permissions, not the limits above. The interactive terminal was not tried.
 
+## Remove a saved chat
+
+Stop all helpers, including older versions, and close any terminal using the session.
+Run `scripts/atlas-chat sessions` to list chat IDs (the run's `sessionRef`) and local modification times.
+Use `scripts/atlas-chat sessions --remove ID` and type the full ID again to confirm permanent removal.
+This removes the local Claude transcript, its specialist files and the helper's resume state.
+Other sessions, Atlas runs and saved work remain. Atlas never expires chats automatically.
+The command checks the recorded directory and session ID. It skips unverified transcripts and
+separate code-change sessions that run in worktrees. Only updated helpers hold the cleanup lock.
+
 ## Known limits
 
 - Containers that build or check a change run its code with network access, so that code can reach local ports,
@@ -264,11 +318,17 @@ terminal's own tools and permissions, not the limits above. The interactive term
 - A process that leaves the group and loses its parent within a second of starting could be missed.
   Killing the helper and its guard with SIGKILL at the same instant leaves the CLI running. Killing
   the helper alone can leave an empty session directory.
-- Each finished chat keeps one empty directory under `sessions/`. Deleting it only prevents resuming.
-- Reloading the page loses Retry. Check the backlog before asking again, because a new question is a
-  new request and can create the same work twice.
-- Catalog or task text may have influenced the wording of a task created from chat. A person reads it
-  before starting it.
+- Linux process cleanup remains unverified. Check for surviving processes after an abrupt shutdown.
+- Chat IDs that differ only by case use separate UUID directories even on case-insensitive disks.
+- Activity names can refer to several records. Use the record links to tell them apart.
+- Unknown HTTP methods can return a plain error page. A client expecting JSON must handle that error.
+  Idle reads time out after ten seconds, but many simultaneous connections can still consume threads.
+- If session storage is unavailable or the tab was closed, check the backlog before asking again.
+  A new request can create the same work twice.
+- Task text may influence a proposed task. The default leaves it in Backlog for review.
+  Only the operator can choose to start a new task immediately. The proposal cannot authorize a start.
 - Whether a request asked for work is the model's judgment. The helper limits what is saved, not why.
-- Refs are checked against the catalog as it was when the run started.
+- Refs are checked against the starting catalog. Tools fetch their own snapshot on first use.
+  A concurrent edit can mix sequences in one answer. Repeat the question on a stable catalog
+  before relying on it.
 - Wording in an answer is the model's. The helper checks refs, not whether the text is correct.

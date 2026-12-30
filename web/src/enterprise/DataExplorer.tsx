@@ -361,8 +361,10 @@ function GraphTools({
 export function DataExplorer({
   hash,
   expand,
+  chatToggle,
 }: {
   hash: string;
+  chatToggle: React.ReactNode;
   expand: () => void;
 }) {
   const state = readData(hash);
@@ -524,6 +526,7 @@ export function DataExplorer({
           <ChevronRight />
           <b>Data Explorer</b>
         </div>
+        {chatToggle}
       </div>
       <div className="dx-head">
         <div className="title-mark">

@@ -420,3 +420,20 @@
 .work-editor .work-checkout { padding: 4px 0 0; gap: 6px 12px; }
 .work-checkout legend { padding: 0; font-size: 12px; font-weight: 600; }
 .work-checkout small { color: var(--dim); }
+
+.work-count { display: flex; align-items: center; gap: 10px; color: var(--dim); margin-bottom: 10px; }
+.work-count button { padding: 4px 8px; }
+.filter-request, .proposal-fields { display: grid; gap: 8px; }
+.filter-request textarea, .proposal-fields :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+}
+.filter-request textarea { resize: vertical; }
+.filter-request button { justify-self: start; }
+.proposal-fields :focus-visible { outline: 2px solid #135bd4; outline-offset: 2px; }

@@ -124,7 +124,10 @@ function fakeHelper() {
       state.live.get(stopping[1])("Stopped", "Stopped on request");
       return reply(200, { id: stopping[1], status: "Stopped", result: "Stopped on request" });
     }
-    if (body.mode && !state.changesCode) return reply(400, { error: "Unknown field mode" });
+    const developer = body.scope === "developer" || /^(T|OBJ)-/.test(body.scope);
+    if (body.mode !== (developer ? "developer" : "atlas") && !(body.mode === "change" && /^T-/.test(body.scope)))
+      return reply(400, { error: "Mode and scope do not match" });
+    if (body.mode === "change" && !state.changesCode) return reply(400, { error: "Unknown field mode" });
     if (body.objective && !state.sharesNotes) return reply(400, { error: "Unknown field objective" });
     if (body.question === "refuse") return reply(429, { error: "Two runs are already active" });
     response.writeHead(200, { ...headers, "Content-Type": "application/x-ndjson" });
@@ -134,11 +137,11 @@ function fakeHelper() {
       type: "run", id, parentRunId, continuesRunId: "", client: "claude", agent, status, result,
       startedAt: "2026-01-02T18:04:05Z", endedAt: "", model: "", requestedModel: "", requestedEffort: "", version: 1,
       workedOn: item ? [{ id: item.id, version: item.version }] : [],
-      ...(parentRunId ? {} : { canCreateWork: state.runCanCreate }),
+      ...(parentRunId ? {} : { canCreateWork: body.createdTeam !== "Architecture" && state.runCanCreate }),
       ...(body.continuesRunId ? { resumed: state.resumes } : {}),
     });
     const root = "RUN-" + ++state.runs;
-    if (body.mode) {
+    if (body.mode === "change") {
       const now = changing(body.scope);
       // The run outlives its page, so a page that is gone hears of it only from /changes.
       const report = (status, result) => {
@@ -190,13 +193,24 @@ function fakeHelper() {
       return { id: made.id, kind, title: made.title, status: made.status, version: made.version, created: made.created };
     };
     const short = { summary: "Recorded what you asked for.", known: [], unknown: [] };
-    if (body.question === "add a task") return end("Finished", "Answered", short, { items: [make(1, "task", "Name an owner " + secretHtml)] });
+    if (state.reviewAnswer) return end(state.reviewAnswer.status, "Answered", {
+      ...short, summary: "The ticket is done. Please mark it done.", closeReview: state.reviewAnswer.closeReview,
+    });
+    if (body.question === "Create and start an Architecture task: show callers") {
+      return end("Finished", "Answered", short, { items: [make(1, "task", "Wrong team")] });
+    }
+    if (body.question === "Create and start a task: analyze Architecture") {
+      const made = make(1, "task", "Identify callers");
+      state.atlas.find(made.id).team = "Architecture";
+      return end("Finished", "Answered", short, { items: [made] });
+    }
+    if (body.question === "add a task" || body.question === "Create and start a task: confirm callers") return end("Finished", "Answered", short, { items: [make(1, "task", "Name an owner " + secretHtml)] });
     if (body.question === "add an objective") {
       const tasks = [make(1, "task", "List the callers"), make(2, "task", "Agree the new term")];
       return end("Finished", "Answered", short, { items: [...tasks, make(3, "objective", "Retire the old route",
         tasks.map((t) => ({ taskId: t.id, version: 1 })))] });
     }
-    if (body.question === "add in parts") {
+    if (body.question === "add in parts" || body.question === "Report the previous task save. Do not create new work.") {
       const first = make(1, "task", "Part one");
       return end("Finished", "Answered", short, first.created
         ? { items: [first], error: "Atlas stopped answering before the second task was saved" } : { items: [first, make(2, "task", "Part two")] });
@@ -207,7 +221,7 @@ function fakeHelper() {
       items: [make(1, "task", "Confirmed part")], error: "Atlas did not confirm the rest" });
     if (body.question === "add after restart") {
       return end("Finished", "Answered", short, { items: [{ ...make(1, "task", "Kept part"), created: false }],
-        error: "Saved 1 of 3 before the helper restarted. Ask for the missing ones by name." });
+        retryable: false, error: "Saved 1 of 3 before the helper restarted. Ask for the missing ones by name." });
     }
     if (body.question === "save slowly") {
       state.saving();
@@ -334,6 +348,84 @@ async function checkTraces(browser) {
   }
 }
 
+async function checkBacklog(browser) {
+  const page = await browser.newPage({ viewport: { width: 1380, height: 910 }, hasTouch: true });
+  page.setDefaultTimeout(5000);
+  const atlas = fakeAtlas();
+  const writes = [];
+  await page.route("**/*", (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    writes.push(route.request().url());
+    return route.abort();
+  });
+  await atlas.install(page);
+  const blocked = { status: "Blocked", priority: "High", owner: "test_owner" };
+  atlas.add("task", { ...blocked, title: "Journal" });
+  atlas.add("task", { ...blocked, title: "Archive", owner: "another" });
+  atlas.add("task", { ...blocked, title: "Journal", team: "Architecture" });
+  atlas.add("task", { ...blocked, title: "Journal", priority: "Normal" });
+  atlas.add("task", { ...blocked, title: "Journal", status: "Done" });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const chat = page.locator(".chat");
+  const field = chat.getByRole("textbox", { name: "Filter backlog" });
+  const rows = page.locator(".work-row");
+  const ids = () => rows.evaluateAll((list) => list.map((a) => a.hash));
+  const shot = async (name) => {
+    if (!shots) return;
+    mkdirSync(shots, { recursive: true });
+    await page.screenshot({ path: shots + "/backlog-" + name + ".png" });
+  };
+  await page.goto(base + "/#tasks/backlog");
+  await page.getByLabel("Search work").fill("Journal");
+  for (const [key, value] of Object.entries({ ...blocked, team: "Development" }))
+    await page.getByLabel("Filter by " + key).selectOption(value);
+  await expect(rows).toHaveCount(1);
+  const manual = await ids();
+  await page.getByLabel("Search work").fill("");
+  await page.getByLabel("Filter by owner").selectOption("");
+  await button("Open chat").press("Enter");
+  await expect(field).toBeFocused();
+  const request = "Show blocked high-priority Development tasks";
+  await field.fill(request);
+  await field.press("Enter");
+  await expect(chat).toContainText("Proposed · 2 tasks");
+  await field.press("Tab");
+  await expect(button("Preview filters")).toBeFocused();
+  expect(await button("Preview filters").evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+  await shot("wide");
+  await chat.getByLabel("Proposed team").selectOption("Architecture");
+  await button("Cancel").press("Enter");
+  await expect(field).toBeFocused();
+  await expect(rows).toHaveCount(2);
+  await field.fill(request + " owned by test_owner about Journal");
+  await field.press("Enter");
+  await expect(chat).toContainText("Proposed · 1 task");
+  await expect(rows).toHaveCount(2);
+  await button("Apply filters").press("Enter");
+  await expect(chat).toContainText("Applied · 1 task");
+  expect(await ids()).toEqual(manual);
+  await field.fill("Delete tasks");
+  await field.press("Enter");
+  await expect(chat.getByRole("alert")).toContainText("unchanged");
+  expect(await ids()).toEqual(manual);
+  await button("Undo").press("Enter");
+  await expect(rows).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(request).tap();
+  await chat.getByLabel("Proposed text").fill("unmatched".repeat(30));
+  await expect(chat).toContainText("No matches");
+  expect(await chat.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await shot("narrow");
+  await button("Apply filters").tap();
+  await field.press("Escape");
+  await expect(button("Open chat")).toBeFocused();
+  await expect(page.locator(".work-empty")).toContainText("No matching work");
+  await button("Undo filters").tap();
+  await expect(rows).toHaveCount(2);
+  expect([...writes, ...atlas.posts]).toEqual([]);
+  await page.close();
+}
+
 // Creating, opening and recording work.
 async function checkWork(browser) {
   const { state, server, port } = await fakeHelper();
@@ -422,11 +514,10 @@ async function checkWork(browser) {
       await expect(view).not.toContainText("Unable to load runs");
     }
 
-    // Task lists have nothing to ask about.
+    // The backlog chat filters the list locally.
     await page.goto(base + "/#chat=" + port + "." + token);
     await page.goto(base + "/#tasks/backlog");
-    await expect(chat).toContainText("Open a task or objective to ask about it.");
-    await expect(field).toHaveCount(0);
+    await expect(chat.getByRole("textbox", { name: "Filter backlog" })).toBeVisible();
 
     // Opening a task from the list starts a chat on it.
     await view.locator(".work-row").filter({ hasText: "Confirm the callers" }).click();
@@ -436,11 +527,11 @@ async function checkWork(browser) {
     await button("Start new chat").press("Enter");
     await expect(chat).not.toContainText("Continuing RUN-903");
     await expect(field).toBeFocused();
-    await expect(chat).toContainText("isn't started");
+    await expect(chat).toContainText("You choose whether to start it");
     await expect(button("What is blocking this?")).toBeVisible();
     await button("What is left to do?").press("Enter");
     await expect(answer).toBeVisible();
-    expect(Object.keys(asked()[0]).sort()).toEqual(["chatId", "client", "question", "requestId", "scope"]);
+    expect(Object.keys(asked()[0]).sort()).toEqual(["chatId", "client", "mode", "question", "requestId", "scope"]);
     expect(asked()[0].scope).toBe(one);
     expect(asked()[0].requestId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
     // A question creates nothing.
@@ -521,7 +612,7 @@ async function checkWork(browser) {
 
     // A request on a record creates one task, and the open list shows it without a reload.
     await page.goto(base + "/#entities/Platforms/risk/current/architecture");
-    await expect(chat).toContainText("A request for work creates a task in the backlog that isn't started.");
+    await expect(chat).toContainText("A request for work creates a task in the backlog. You choose whether to start it.");
     await ask("add a task");
     const task = card("Task created");
     await expect(task).toContainText("Backlog");
@@ -569,6 +660,7 @@ async function checkWork(browser) {
     await expect(partly.last()).toContainText("Saved 1 of 3 before the helper restarted. Ask for the missing ones by name.");
     await expect(partly.last()).toContainText("Already created by this request");
     await expect(card("Already created by this request")).toHaveCount(0);
+    await expect(partly.last().getByText("Retry", {exact: true})).toHaveCount(0);
     await shot("after-restart");
 
     // Stop has no effect once saving starts.
@@ -1057,7 +1149,7 @@ async function checkChanges(browser) {
     await field.fill("Who asked for this?");
     await field.press("Enter");
     await expect(chat.getByRole("group", { name: "Answer" })).toHaveCount(2);
-    for (const body of asked()) expect(Object.keys(body).sort()).toEqual(["chatId", "client", "question", "requestId", "scope"]);
+    for (const body of asked()) expect(Object.keys(body).sort()).toEqual(["chatId", "client", "mode", "question", "requestId", "scope"]);
     await expect(card).toHaveCount(0);
 
     // Change mode says what will happen before anything is sent, by keyboard.
@@ -1110,7 +1202,9 @@ async function checkChanges(browser) {
     await field.fill("What changed?");
     await field.press("Enter");
     await expect(chat.getByRole("group", { name: "Answer" })).toHaveCount(3);
-    expect(asked()[4].mode).toBeUndefined();
+    expect(asked()[4].mode).toBe("developer");
+    expect(asked()[4].chatId).toBe(asked()[0].chatId);
+    expect(asked()[2].chatId).not.toBe(asked()[0].chatId);
     await expect(card).toHaveCount(1);
 
     // A failed run also keeps its work, and Retry stays a code change.
@@ -1207,6 +1301,7 @@ async function checkChanges(browser) {
     const count = sent().length;
     await button("Approve").click();
     await expect(card).toContainText("On local main");
+    await expect(chat.getByRole("region", { name: /^Actions for / })).toHaveCount(0);
     await expect(card).toContainText("as ddddddd. It was not pushed.");
     await expect(live).toHaveText("Approved. The change is on local main. It was not pushed.");
     await expect(view).toContainText("Verification");
@@ -1285,10 +1380,210 @@ async function checkChanges(browser) {
   }
 }
 
+async function checkStart(browser) {
+  const { state, server, port } = await fakeHelper();
+  const page = await browser.newPage({ viewport: { width: 1380, height: 910 }, hasTouch: true });
+  page.setDefaultTimeout(5000);
+  try {
+    state.canCreateWork = state.runCanCreate = state.changesCode = true;
+    const catalog = await (await page.request.get(base + "/api/explorer")).json();
+    state.sequence = catalog.sequence;
+    await state.atlas.install(page);
+    await page.goto(base + "/#chat=" + port + "." + token);
+    const chat = page.locator(".chat");
+    const field = chat.getByRole("textbox");
+    const send = async (text) => {
+      await field.fill(text);
+      await field.press("Enter");
+      await expect(field).toHaveValue("");
+    };
+    const requests = () => state.requests.filter((r) => r.path === "/runs").map((r) => r.body);
+    const component = catalog.records.find((r) => r.kind === "Component" && r.key.startsWith("Application/risk#"));
+    await page.goto(base + "/#entities/Applications/risk/current/architecture?select=" + encodeURIComponent(component.key));
+    await expect(chat.getByRole("heading").first()).toContainText(component.name);
+    await page.goto(base + "/#data/graph?select=Platform%2Frisk&key=Platform%2Frisk");
+    await expect(chat.getByRole("heading").first()).toContainText("Platform · Market Risk");
+    const bp = catalog.records.find((r) => r.kind === "Blueprint");
+    await page.goto(base + "/#entities/Blueprints/" + bp.id);
+    await expect(chat.getByRole("heading").first()).toContainText("Blueprint · ");
+    await expect(chat.getByRole("heading").first()).toContainText("v" + await page.getByLabel("Blueprint version").inputValue());
+    await page.goto(base + "/#entities/Platforms/risk/current/architecture");
+    await send("add a task");
+    await expect(chat.getByText("Start T-1", { exact: true })).toBeVisible();
+    expect(requests()).toHaveLength(1);
+    state.atlas.change("T-1", { status: "Done" });
+    await chat.getByText("Start T-1", { exact: true }).tap();
+    await expect(chat).toContainText("Check the latest task");
+    expect(requests()).toHaveLength(1);
+    await field.fill("Create and start a task tomorrow");
+    await expect(chat.getByLabel("Start after creation")).not.toBeChecked();
+    await field.fill("Create and start a task: confirm callers");
+    await expect(chat.getByLabel("Start after creation")).toBeChecked();
+    await field.press("Enter");
+    await expect(chat).toContainText("Task run · Finished");
+    expect(requests().at(-1)).toMatchObject({ scope: "T-2", mode: "change", createdTeam: "Development" });
+    await field.fill("add an objective");
+    await chat.getByLabel("Start after creation").check();
+    await field.press("Enter");
+    await expect(chat).toContainText("Nothing started.");
+    expect(requests()).toHaveLength(4);
+    await field.fill("Create and start an Architecture task: show callers");
+    await expect(chat.getByLabel("Start after creation")).not.toBeChecked();
+    await chat.getByLabel("Start after creation").check();
+    await field.press("Enter");
+    await expect(chat).toContainText("This request mentions Architecture");
+    expect(requests()).toHaveLength(5);
+    await send("Create and start a task: analyze Architecture");
+    await expect(chat.getByText(/Task run · Finished/)).toHaveCount(2);
+    expect(requests().at(-1)).toMatchObject({ scope: "T-7", createdTeam: "Architecture" });
+    expect(requests().at(-1).mode).toBe("developer");
+    await expect(field).toHaveAttribute("placeholder", "Ask or request work");
+    await chat.getByRole("button", { name: "Continue chat from RUN-1" }).click();
+    await send("hold");
+    await expect(chat.getByText("Stop run")).toBeVisible();
+    expect(requests().at(-1)).toMatchObject({ continuesRunId: "RUN-1" });
+    await chat.getByLabel("Close chat").click();
+    await expect(page.locator(".chat-toggle")).toContainText("Running");
+    [...state.live.values()].at(-1)("Finished", "Answered", { summary: "Done", known: [], unknown: [] });
+    await expect(page.locator(".chat-toggle")).toContainText("Finished");
+    await page.locator(".chat-toggle").click();
+    await send("add in parts");
+    await expect(chat).toContainText("Atlas stopped answering");
+    const partial = requests().at(-1);
+    const before = requests().length;
+    await page.reload();
+    await page.locator(".chat-toggle").click();
+    await expect(chat.getByText("Retry", { exact: true })).toBeVisible();
+    expect(requests()).toHaveLength(before);
+    expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(/add in parts|Part one/);
+    await chat.getByText("Retry", { exact: true }).click();
+    await expect(chat).toContainText("Part two");
+    expect(requests().at(-1)).toMatchObject({ requestId: partial.requestId, scope: partial.scope });
+    expect(requests()).toHaveLength(before + 1);
+    expect(state.atlas.tasks.filter((t) => t.title === "Part one")).toHaveLength(1);
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("atlas-chat-pending-")))).toEqual([]);
+    expect(state.atlas.posts).toEqual([]);
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+async function checkChatStatus(browser) {
+  const { state, server, port } = await fakeHelper();
+  const { atlas } = state;
+  const page = await browser.newPage({ viewport: { width: 1380, height: 910 } });
+  try {
+    state.canCreateWork = state.runCanCreate = true;
+    state.sequence = (await (await page.request.get(base + "/api/explorer")).json()).sequence;
+    await atlas.install(page);
+    const task = atlas.add("task", { title: "Check callers", evidence: "Prior check", nextAction: "Verify" }).id;
+    const goal = atlas.add("objective", { title: "Retire endpoint", links: [{ taskId: task, version: 1 }] }).id;
+    const chat = page.getByRole("complementary", { name: "Chat" });
+    const actions = chat.getByRole("region", { name: /^Actions for / });
+    const button = (name) => actions.getByRole("button", { name, exact: true });
+    const field = chat.getByRole("textbox", { name: /^Question about/ });
+    const ask = async (closeReview, status = "Finished", question = "Is this done?") => {
+      state.reviewAnswer = { closeReview, status };
+      const entries = chat.locator(".chat-entry");
+      const count = await entries.count();
+      await field.fill(question);
+      await field.press("Enter");
+      await expect(entries).toHaveCount(count + 1);
+      await expect(entries.last().getByRole("group", { name: "Run " + status, exact: true })).toBeVisible();
+      await expect(field).toBeEnabled();
+    };
+    const recommend = async (id) => {
+      await ask({ id, version: atlas.find(id).version });
+      await expect(actions).toContainText("orchestrator recommends closing " + id);
+    };
+    await page.goto(base + "/#chat=" + port + "." + token);
+    await page.goto(base + "/#tasks/backlog/" + task);
+    await expect(field).toBeVisible();
+    await expect(actions).toHaveCount(0);
+    await ask(undefined);
+    await expect(actions).toHaveCount(0);
+    await ask({ id: goal, version: 1 });
+    await expect(actions).toHaveCount(0);
+    await ask({ id: task, version: 2 });
+    await expect(actions).toHaveCount(0);
+    await ask({ id: task, version: 1 }, "Failed");
+    await expect(actions).toHaveCount(0);
+    await recommend(task);
+    await ask(undefined, "Finished", "Tell me about this");
+    await expect(actions).toHaveCount(0);
+    await recommend(task);
+    await button("Draft follow-up").click();
+    await expect(field).toHaveValue(new RegExp(task));
+    await field.fill("");
+    expect(atlas.posts).toHaveLength(0);
+    await button("Block").press("Enter");
+    await expect(button("Block · " + task)).toBeDisabled();
+    await actions.getByRole("textbox").fill("Missing review");
+    await button("Block · " + task).press("Enter");
+    await expect(chat).toContainText("moved to Blocked");
+    await expect(actions).toHaveCount(0);
+    expect(atlas.find(task).blocker).toBe("Missing review");
+    await ask({ id: task, version: atlas.find(task).version });
+    await expect(actions).toHaveCount(0);
+    atlas.change(task, { status: "In progress", blocker: "" });
+    await recommend(task);
+    await button("Move to verification").click();
+    await button("Move to verification · " + task).click();
+    await expect(chat).toContainText("moved to Verification");
+    await expect(actions).toHaveCount(0);
+    await recommend(task);
+    await button("Mark done").press("Enter");
+    await button("Use last answer as evidence").click();
+    await expect(actions.getByRole("textbox")).toHaveValue(/Chat answer from RUN-/);
+    await actions.getByRole("textbox").fill("Reviewed");
+    await button("Mark done · " + task).press("Enter");
+    await expect(chat).toContainText("moved to Done");
+    await expect(actions).toHaveCount(0);
+    expect(atlas.find(task)).toMatchObject({ evidence: "Prior check\n\nReviewed", blocker: "", nextAction: "" });
+    await ask({ id: task, version: atlas.find(task).version });
+    await expect(actions).toHaveCount(0);
+    atlas.change(task, { title: "Check all callers for the new endpoint ".repeat(5) });
+    await page.goto(base + "/#tasks/" + goal);
+    await expect(chat.getByRole("heading")).toContainText(goal);
+    await recommend(goal);
+    await expect(actions).toContainText(goal);
+    const review = async () => {
+      await button("Mark done").click();
+      await expect(button("Mark done · " + goal)).toBeDisabled();
+      await actions.getByRole("checkbox").check();
+      await actions.getByRole("textbox").fill("Reviewed all linked work");
+      expect(await actions.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    };
+    await review();
+    atlas.change(task, { evidence: "More evidence" });
+    await button("Update references & mark done").click();
+    await expect(actions).toContainText("work changed");
+    expect(atlas.find(goal).version).toBe(1);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await review();
+    await button("Update references & mark done").click();
+    await expect(chat).toContainText("moved to Done");
+    await expect(actions).toHaveCount(0);
+    expect(atlas.find(goal)).toMatchObject({ status: "Done", links: [{ taskId: task, version: atlas.find(task).version }] });
+    expect(atlas.posts).toHaveLength(4);
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
 (async () => {
   const { state, server, port } = await fakeHelper();
   const browser = await chromium.launch();
   try {
+    await checkBacklog(browser);
+    console.log("Backlog chat check passed");
+    if (process.env.BACKLOG_ONLY) return;
+    await checkStart(browser);
+    console.log("Task start and scope check passed");
     const page = await browser.newPage({ viewport: { width: 1380, height: 910 } });
     page.setDefaultTimeout(8000);
     const problems = [];
@@ -1378,6 +1673,7 @@ async function checkChanges(browser) {
     // Quick action, specialist activity and an answer.
     await button("Tell me about this").press("Enter");
     await expect(field).toBeFocused();
+    await chat.locator("summary", { hasText: "Show activity" }).first().press("Enter");
     await expect(chat.getByRole("list", { name: "Specialists" })).toContainText("atlas_modeler");
     await expect(chat).toContainText("Tracing what points to Market Risk");
     await expect(live).toHaveText("Run started.");
@@ -1454,6 +1750,7 @@ async function checkChanges(browser) {
     await expect(chat.getByRole("group", { name: "Run status unknown" })).toBeVisible();
     await expect(chat.locator("[data-run=Running]")).toHaveCount(0);
     await expect(live).toHaveText("Connection lost. Run status unknown.");
+    await chat.locator("summary", { hasText: "Show activity" }).last().click();
     await expect(chat.getByRole("list", { name: "Specialists" }).last()).toContainText("Status unknown");
 
     // Tasks shares the right side. An answer link opens its record.
@@ -1471,6 +1768,10 @@ async function checkChanges(browser) {
     await page.goto(base + "/#entities/Contracts/market-risk-gpu/1/Architecture");
     await expect(chat.getByRole("heading", { name: /^Contract · .* · v1$/ })).toBeVisible();
     await expect(button("What does this change?")).toBeVisible();
+    await expect(page.locator(".page-title h1")).toHaveText("Market Risk GPU Simulation");
+    await expect(page.locator(".dc-main")).not.toContainText("Loading…");
+    await expect(page.locator(".dc-main [role=alert]")).toHaveCount(0);
+    await shot("contract");
 
     // Narrow: a dismissible overlay with the same controls.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -1535,6 +1836,8 @@ async function checkChanges(browser) {
     console.log("Chat notes check passed");
     await checkChanges(browser);
     console.log("Chat code change check passed");
+    await checkChatStatus(browser);
+    console.log("Chat status check passed");
   } finally {
     await browser.close();
     server.closeAllConnections();
