@@ -450,13 +450,15 @@ class Catalog:
 
     def proposals(self, key, uses):
         """Contracts that are not released and name this record, one of its parts, a Blueprint that
-        includes it, or anything on its recorded paths to a Product."""
+        includes it, or a record or service on its paths. Another record's choice of the same
+        Blueprint is not a change to this one."""
         near = {key}
         while more := {e["from"] for e in self.edges if e["type"] in ("INCLUDES", "SPECIALIZES")
                        and e["to"] in near and e["from"].startswith("Blueprint/")} - near:
             near |= more
         near |= {k for k in self.records if k.startswith(key + "#")}
-        near |= {step for row in uses for step in (row["from"], *row["through"])}
+        near |= {step for row in uses for step in (row["from"], *row["through"])
+                 if not step.startswith("Blueprint/")}
         found = []
         for key, record in sorted(self.records.items()):
             if record.get("kind") != "Contract":
@@ -551,7 +553,7 @@ class Catalog:
             "subject": key, "comparison": comparison, "connections": connections, "uses": uses,
             "gaps": gaps, "issues": issues, "proposals": proposals,
             "note": "proposals: every unreleased Contract that names this record, its parts, a Blueprint that "
-                    "includes it or a step on its paths. Nothing here shows that something is unused. Say that none is recorded. uses: one shortest path to each selected Product. connections: direct service bindings. "
+                    "includes it or a record or service on its paths. Nothing here shows that something is unused. Say that none is recorded. uses: one shortest path to each selected Product. connections: direct service bindings. "
                     "kept, lost, added and changed are inferred from the catalog and are not observed. For a "
                     "Released Contract they say what differs today. Unrecorded consumers may exist."},
             connections, uses, gaps, issues, proposals)

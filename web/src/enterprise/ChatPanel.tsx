@@ -337,7 +337,7 @@ function TracePanel({ trace }: { trace: Trace }) {
           ))}</ul>
         </div>
       ))}
-      {proposals.length > 0 && <><h3>Proposals that name this</h3><ul>{proposals.map(({ key, status }) =>
+      {proposals.length > 0 && <><h3>Related proposals</h3><ul>{proposals.map(({ key, status }) =>
         <li key={key}><Ref of={key} /> · {status}</li>)}</ul></>}
       {gaps.length > 0 && <><h3>Gaps</h3><ul>{gaps.map((gap) => <li key={gap}>{gap}</li>)}</ul></>}
       <small>{truncated && "Some paths are not shown. "}{contract || without ? "Inferred from the catalog, not observed. " : ""}Users that

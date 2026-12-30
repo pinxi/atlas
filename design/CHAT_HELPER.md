@@ -81,7 +81,7 @@ written by the model:
 `{subject, comparison, connections: [{from, to, access, selectedBy, basis, change}], uses: [{from, through, product, selectedBy, basis, change, before}], gaps, issues, proposals: [{key, status}], truncated}`
 
 `basis` is `declared` or `derived`. `proposals` lists each unreleased Contract that names the record, its
-parts, a Blueprint that includes it or a step on its paths, so an answer cannot miss one. Records the facts cite come first.
+parts, a Blueprint that includes it or a record or service on its paths, so an answer cannot miss one. Records the facts cite come first.
 
 | `comparison` | `change` says |
 |---|---|
