@@ -327,11 +327,16 @@ function AnswerCard({ entry, item, chat, work }: { entry: Entry; item?: Work; ch
 
 const listed = (names: string[]) => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
 /** Failed and unrun checks in words, or nothing when every check passed. */
-function doubts({ checks, unchecked }: Change) {
+function doubts({ checks, unchecked, commit, ended, files, hidden, ignored }: Change) {
+  const cut = files.filter((file) => file.cut).length;
   const named = (status: string) => checks.filter((check) => check.status === status).map((check) => check.name);
   const failed = named("Failed");
   const unrun = checks.filter((check) => !["Passed", "Failed"].includes(check.status)).map((check) => check.name);
   return [
+    commit && ended !== "Finished" && "The last run ended early, so this may be incomplete.",
+    hidden && "The changes in " + counted(hidden, "file") + " are not shown.",
+    cut && counted(cut, "file") + (cut === 1 ? " is" : " are") + " only partly shown.",
+    ignored.length && counted(ignored.length, "file") + (ignored.length === 1 ? " is" : " are") + " ignored by Git and not included.",
     failed.length && "Failed: " + listed(failed) + ".",
     unrun.length && "Not run: " + listed(unrun) + ".",
     !checks.length && "No checks were run.",
@@ -383,7 +388,8 @@ function ChangeActions({ change, chat, off, resume }: { change: Change; chat: st
     return (
       <div className="chat-newer" role="group" aria-label="Confirm reject">
         <p>Reject this change? Main stays as it is and the separate copy is removed. The branch {change.branch} is kept, so the
-          work can be recovered.{unsaved && " Edits that are not saved yet are added to it first."}</p>
+          work can be recovered.{unsaved && " Edits that are not saved yet are added to it first."}
+          {change.ignored.length > 0 && " Files Git ignores are deleted: " + listed(change.ignored) + "."}</p>
         {off && <p id="change-why">{sentence(off)}</p>}
         <div className="chat-row">
           {button("Reject change", off, () => { setAsking(""); does("reject"); })}
@@ -419,7 +425,7 @@ function ChangeCard({ task, chat, resume }: { task: string; chat: string; resume
   const [status, color] = state === "merged" ? ["On local main", "Done"] : state === "rejected" ? ["Rejected", ""]
     : busy ? ["Working", "In progress"] : running ? ["Agent working", "In progress"]
     : conflicts.length ? ["Conflicts with main", "Blocked"] : change.unsaved || !change.commit ? ["Not finished", ""]
-    : failed ? ["Checks failed", "Blocked"] : behind ? ["Needs an update", ""] : change.canApprove ? ["Ready to review", "Ready"] : ["Can't be approved yet", ""];
+    : failed ? ["Checks failed", "Blocked"] : behind ? ["Needs an update", ""] : change.canApprove && change.ended !== "Finished" ? ["Ended early", ""] : change.canApprove ? ["Ready to review", "Ready"] : ["Can't be approved yet", ""];
   const off = !helper.changesCode ? "The local helper is not available." : sending ? "Sending." : busy ? busy
     : running ? "Available when the agent stops." : "";
   const total = (key: "added" | "removed") => files.reduce((n, file) => n + file[key], 0);
@@ -457,13 +463,18 @@ function ChangeCard({ task, chat, resume }: { task: string; chat: string; resume
         <div className="work-warning"><CircleAlert /><span>Main changed the same files: {conflicts.join(", ")}. Continue the change to
           have the agent resolve this.</span></div>
       )}
-      {open && change.unsaved && !running && <p>An interrupted run left edits that are not saved yet. Continue the change to save them.</p>}
+      {open && change.unsaved && !running && <p>Some edits are not saved yet. Continue the change to save them.</p>}
       {open && behind > 0 && !conflicts.length && <p>Main has {counted(behind, "newer commit")}. Update the change before approving it.</p>}
       {files.length > 0 && (
         <details className="chat-files" open={open && files.length < 7}>
           <summary>{counted(files.length + change.hidden, "file")} changed{!change.hidden && <small> <ins>+{total("added")}</ins> <del>−{total("removed")}</del></small>}</summary>
           <ul>{files.map((file) => <li key={file.path}><Diff file={file} /></li>)}</ul>
-          {change.hidden > 0 && <p>{counted(change.hidden, "more file")} not shown.</p>}
+          {change.hidden > 0 && (
+            <details>
+              <summary>{counted(change.hidden, "more file")} without their changes</summary>
+              <p>{listed(change.more)}</p>
+            </details>
+          )}
         </details>
       )}
       {checks.length > 0 && (
@@ -484,6 +495,7 @@ function ChangeCard({ task, chat, resume }: { task: string; chat: string; resume
           </ul>
         </>
       )}
+      {change.ignored.length > 0 && <p>Git ignores {listed(change.ignored)}, so approving leaves {change.ignored.length === 1 ? "it" : "them"} out.</p>}
       {change.unchecked.length > 0 && <p>No check covers {listed(change.unchecked)}.</p>}
       {preview && (
         <div className="chat-row chat-actions">

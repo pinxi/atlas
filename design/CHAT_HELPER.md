@@ -80,7 +80,7 @@ Cancelled. Only the page's explicit control sends it. A question, a chip or the 
   `~/.local/state/atlas-chat/changes/HOST-PORT/T-n/`. A task has one open change. Later requests continue it,
   in the last finished session.
 - **Saving:** the helper commits after every run, also a stopped or failed one. Edits left by a killed helper
-  show as `unsaved` and are committed when the change continues.
+  show as `unsaved` and are committed when the change continues. Files Git ignores are listed, never committed.
 - **Checks:** web type-check and build, and Go vet and tests, in containers. The agent can start the same ones.
   The helper runs them again on the commit. `unchecked` lists other changed files. Browser tests, database
   tests and Python tests are not run.
@@ -88,15 +88,19 @@ Cancelled. Only the page's explicit control sends it. A question, a chip or the 
   reject or closing the helper removes it.
 - **Approve:** takes `.git/atlas-integrate.lock` and fast-forwards local `main` to exactly the commit the page
   showed. It refuses when `main` has newer work, edits are unsaved or local edits in the main checkout are in the
-  way. The task moves to Verification with the commit, run and checks as evidence. Failed checks do not
-  block it, but the page says so.
+  way. It never replaces an ignored file of yours. The task moves to Verification with the commit, run and checks as evidence. Failed checks do not
+  block it, but the page says so. A Done or Cancelled task only gets the evidence.
 - **Update:** merges newer `main` into the change and checks again. On a conflict nothing changes, and the next
   request gives the conflict to the agent.
-- **Reject:** removes the copy and keeps the branch. Delete it with `git branch -D chat-T-n`.
+- **Reject:** removes the copy and keeps the branch. Delete it with `git branch -D chat-T-n`. A copy that is not
+  safe to read stays where it is, and the page says where.
+- **Clean-up** that was cut short is finished when the helper restarts. A change merged by hand is also tidied.
+- **One helper** per Atlas can change code. A second one says so and leaves the first one's work alone.
 - **Push:** there is no request for it. Pushing `main` is a separate decision outside the chat.
 
 `change` is `{task, state, branch, path, runId, base, commit, running, busy, error, files, hidden, checks, unchecked,
-behind, conflicts, unsaved, preview, canApprove, why, mergedAs}`. `state` is `open`, `merged` or `rejected`.
+behind, conflicts, unsaved, preview, canApprove, why, mergedAs, ignored, more, ended, outcome}`. `more` names the
+`hidden` files. `ended` is how the last run ended. `state` is `open`, `merged` or `rejected`.
 A code change run also sends `{type: "change", runId, change}` as it moves on, and
 `{type: "outcome", runId, summary, done, unfinished}` in place of `answer`. The model writes the
 outcome. The files and checks come from Git and the containers.
@@ -109,7 +113,7 @@ What limits the agent:
 - The copy's `.git` file is away during a run. Claude Code would otherwise add rules for every worktree, and
   with about 15 no command can start. Read-only Git works with an explicit folder.
 - The helper names the Git folder itself, turns off hooks and file monitors, and refuses a copy that holds
-  another repository or a link that leaves it. It takes the Compose file from `main`.
+  another repository, in any folder, or a link that leaves it. The next run is told to remove it. It takes the Compose file from `main`.
 
 Checked on 2026-12-29 with claude 2.1.220 on macOS. Repeat the self-test after a Claude Code update.
 

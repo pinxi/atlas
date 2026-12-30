@@ -143,7 +143,7 @@ function fakeHelper() {
       // The run outlives its page, so a page that is gone hears of it only from /changes.
       const report = (status, result) => {
         now.canStart = true;
-        now.change = { ...state.made, runId: root, running: false, unsaved: status !== "Finished" };
+        now.change = { ...state.made, ended: status, outcome: status === "Finished" ? state.outcome : null, runId: root, running: false, unsaved: status !== "Finished" };
         if (status === "Finished") send({ type: "outcome", runId: root, ...state.outcome });
         send({ type: "change", runId: root, change: now.change });
         send(run(root, "", "atlas_frontend", status, result));
@@ -898,7 +898,7 @@ async function checkChanges(browser) {
     state.outcome = { summary: "Shortened the title. " + secretHtml, done: ["Changed the title"], unfinished: ["The narrow layout was not looked at"] };
     state.made = {
       task: one, state: "open", branch: "chat-" + one, path: "/tmp/chat-" + one, base: "c".repeat(40), commit: first, running: false, runId: "",
-      busy: "", error: "", hidden: 0, unchecked: [], behind: 0, conflicts: [], unsaved: false, preview: { url: "" }, canApprove: true, why: "", mergedAs: "",
+      busy: "", error: "", hidden: 0, more: [], ignored: [], ended: "Finished", outcome: null, unchecked: [], behind: 0, conflicts: [], unsaved: false, preview: { url: "" }, canApprove: true, why: "", mergedAs: "",
       files: [
         { path: "web/src/enterprise/a-long-folder-name/PageTitleWithALongName.tsx", status: "Changed", added: 2, removed: 1, cut: false,
           diff: "--- a/x\n+++ b/x\n@@ -1,3 +1,4 @@\n const a = 1;\n-const title = 'Long';\n+const title = 'Short'; // " + secretHtml + "\n+const wide = '" + "wide ".repeat(40) + "';\n" },
@@ -1056,6 +1056,25 @@ async function checkChanges(browser) {
     await expect(card).toContainText("Failed: Web. Not run: Agents. 1 file has no check. Approve still puts this change on local main.");
     await expect(card).toContainText("No check covers design/NOTES.md.");
     await shot("change-failed-check");
+    // A reload keeps the summary. What is missing from the card or the commit is said next to Approve.
+    Object.assign(state.changes[one].change, { ended: "Stopped", outcome: state.outcome, hidden: 2, more: ["web/y.ts", "web/z.ts"], ignored: [".env"] });
+    await reload();
+    await expect(card).toContainText("Checks failed");
+    await expect(card).toContainText("Shortened the title. " + secretHtml);
+    await expect(card).toContainText("The last run ended early, so this may be incomplete. The changes in 2 files are not shown. " +
+      "1 file is only partly shown. 1 file is ignored by Git and not included.");
+    await card.getByText("2 more files without their changes").click();
+    await expect(card).toContainText("web/y.ts and web/z.ts");
+    await expect(card).toContainText("Git ignores .env, so approving leaves it out.");
+    await shot("change-incomplete");
+    Object.assign(state.changes[one].change, { checks: copy(state.made).checks });
+    await reload();
+    await expect(card).toContainText("Ended early");
+    await button("Reject").click();
+    await expect(card).toContainText("Files Git ignores are deleted: .env.");
+    await button("Keep change").click();
+    Object.assign(state.changes[one].change, copy(state.made), failing);
+    await reload();
     // An unrun check can be run without newer work on main.
     await button("Run checks").click();
     await expect(card).toContainText("Ready to review");

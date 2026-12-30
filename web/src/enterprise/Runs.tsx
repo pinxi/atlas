@@ -26,7 +26,7 @@ function RunRow({ run, item, runs = [], resume }: {
   const pin = run.workedOn.find((w) => w.id === item.id);
   const specialists = runs.filter((r) => r.parentRunId === run.id);
   const resumable = run.status === "Finished" && run.client === "claude" && run.recorder === "helper" &&
-    !run.parentRunId && run.sessionRef;
+    !run.parentRunId && run.sessionRef && run.agent === "atlas_orchestrator"; // A code change continues from its own card.
   // Only the helper knows whether its run is still going.
   const unsure = run.status === "Running" && run.recorder === "helper" && helper.state !== "ready";
   return (

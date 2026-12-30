@@ -400,6 +400,7 @@ class Case(unittest.TestCase):
         else:
             self.helper.store.closed.set()
             self.helper.store.wake.set()
+            self.helper.changes.held.close()  # The system does this for a killed process.
 
     def until(self, check):
         deadline = time.monotonic() + 10
@@ -2179,6 +2180,8 @@ with open(here / "docker.jsonl", "a") as f:
 plan = json.loads((here / "docker.json").read_text()) if (here / "docker.json").exists() else {}
 if "port" in sys.argv:
     print("127.0.0.1:45678")
+if "down" in sys.argv and plan.get("stuck"):
+    sys.exit(1)
 if "run" in sys.argv and plan.get("hang"):
     time.sleep(60)
 if "run" in sys.argv and plan.get("fail"):
@@ -2527,6 +2530,123 @@ class CodeChange(Case):
         self.restart(root=self.repo)
         self.assertEqual((self.shown()["commit"], self.shown()["preview"]["url"], self.shown()["canApprove"]),
                          (commit, "", True))
+
+    def test_a_repository_in_an_ignored_folder_is_refused(self):
+        """Its filters would run outside the sandbox. It can be removed by continuing."""
+        events = self.change({"web/node_modules/x/.git/config": "[core]\n", "web/a.ts": "two\n"})
+        self.assertIn("Unexpected Git repository", events[-1]["result"])
+        shown = self.shown()
+        self.assertEqual((shown["canApprove"], shown["unsaved"]), (False, True))
+        shutil.rmtree(Path(shown["path"]) / "web/node_modules")
+        self.assertEqual(self.change({"web/a.ts": "three\n"})[-1]["status"], "Finished")
+        self.assertTrue(self.shown()["canApprove"])
+
+    def test_an_unsafe_or_missing_copy_can_be_left(self):
+        self.change({"web/a.ts": "two\n"}, link={"out": str(self.directory)})
+        self.change({"web/a.ts": "three\n"})  # The agent is told, and starts.
+        self.assertIn("A link leaves the copy", json.loads(self.read("seen")["stdin"])["removeFirst"])
+        done = self.act("reject")
+        self.assertEqual((done["state"], Path(done["path"]).is_dir()), ("rejected", True))
+        self.assertIn(done["path"], done["error"])
+        self.assertIn("down", self.docker()[-1]["argv"])
+        self.change({"web/a.ts": "two\n"})
+        path = Path(self.shown()["path"])
+        shutil.rmtree(path)
+        self.assertFalse(self.call("GET", "/changes/T-1")[1]["canStart"])
+        done = self.act("reject")
+        self.assertEqual((done["state"], done["error"]), ("rejected", ""))
+        self.assertEqual(self.git("show", done["branch"] + ":web/a.ts"), "two")
+        self.assertNotIn(str(path), self.git("worktree", "list"))
+        self.assertEqual(self.change({"web/a.ts": "four\n"})[-1]["status"], "Finished")
+
+    def test_a_second_helper_leaves_changes_alone(self):
+        self.change({"web/a.ts": "two\n"})
+        self.assertEqual(self.act("preview")["error"], "")
+        before = self.docker()
+        other = chat.Helper("synthetic", atlas=self.atlas.url, environ=self.environ, root=self.repo)
+        self.assertEqual((other.status()["changesCode"], other.status()["changesReason"]),
+                         (False, "Another chat helper is using this Atlas"))
+        with self.assertRaises(OSError):
+            chat.Server(other, self.port)
+        other.close()
+        self.assertEqual((self.docker(), self.shown()["preview"]["url"]), (before, "http://127.0.0.1:45678"))
+
+    def test_unfinished_clean_up_is_finished_later(self):
+        # The helper dies right after main moved.
+        self.change({"web/a.ts": "two\n"})
+        self.act("preview")
+        change, commit = self.helper.changes.latest("T-1"), self.shown()["commit"]
+        change.save(approving=commit, files=change.files()[0])
+        self.git("merge", "-q", "--ff-only", commit)
+        self.end_helper(clean=False)
+        self.restart(root=self.repo)
+        self.until(lambda: self.shown()["state"] == "merged" and not self.shown()["busy"])
+        shown = self.shown()
+        self.assertEqual((shown["error"], shown["preview"]["url"], Path(shown["path"]).exists()), ("", "", False))
+        self.assertEqual([f["path"] for f in shown["files"]], ["web/a.ts"])
+        self.assertEqual(self.atlas.items["T-1"]["status"], "Verification")
+        self.assertIn("down", self.docker()[-1]["argv"])
+        # Docker does not answer once. Stop preview tries again.
+        self.change({"web/a.ts": "three\n"})
+        self.act("preview")
+        self.docker({"stuck": True})
+        self.assertIn("Clean-up is not complete", self.act("approve")["error"])
+        self.docker({})
+        shown = self.act("preview-stop")
+        self.assertEqual((shown["state"], shown["error"], shown["preview"]["url"]), ("merged", "", ""))
+        # Merged by hand: tidied, and the task is left to whoever did it.
+        self.change({"web/a.ts": "four\n"})
+        version = self.atlas.items["T-1"]["version"]
+        self.git("merge", "-q", "--ff-only", self.shown()["commit"])
+        self.until(lambda: self.shown()["state"] == "merged" and not self.shown()["busy"])
+        self.assertFalse(Path(self.shown()["path"]).exists())
+        self.assertEqual(self.atlas.items["T-1"]["version"], version)
+
+    def test_a_worktree_prune_during_a_run(self):
+        self.editing({"web/a.ts": "two\n"}, events=[], after="hang")
+        _, response = self.ask(scope="T-1", mode="change")
+        self.wait_for("pids")
+        self.git("worktree", "prune", "--expire", "now")
+        self.stop("RUN-1")
+        response.read()
+        self.assertEqual(self.git("show", "chat-T-1:web/a.ts"), "two")
+        shown = self.shown()
+        self.assertEqual((shown["ended"], shown["why"], shown["error"]), ("Stopped", "", ""))
+
+    def test_ignored_files_are_named_and_never_replace_yours(self):
+        (self.repo / ".gitignore").write_text("node_modules/\n.env\ndist/\n")
+        self.save("Ignore")
+        (self.repo / ".env").write_text("mine\n")
+        self.change({"web/a.ts": "two\n", ".env": "theirs\n", "web/dist/x.js": "built\n"})
+        self.assertEqual((self.shown()["ignored"], self.shown()["unsaved"]), ([".env"], False))
+        self.change({".gitignore": "node_modules/\ndist/\n"})
+        self.assertIn(".env", [f["path"] for f in self.shown()["files"]])
+        self.assertIn("Main was not changed", self.act("approve")["error"])
+        self.assertEqual((self.repo / ".env").read_text(), "mine\n")
+
+    def test_every_file_is_named_in_plain_text(self):
+        (self.directory / ".gitconfig").write_text(
+            "[user]\nname = Test\nemail = test@example.test\n[color]\nui = always\n")
+        self.change({f"web/f{n:03}.ts": "x\n" for n in range(103)})
+        shown = self.shown()
+        self.assertEqual((len(shown["files"]), shown["hidden"], shown["more"]),
+                         (100, 3, ["web/f100.ts", "web/f101.ts", "web/f102.ts"]))
+        self.assertEqual((shown["files"][0]["added"], "\x1b" in shown["files"][0]["diff"]), (1, False))
+        self.assertEqual((shown["ended"], shown["outcome"]["summary"]), ("Finished", "It says two"))
+
+    def test_an_unreadable_copy_does_not_stay_running(self):
+        self.change({"web/a.ts": "two\n"})
+        with patch.object(self.helper.changes.latest("T-1"), "files", side_effect=subprocess.TimeoutExpired("git", 1)):
+            _, response = self.ask(scope="T-1", mode="change")
+            self.assertEqual(response.status, 409)
+        self.assertFalse(self.shown()["running"])
+
+    def test_approving_leaves_a_closed_task_closed(self):
+        self.change({"web/a.ts": "two\n"})
+        self.atlas.items["T-1"]["status"] = "Done"
+        self.act("approve")
+        self.assertEqual(self.atlas.items["T-1"]["status"], "Done")
+        self.assertIn("Approved in chat", self.atlas.items["T-1"]["evidence"])
 
 
 class HelperKilled(Case):

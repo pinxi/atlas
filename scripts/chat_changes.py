@@ -23,6 +23,7 @@ MAIN = "main"
 PROJECT = re.compile(r"atlas-chat-t-[0-9]+-[0-9a-f]{8}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 FILES, FILE_DIFF = 100, 20_000
+BUILT = re.compile(r"(^|/)(node_modules|dist|test-results|__pycache__)/$|(^|/)\.DS_Store$")  # Ignored on purpose.
 AREAS = {  # name -> (directory, Compose service, fixed command, what it covers)
     "Web": ("web", "browser", "npm ci --no-audit --no-fund && npm run build",
             "Type-check and build. Browser checks were not run."),
@@ -39,6 +40,10 @@ class Refused(Exception):
 
 class Failed(Exception):
     """An action did not complete. The message is kept with the change."""
+
+
+class Unsafe(Failed):
+    """The copy holds something that could make Git or Docker act elsewhere. An agent can remove it."""
 
 
 def plain(text, limit):
@@ -106,6 +111,8 @@ class Change:
         """The worktree's .git file. It is away while an agent runs, because the CLI follows it to every
         worktree and adds rules for each, until no command can start. Nothing here reads it."""
         path = self.code / ".git"
+        if not self.code.is_dir():
+            return
         if path.is_dir() and not path.is_symlink():
             shutil.rmtree(path)
         else:
@@ -116,21 +123,20 @@ class Change:
     def inspect(self):
         """Refuse anything that could make Git or Docker act outside this folder."""
         if self.code.is_symlink() or not self.code.is_dir():
-            raise Failed("The separate copy is missing")
+            raise Failed("The separate copy is missing. Reject this change, then start again")
         root = self.code.resolve()
         for here, folders, names in os.walk(self.code):
             top = Path(here) == self.code
-            folders[:] = [f for f in folders if f != "node_modules" or os.path.islink(os.path.join(here, f))]
             for name in (*folders, *names):
                 path = os.path.join(here, name)
                 if name.casefold() == ".git" and not top:
-                    raise Failed(f"Unexpected Git repository inside the copy: {os.path.relpath(path, root)}")
+                    raise Unsafe(f"Unexpected Git repository inside the copy: {os.path.relpath(path, root)}")
                 if os.path.islink(path) and not Path(path).resolve().is_relative_to(root):
-                    raise Failed(f"A link leaves the copy: {os.path.relpath(path, root)}")
+                    raise Unsafe(f"A link leaves the copy: {os.path.relpath(path, root)}")
         for name in (area[0] for area in AREAS.values()):  # Mounted into containers.
             with contextlib.suppress(FileNotFoundError):
                 if not stat.S_ISDIR(os.lstat(self.code / name).st_mode):
-                    raise Failed(f"{name} is not a folder")
+                    raise Unsafe(f"{name} is not a folder")
 
     @property
     def branch(self):
@@ -143,7 +149,14 @@ class Change:
         return int(self.git("rev-list", "--count", f"refs/heads/{self.branch}..refs/heads/{MAIN}", tree=False))
 
     def dirty(self):
-        return bool(self.git("status", "--porcelain", "--untracked-files=all"))
+        return self.pending()[0]
+
+    def pending(self):
+        """Whether edits are not saved, and the files Git ignores, which no commit will hold."""
+        entries = self.git("status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching").split("\0")
+        ignored = [e[3:] for e in entries if e.startswith("!! ")]
+        return (any(e and not e.startswith("!! ") for e in entries),
+                [name for name in ignored if not BUILT.search(name)])
 
     def merging(self):
         return (Path(self.data["gitDir"]) / "MERGE_HEAD").exists()
@@ -213,15 +226,17 @@ class Change:
 
     # --- Docker. The Compose file comes from main, never from the change.
 
-    def compose(self, *args, stop=None, timeout=600):
-        self.inspect()
+    def compose(self, *args, stop=None, timeout=600, remove=False):
+        if not remove:  # Removing reads nothing from the copy, so it works whatever the copy holds.
+            self.inspect()
         project = self.data["project"]
         if not PROJECT.fullmatch(project):
             raise Failed("Unexpected stack name")
         definition = self.folder / "compose.yaml"
         definition.write_text(self.git("show", f"{self.data['base']}:compose.yaml", tree=False) + "\n")
         env = {**self.env, "PORT": "0", "OTEL_SDK_DISABLED": "true"}
-        return run_program(["docker", "compose", "-p", project, "--project-directory", str(self.code), "--env-file",
+        return run_program(["docker", "compose", "-p", project, "--project-directory",
+                            str(self.repo.root if remove else self.code), "--env-file",
                             "/dev/null", "-f", str(definition), *args], env, stop, timeout, self.folder)
 
     def check(self, names=(), stop=None):
@@ -270,7 +285,8 @@ class Change:
         """Remove only this change's own containers, images and volumes."""
         if not self.data.get("used"):
             return
-        code, output = self.compose("--profile", "tools", "down", "--volumes", "--rmi", "local", timeout=180)
+        code, output = self.compose("--profile", "tools", "down", "--volumes", "--rmi", "local", timeout=180,
+                                    remove=True)
         if code:
             raise Failed("The preview was not removed.\n" + plain(output, 1000))
         self.save(used=False, preview="")
@@ -284,7 +300,8 @@ class Change:
                  "error": data["error"], "files": data.get("files", []), "hidden": 0, "checks": [],
                  "unchecked": [], "behind": 0, "conflicts": data["conflicts"], "unsaved": False,
                  "preview": {"url": data["preview"] if data["preview"].startswith("http") else ""},
-                 "canApprove": False, "why": "", "mergedAs": data["mergedAs"]}
+                 "canApprove": False, "why": "", "mergedAs": data["mergedAs"],
+                 "ignored": [], "more": [], "ended": data.get("ended", ""), "outcome": data.get("outcome")}
         if data["state"] != "open":
             return shown
         try:
@@ -295,16 +312,17 @@ class Change:
                 done = {item["name"]: item for item in saved}
                 inside = {name: area[0] + "/" for name, area in AREAS.items()}
                 shown.update(
-                    commit=tip, files=files, hidden=hidden, behind=self.behind(),
+                    commit=tip, files=files, hidden=hidden, behind=self.behind(), more=paths[len(files):len(files) + hidden],
                     checks=[done.get(name) or {"name": name, "status": "Not run", "detail": ""}
                             for name, folder in inside.items() if any(p.startswith(folder) for p in paths)],
                     unchecked=[p for p in paths
                                if not p.endswith(".md") and not p.startswith(tuple(inside.values()))][:50])
             if not running and not busy:
-                shown["unsaved"] = self.dirty() or self.merging()
+                dirty, ignored = self.pending()
+                shown.update(unsaved=dirty or self.merging(), ignored=ignored[:50])
         except (Failed, OSError, subprocess.SubprocessError) as error:
             why = str(error) if isinstance(error, Failed) else "The change could not be read"
-            return {**shown, "error": why, "why": why}
+            return {**shown, "error": why, "why": why, "unsaved": isinstance(error, Unsafe) and not running and not busy}
         for unmet, why in ((running, "An agent is working on it"), (busy, busy),
                            (shown["unsaved"], "Some edits are not saved. Continue the change to save them"),
                            (not shown["commit"], "Nothing is saved yet"),
@@ -325,32 +343,53 @@ class Change:
                 raise Failed("The change moved. Review it again")
             if self.behind():
                 raise Failed("Main has newer work. Update first")
-            files, hidden, _ = self.files()
-            code, output = self.repo.run(["-C", str(root)], ["merge", "--ff-only", commit], root, check=False)
+            # Saved first, so a helper that dies in between still finishes this later.
+            self.save(approving=commit, files=self.files()[0])
+            code, output = self.repo.run(["-C", str(root)], ["merge", "--ff-only", "--no-overwrite-ignore", commit],
+                                         root, check=False)
             if code or self.repo.head() != commit:
+                self.save(approving="")
                 raise Failed("Main was not changed. Git said:\n" + plain(output, 600))
-        self.save(state="merged", mergedAs=commit, last=commit, files=files)
-        self.leave(delete=True)
+        self.save(state="merged", mergedAs=commit, last=commit, cleaning=True, told=False)
+        self.leave()
 
     def reject(self):
-        self.commit("Rejected in chat. Kept on this branch.", force=True)
-        self.save(state="rejected", last=self.tip(), files=self.files()[0])
-        self.leave(delete=False)
+        kept = ""
+        if self.code.is_dir():
+            try:
+                self.commit("Rejected in chat. Kept on this branch.", force=True)
+            except Unsafe as error:
+                kept = f"{error}. So the copy was not saved or removed. It is in {self.code}"
+        self.save(state="rejected", last=self.tip(), files=self.files()[0], cleaning=True, kept=kept)
+        self.leave()
 
-    def leave(self, delete):
-        """Remove the stack and the clean worktree. A rejected branch stays, so the work can be recovered."""
+    def leave(self):
+        """Remove the stack and the clean worktree. A rejected branch stays, so the work can be recovered.
+        Every step can run again, so clean-up that was cut short is finished later."""
         problems = []
-        for step in (self.remove_stack,
-                     lambda: self.pointer(True),
-                     lambda: self.git("worktree", "remove", str(self.code), tree=False),
-                     *([lambda: self.git("branch", "-d", self.branch, tree=False)] if delete else [])):
+
+        def worktree():
+            if not Path(self.data["gitDir"]).exists():
+                return
+            if self.code.is_dir():
+                self.inspect()
+            self.pointer(True)
+            self.git("worktree", "unlock", str(self.code), tree=False, check=False)
+            self.git("worktree", "remove", str(self.code), tree=False)
+
+        def branch():
+            if self.git("branch", "--list", self.branch, tree=False):
+                self.git("branch", "-d", self.branch, tree=False)
+
+        for step in (self.remove_stack, *(() if self.data.get("kept") else (worktree,)),
+                     *((branch,) if self.data["state"] == "merged" else ())):
             try:
                 step()
             except Failed as error:
                 problems.append(str(error))
         shutil.rmtree(self.tmp, ignore_errors=True)
-        if problems:
-            self.save(error="Clean-up is not complete. " + " ".join(problems))
+        self.save(cleaning=bool(problems), error="Clean-up is not complete. It is tried again when the helper restarts. "
+                  + " ".join(problems) if problems else self.data.get("kept", ""))
 
     def update(self):
         conflicts = self.merge_main(keep=False)
@@ -374,7 +413,8 @@ class Repo:
         """One Git command without hooks, file monitors, signing prompts or submodules."""
         done = subprocess.run(
             ["git", *where, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c",
-             "commit.gpgSign=false", "-c", "core.quotePath=false", "-c", "submodule.recurse=false", *args],
+             "commit.gpgSign=false", "-c", "core.quotePath=false", "-c", "submodule.recurse=false", "-c", "color.ui=false",
+             *args],
             cwd=cwd, env=self.env, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
         output = done.stdout.decode(errors="replace")
         if not check:
@@ -400,8 +440,9 @@ class Repo:
 class Changes:
     """The changes of one Atlas, by task. A task has at most one open change."""
 
-    def __init__(self, folder, root, env, log):
-        self.folder, self.log = folder, log
+    def __init__(self, folder, root, env, log, approved=lambda change: None):
+        """approved(change) records on its task what the operator approved. It may run more than once."""
+        self.folder, self.log, self.approved = folder, log, approved
         self.env = {**env, "DOCKER_CLI_HINTS": "false"}
         self.lock = threading.RLock()
         self.running, self.busy, self.open = set(), {}, {}
@@ -411,11 +452,15 @@ class Changes:
             self.repo = Repo(root, self.env)
         except (Failed, OSError, subprocess.SubprocessError):
             self.reason = "The Atlas folder is not a usable Git repository"
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.held = open(folder / "lock", "a")
+        try:  # Two helpers would remove each other's copies and previews. The system frees this when one dies.
+            fcntl.flock(self.held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            self.repo, self.reason = None, "Another chat helper is using this Atlas"
         for file in folder.glob("T-*/*/change.json") if self.repo else ():
             try:  # A helper that was killed leaves its preview running.
-                change = self.load(file.parent)
-                if change.data["state"] == "open" and change.data.get("used"):
-                    threading.Thread(target=self.tidy, args=(change,), daemon=True).start()
+                self.tidy(self.load(file.parent))
             except (OSError, ValueError, KeyError):
                 log("a saved change could not be read")
 
@@ -423,18 +468,37 @@ class Changes:
         return self.open.setdefault(folder, Change(folder, self.repo, self.env))
 
     def tidy(self, change):
-        task = change.data["task"]
+        """Finish in the background what an ended helper or a failed step left."""
+        task, data = change.data["task"], change.data
+        untold = data["state"] == "merged" and data.get("told") is False
+        if not (data.get("used") or data.get("cleaning") or untold):
+            return
         with self.lock:
             if task in self.busy or task in self.running:
                 return
-            self.busy[task] = "Removing an earlier preview"
-        try:
+            self.busy[task] = "Cleaning up"
+
+        def work():
+            try:
+                self.clean(change)
+            except Exception as error:
+                self.log(f"clean-up failed {type(error).__name__}")
+            finally:
+                self.busy.pop(task, None)
+
+        thread = threading.Thread(target=work, daemon=True)
+        self.threads.append(thread)
+        thread.start()
+
+    def clean(self, change):
+        if change.data.get("used"):
             change.end_checks()
+        if change.data.get("cleaning"):
+            change.leave()
+        elif change.data.get("used"):
             change.remove_stack()
-        except Exception as error:
-            self.log(f"clean-up failed {type(error).__name__}")
-        finally:
-            self.busy.pop(task, None)
+        if change.data["state"] == "merged" and change.data.get("told") is False:
+            self.approved(change)
 
     def latest(self, task):
         with self.lock:
@@ -449,7 +513,10 @@ class Changes:
                                           ["merge-base", "--is-ancestor", tip, f"refs/heads/{MAIN}"],
                                           self.repo.root, check=False)
                 if not merged and tip != change.data["base"] and not change.dirty():
-                    change.save(state="merged", mergedAs=tip, last=tip)
+                    # Only an approval in the chat is recorded on the task.
+                    change.save(state="merged", mergedAs=tip, last=tip, cleaning=True,
+                                told=change.data.get("approving") != tip)
+                    self.tidy(change)
         return change
 
     def view(self, task):
@@ -469,11 +536,15 @@ class Changes:
             if not change or change.data["state"] != "open":
                 change = self.create(task, title)
             change.tmp.mkdir(exist_ok=True)
-            if change.merging() or change.commit("Edits from an interrupted run"):
-                if change.data["conflicts"] and not change.merging():
-                    change.merge_main(keep=True)
+            change.problem = ""
+            try:
+                if change.merging() or change.commit("Edits from an interrupted run"):
+                    if change.data["conflicts"] and not change.merging():
+                        change.merge_main(keep=True)
+            except Unsafe as error:
+                change.problem = str(error)
             # The agent can run checks from its own process, so there may be a stack to remove later.
-            change.save(error="", conflicts=[], used=True)
+            change.save(error="", conflicts=[], used=True, ended="", outcome=None)
             return change
         except (Failed, OSError, subprocess.SubprocessError) as error:
             self.running.discard(task)
@@ -488,7 +559,7 @@ class Changes:
         base = self.repo.head()
         folder.mkdir(mode=0o700, parents=True)
         self.repo.run(["--git-dir", str(self.repo.common)],
-                      ["worktree", "add", "-q", "-b", branch, str(folder / "code"), base], self.repo.root)
+                      ["worktree", "add", "--lock", "-q", "-b", branch, str(folder / "code"), base], self.repo.root)
         pointer = (folder / "code/.git").read_text().strip().removeprefix("gitdir: ")
         change = Change(folder, self.repo, self.env, {
             "task": task, "title": title, "state": "open", "branch": branch, "base": base, "last": "",
@@ -498,10 +569,10 @@ class Changes:
         self.open[folder] = change
         return change
 
-    def act(self, task, action, commit, approved=lambda change: None):
+    def act(self, task, action, commit):
         """Start one action on the commit the page shows. It goes on in the background."""
         change = self.latest(task)
-        if not change or change.data["state"] != "open":
+        if not change or change.data["state"] != "open" and not (action == "preview-stop" and change.data.get("used")):
             raise Refused("There is no open change for this task")
         view = change.view(task in self.running, self.busy.get(task, ""))
         with self.lock:
@@ -522,7 +593,7 @@ class Changes:
             try:
                 if action == "approve":
                     change.approve(commit)
-                    approved(change)
+                    self.approved(change)
                 elif action == "reject":
                     change.reject()
                 elif action == "update":
@@ -533,7 +604,7 @@ class Changes:
                 elif action == "preview":
                     change.preview()
                 else:
-                    change.remove_stack()
+                    self.clean(change)
             except Failed as error:
                 change.save(error=str(error))
             except Exception as error:  # Never log the content.
@@ -552,6 +623,9 @@ class Changes:
         self.closing.set()
         for thread in self.threads:
             thread.join(60)
+        done = len(self.threads)
         for change in self.open.values():
-            if change.data["state"] == "open" and change.data.get("used"):
-                self.tidy(change)
+            self.tidy(change)
+        for thread in self.threads[done:]:
+            thread.join(200)
+        self.held.close()

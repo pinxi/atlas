@@ -53,6 +53,12 @@ export type Change = {
   error: string;
   files: { path: string; status: string; added: number; removed: number; diff: string; cut: boolean }[];
   hidden: number;
+  /** The files behind that number. */
+  more: string[];
+  /** Files Git ignores. They are only in the separate copy. */
+  ignored: string[];
+  /** How the last run ended. Empty while one runs, or when the helper was cut off. */
+  ended: string;
   checks: { name: string; status: string; detail: string }[];
   unchecked: string[];
   behind: number;
@@ -69,7 +75,7 @@ type Changing = {
   change?: Change;
   canStart: boolean;
   reason: string;
-  /** From the last run in this tab that finished. The helper does not keep it. */
+  /** From the last run that finished. */
   outcome?: Outcome;
   sending: boolean;
   /** The run that was asked to stop. */
@@ -576,7 +582,7 @@ function changeOf(value: any): Change | undefined {
       path: text(file?.path), status: text(file?.status), added: Number(file?.added) || 0, removed: Number(file?.removed) || 0,
       diff: text(file?.diff), cut: file?.cut === true,
     })),
-    hidden: Number(value.hidden) || 0,
+    hidden: Number(value.hidden) || 0, more: list(value.more).map(text), ignored: list(value.ignored).map(text), ended: text(value.ended),
     checks: list(value.checks).map((check) => ({ name: text(check?.name), status: text(check?.status), detail: text(check?.detail) })),
     unchecked: list(value.unchecked).map(text).filter(Boolean),
     behind: Number(value.behind) || 0, conflicts: list(value.conflicts).map(text).filter(Boolean), unsaved: value.unsaved === true,
@@ -618,6 +624,8 @@ export async function loadChange(key: string) {
     if (body) {
       state.canStart = body.canStart === true;
       state.reason = text(body.reason);
+      const told = body.change?.outcome;
+      if (told) state.outcome = { summary: text(told.summary), done: list(told.done).map(text), unfinished: list(told.unfinished).map(text) };
       settle(key, changeOf(body.change));
     } else if (response.status !== 401) {
       state.canStart = false;
