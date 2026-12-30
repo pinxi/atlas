@@ -63,20 +63,28 @@ func selectionEvidence(a architecture, subject string) doc {
 	for _, next := range links {
 		slices.Sort(next)
 	}
+	// Resolve through the requested subject before choosing shortest paths.
+	// Two branches may include the same Product via different Blueprints.
+	downstream := links.paths(subject, false)
 	for _, start := range slices.Sorted(maps.Keys(a.Implementations)) {
 		reached := links.paths(start, false)
-		if !matches(start) && reached[subject] == nil {
-			continue
+		var prefix []string
+		if !matches(start) {
+			if reached[subject] == nil {
+				continue
+			}
+			prefix = reached[subject][:len(reached[subject])-1]
+			reached = downstream
 		}
 		found := false
 		for _, product := range slices.Sorted(maps.Keys(reached)) {
-			path := reached[product]
-			if decisionKind(product) != "Product" || (!matches(start) && !slices.Contains(path, subject)) {
+			if decisionKind(product) != "Product" {
 				continue
 			}
 			if a.Records[product] == nil || a.logical(start) == nil && a.Implementations[start]["from"] == nil {
 				continue
 			}
+			path := slices.Concat(prefix, reached[product])
 			steps := []doc{}
 			for i, to := range path[1:] {
 				e := edges[[2]string{path[i], to}]
@@ -115,7 +123,8 @@ func decisionEvidence(history []decisionRevision, subject, contract string) (doc
 	default:
 		return nil, "Expected an exact catalog subject"
 	}
-	result := doc{"sequence": head.Sequence, "subject": subject, "current": selectionEvidence(live, subject)}
+	result := doc{"sequence": head.Sequence, "subject": subject, "current": selectionEvidence(live, subject),
+		"coverage": "One shortest path through the subject per selection and Product. Direct service connections are separate."}
 	if contract != "" {
 		var intent doc
 		for _, c := range history[0].Examples {

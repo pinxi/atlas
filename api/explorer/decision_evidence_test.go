@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -49,7 +50,15 @@ func TestDecisionEvidence(t *testing.T) {
 	if proposed["status"] != "Assess" || proposed["contract"] != replace || strings.Contains(string(raw(proposed["paths"])), ledger) {
 		t.Fatal(proposed)
 	}
-	_, rds := read("Application/orders", replace)
+	orders, rds := read("Application/orders", replace)
+	if strings.Contains(string(raw(orders["paths"])), "Application/billing#ledger") {
+		t.Fatal("Orders inherited another tenant's implementation")
+	}
+	link := orders["sources"].(map[string]string)[ledger]
+	graph, err := url.Parse(strings.TrimPrefix(link, "#"))
+	if err != nil || graph.Path != "data/graph" || graph.Query().Get("select") != ledger || graph.Query().Get("key") != ledger {
+		t.Fatalf("Wrong ledger link %v", link)
+	}
 	check(rds, ledger, db, "Blueprint/managed-rds/2.0.0", "Product/amazon-rds")
 	_, released := read("Product/memgraph", "Contract/atlas-foundation/1")
 	check(released, "Application/atlas#graph", "Blueprint/graph-projection/1.0.0", "Product/memgraph")
@@ -73,6 +82,12 @@ func TestDecisionEvidence(t *testing.T) {
 	if _, issue := decisionEvidence(h, ledger, "Contract/not-found/1"); issue == "" {
 		t.Fatal("unknown comparison")
 	}
+	// A direct Product inclusion cannot hide another route through a queried Blueprint.
+	const variant = "Blueprint/managed-aurora/1.0.0"
+	a := h[len(h)-1].Current
+	a.logical("Blueprint/managed-aurora/2.0.0")["includes"] = []any{aurora, variant}
+	via, _ := read(variant, "")
+	check(via, ledger, db, "Blueprint/managed-aurora/2.0.0", variant, aurora)
 	delete(h[len(h)-1].Current.Implementations, db)
 	incomplete, _ := read(ledger, "")
 	if len(incomplete["paths"].([]doc)) > 0 || len(incomplete["gaps"].([]string)) == 0 {
