@@ -42,3 +42,21 @@ class Pilot(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "unowned|kubeconfig"):
                     self.pilot("down")
                 self.owner.unlink.assert_not_called()
+
+    def test_reference_prevents_down(self):
+        self.run_cmd.side_effect = ["desktop-linux", f"unix://{Path.home()}/.docker/run/docker.sock",
+                                    "atlas-pilot", "ours", "server: https://127.0.0.1:1234",
+                                    "namespace/atlas-reference"]
+        self.config.read_text.return_value = "server: https://127.0.0.1:1234"
+        with self.assertRaisesRegex(SystemExit, "reference stores"):
+            self.pilot("down")
+        self.owner.unlink.assert_not_called()
+
+    def test_unlabelled_claim_prevents_down(self):
+        self.run_cmd.side_effect = ["desktop-linux", f"unix://{Path.home()}/.docker/run/docker.sock",
+                                    "atlas-pilot", "ours", "server: https://127.0.0.1:1234",
+                                    "", "persistentvolumeclaim/db"]
+        self.config.read_text.return_value = "server: https://127.0.0.1:1234"
+        with self.assertRaisesRegex(SystemExit, "volume claims"):
+            self.pilot("down")
+        self.owner.unlink.assert_not_called()
