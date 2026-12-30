@@ -12,6 +12,13 @@ import verify as v
 
 
 class Selection(unittest.TestCase):
+    def test_runtime_helpers(self):
+        paths = {"scripts/atlas-desktop", "scripts/atlas_chat_preview.py", "scripts/atlas_integration.py", "dev/k8s/README.md"}
+        checks, gaps = v.select(paths)
+        self.assertEqual(set(checks), {v.unit("atlas_desktop"), v.CHAT, v.unit("orders", "walkthroughs")})
+        self.assertIn(v.unit("orders", "walkthroughs"), v.select(paths, full=True)[0])
+        self.assertFalse(any("Choose checks" in gap for gap in gaps))
+
     def test_preview_scope(self):
         paths = {"scripts/atlas_preview_job.py"}
         self.assertEqual(v.select(paths)[0], [v.unit("atlas_preview_job")])

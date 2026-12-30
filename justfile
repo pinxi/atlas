@@ -11,42 +11,21 @@ obs-check *args:
     @python3 -B scripts/obs_check.py {{args}}
 
 up:
-    #!/bin/sh
-    set -eu
-    if [ -f "$HOME/.atlas-dev/k8s/desktop.enabled" ]; then
-        exec scripts/atlas-desktop up
-    fi
-    docker compose up --build -d --wait --wait-timeout 120
-    just check
+    @scripts/atlas-desktop up
 
 down:
-    #!/bin/sh
-    set -eu
-    if [ -f "$HOME/.atlas-dev/k8s/desktop.enabled" ]; then
-        exec scripts/atlas-desktop down
-    fi
-    docker compose down
+    @scripts/atlas-desktop down
 
 logs:
-    #!/bin/sh
-    set -eu
-    if [ -f "$HOME/.atlas-dev/k8s/desktop.enabled" ]; then
-        exec scripts/atlas-desktop logs
-    fi
-    docker compose logs -f
+    @scripts/atlas-desktop logs
 
 check:
-    #!/bin/sh
-    set -eu
-    if [ -f "$HOME/.atlas-dev/k8s/desktop.enabled" ]; then
-        exec scripts/atlas-desktop check
-    fi
-    docker compose exec -T web sh -ec 'wget -qO- http://127.0.0.1/api/health | grep -q "\"ready\":true"; wget -qO- http://127.0.0.1/api/explorer | grep -q "Commercial Banking"'
+    @scripts/atlas-desktop check
 
 test:
     just test-agents
-    docker compose run --rm -T tools go vet ./explorer
-    docker compose run --rm -T browser sh -ec 'npm ci --no-audit && npx tsc'
+    go -C api vet ./explorer
+    web/node_modules/.bin/tsc -p web/tsconfig.json
 
 # Check native registrations, including roles missing from one client.
 agent-list:
@@ -174,6 +153,7 @@ agents-check:
     @just agent-check
 
 test-agents:
+    python3 -B -m unittest discover -s scripts -p 'test_atlas_desktop.py'
     python3 -B -m unittest discover -s scripts -p 'test_verify.py'
     python3 -B -m unittest discover -s scripts -p 'test_disposable.py'
     python3 -B -m unittest discover -s scripts -p 'test_agent_lifecycle.py'
@@ -210,11 +190,7 @@ walkthrough case:
     #!/bin/sh
     set -eu
     case {{quote(case)}} in
-        banking|risk|okta)
-            if [ -f "$HOME/.atlas-dev/k8s/desktop.enabled" ]; then
-                ATLAS_DESKTOP=1 exec node web/walkthrough.cjs {{quote(case)}}
-            fi
-            docker compose run --rm -T --no-deps browser sh -ec 'npm ci --no-fund --no-audit && node walkthrough.cjs "$1"' sh {{quote(case)}} ;;
+        banking|risk|okta) ATLAS_DESKTOP=1 exec node web/walkthrough.cjs {{quote(case)}} ;;
         orders) just k8s test orders ;;
         all) just walkthrough banking && just walkthrough orders && just walkthrough risk && just walkthrough okta ;;
         *) echo "Choose banking, orders, risk, okta or all" >&2; exit 2 ;;

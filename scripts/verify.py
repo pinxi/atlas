@@ -29,8 +29,8 @@ OPTIONAL = {AGENTS: "no role, routing or client file changed", GO: "no API file 
 STORED = re.compile(r"\bpgx|neo4j|\.Exec\(|\.QueryRow\(|ExecuteQuery")
 
 
-def unit(name):
-    return (*PYTHON, "-m", "unittest", "discover", "-s", "scripts", "-p", f"test_{name}.py")
+def unit(name, folder="scripts"):
+    return (*PYTHON, "-m", "unittest", "discover", "-s", folder, "-p", f"test_{name}.py")
 
 
 def changes(base):
@@ -116,8 +116,13 @@ def select(paths, full=False, related=None, why=None):
                       "scripts/disposable_memgraph.py", "scripts/test_disposable.py"):
             add(unit("disposable"), path)
             gaps.append("Confirm teardown with an isolated Docker fixture")
-        elif path in ("scripts/atlas-chat", "scripts/chat_changes.py", "scripts/test_atlas_chat.py"):
+        elif path in ("scripts/atlas-chat", "scripts/chat_changes.py", "scripts/atlas_chat_preview.py", "scripts/test_atlas_chat.py"):
             add(CHAT, path)
+        elif path == "scripts/atlas-desktop":
+            add(unit("atlas_desktop"), path)
+        elif path in ("scripts/atlas_integration.py", "walkthroughs/orders.py", "walkthroughs/test_orders.py"):
+            add(unit("orders", "walkthroughs"), path)
+            gaps.append("Run just walkthrough orders in a fresh Kubernetes namespace")
         elif path.startswith("scripts/") and path.endswith(".py"):
             name = Path(path).stem.removeprefix("test_")
             if (ROOT / f"scripts/test_{name}.py").is_file():
@@ -132,7 +137,7 @@ def select(paths, full=False, related=None, why=None):
         elif path.startswith("dev/k8s/preview/") or path == "scripts/atlas-k8s":
             add(unit("atlas_preview*"), path)
             add(SMOKE, path)
-        elif path.startswith("dev/"):
+        elif path.startswith("dev/") and not path.endswith(".md"):
             add(unit("dev_stack"), path)
             gaps.append("Restart the development stack and confirm planted content is dropped")
         elif path.endswith(".md"):
@@ -153,7 +158,7 @@ def select(paths, full=False, related=None, why=None):
             gaps.append(f"Choose checks for {path}")
 
     if full:
-        checks = {INVENTORY, unit("*"), EVALUATION, *(checks & {GO, STORAGE, CHAT})}
+        checks = {INVENTORY, unit("*"), EVALUATION, *(checks & {GO, STORAGE, CHAT, unit("orders", "walkthroughs")})}
     elif AGENTS in checks:
         included = (ROOT / "justfile").read_text().partition("\ntest-agents:")[2].partition("\n\n")[0]
         checks = {c for c in checks if c != EVALUATION and not (c[:2] == PYTHON and f"'{c[-1]}'" in included)}
@@ -230,7 +235,7 @@ def run(args):
         start = time.monotonic()
         print("+", *cmd, file=sys.stderr, flush=True)
         try:
-            if cmd[:4] == (*PYTHON, "-m", "unittest") and not any((ROOT / "scripts").glob(cmd[-1])):
+            if cmd[:4] == (*PYTHON, "-m", "unittest") and not any((ROOT / cmd[cmd.index("-s") + 1]).glob(cmd[-1])):
                 raise FileNotFoundError(f"No tests matched {cmd[-1]}")
             code = subprocess.run(cmd, cwd=ROOT, stdout=sys.stderr).returncode
         except OSError as error:

@@ -4,9 +4,9 @@ Atlas helps architects trace dependencies and review proposed changes against ag
 
 On a [migrated Kubernetes desktop](dev/k8s/persistent.md), run `just check` and open [Explorer](http://127.0.0.1:18081).
 
-For a fresh Compose installation with just, run `just up`. Open [Explorer](http://localhost:8080) or use the port shown by `docker compose port web 80` if you set `PORT`. Run `just down` to stop Atlas and keep its data.
+On a new Mac with Docker Desktop, kind, kubectl and just, run `just k8s up`, `just preview up` and `just preview open`. Follow the printed loopback URL. This [worktree preview](dev/k8s/README.md) is disposable. Run `just preview down` when finished.
 
-To compare UI and API builds across worktrees, use the [local Kubernetes pilot](dev/k8s/README.md).
+For checks, install Go, Node and the browser tools with `cd web && npm ci && npx playwright install chromium`.
 
 ## Try one change
 

@@ -49,7 +49,7 @@ Keep the live catalog and Tasks on Compose. Use two worktrees with the split dat
 
 1. Run [the isolated reference rehearsal](persistent.md) with `just k8s reference check` while both previews are active. Check the Tasks endpoint and Grafana throughout. The rehearsal freezes both writers, restores each store separately and compares rows, sequence positions, task pins and runs before enabling a writer. Stop on any mismatch. Returning to Compose after new writes requires another freeze and a fresh copy back.
 2. Replace B's API with a previous compatible build using `just k8s preview up --worktree "$B" --api "$OLD"`. Check B again and confirm A's pins and service remain unchanged. Return B to its selected API. This switches disposable images only. Catalog changes still roll forward through Contracts.
-3. Run `just k8s preview down --worktree "$B"`, then recheck A. Remove A with `just k8s preview down` when finished. Keep Compose for Tests and [walkthroughs](../../walkthroughs/README.md) until equivalent checks pass on the new path. Retire each old launcher only after its callers move.
+3. Run `just k8s preview down --worktree "$B"`, then recheck A. Remove A with `just k8s preview down` when finished. Run [walkthroughs](../../walkthroughs/README.md) against the desktop. Orders and integration checks allocate a fresh Kubernetes namespace per invocation.
 
 ## Recovery
 
