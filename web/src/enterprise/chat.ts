@@ -16,6 +16,7 @@ export type Run = {
   resumed?: boolean;
 };
 export type Answer = {
+  closeReview?: { id: string; version: number };
   sequence: number;
   summary: string;
   known: { text: string; refs: string[]; supported: boolean; basis: string }[];
@@ -101,6 +102,7 @@ export type Entry = {
   runs: Run[];
   notes?: Notes;
   answer?: Answer;
+  statusNotice?: string;
   work?: { items: Created[]; retryable: boolean; error: string; unconfirmed: boolean };
   /** The helper is saving work, so Stop no longer has an effect. */
   saving: boolean;
@@ -297,6 +299,12 @@ export function continueChat(key: string, run?: { id: string; result: string }) 
   chat.notice = chat.entries.some((e) => e.answer) ? notCarried : "";
   changed();
 }
+export function reportStatus(key: string, entry: Entry, message: string) {
+  entry.statusNotice = message;
+  said = { key, text: message };
+  changed();
+}
+
 export const rootRun = (entry: Entry) => entry.runs.find((run) => !run.parentRunId);
 
 /** Why this chat cannot take a question now. Empty when it can. */
@@ -502,7 +510,12 @@ function apply(event: any, entry: Entry, item: string) {
     state.turn++;
     state.change = changeOf(event.change);
   } else if (event.type === "answer") {
+    const review = event.closeReview;
     entry.answer = {
+      closeReview: run && run === rootRun(entry) && run.agent === "atlas_orchestrator" &&
+        review?.id === item && Number.isSafeInteger(review.version) &&
+        run.workedOn.some((w) => w.id === item && w.version === review.version)
+        ? { id: item, version: review.version } : undefined,
       sequence: Number(event.sequence),
       summary: text(event.summary),
       known: list(event.known).map((fact) => ({

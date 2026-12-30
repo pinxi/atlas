@@ -5,7 +5,7 @@ import { entityPath, nameOf } from "./entity-path";
 import {
   canLaunch, pendingSave, setStartAfterCreation, startCreated,
   act, adopt, adoptions, ask, blocked, changes, changingHere, chatFor, chats, checkHelper, continueChat, evidenceOf, helper, kept, loadChange,
-  rootRun, said, saveEvidence, setChanging, setDraft, stop, stopChange, useChat, type Action, type Change, type Chat, type Created, type Entry,
+  reportStatus, rootRun, said, saveEvidence, setChanging, setDraft, stop, stopChange, useChat, type Action, type Change, type Chat, type Created, type Entry,
   type Notes, type Run,
 } from "./chat";
 import { itemOf, objectiveOf, workChat, workId, workPath, type Work, type Workspace } from "./work";
@@ -658,11 +658,15 @@ export function ChatPanel({ scope: pageScope, item: pageItem, work, hint, close,
   const card = code?.change && <ChangeCard task={task} chat={scope!} resume={resume} />;
   const start = chat?.startAfterCreation ?? /^\s*create and start a task:\s*\S/i.test(chat?.draft || "");
   const latest = chat?.entries.at(-1);
-  const statusActions = item?.team === "Development" && work && chat && scope && !active &&
-    code?.change?.state !== "open" && (!changing || code?.change?.state === "merged") && (
-    <ChatStatus key={scope} item={item} work={work}
-      answer={latest?.recorded && latest.answer && !latest.change ? evidenceOf(latest) : ""}
-      followUp={helper.canCreateWork && !chat.draft && !changing ? () => {
+  const review = latest?.answer?.closeReview;
+  const statusActions = latest && review && item?.team === "Development" && work && chat && scope &&
+    !active && !changing && code?.change?.state !== "open" && !latest.change && !latest.analysisOnly &&
+    !latest.lost && !latest.refused && latest.recorded && rootRun(latest)?.status === "Finished" &&
+    review.id === item.id && review.version === item.version && !item.blocker.trim() &&
+    !["Done", "Cancelled", "Blocked"].includes(item.status) && (
+    <ChatStatus key={scope} item={item} work={work} answer={evidenceOf(latest)}
+      onSaved={(message) => reportStatus(scope, latest, message)}
+      followUp={helper.canCreateWork && !chat.draft ? () => {
         setDraft(scope, "Create a follow-up task for " + item.id + " to ");
         field.current?.focus();
       } : undefined} />
@@ -727,7 +731,6 @@ export function ChatPanel({ scope: pageScope, item: pageItem, work, hint, close,
             { retry: { requestId: pending, continues: "" } })}>Retry</button>
         </div>}
         {!count && card}
-        {!count && statusActions}
         {chat?.entries.map((entry) => (
           <div className="chat-entry" key={entry.id}>
             <div className="chat-said"><span className="chat-hidden">You asked{entry.change && " for a code change"}: </span>{entry.question}</div>
@@ -741,7 +744,8 @@ export function ChatPanel({ scope: pageScope, item: pageItem, work, hint, close,
             {entry.answer && <AnswerCard entry={entry} item={item} chat={scope!} work={work} />}
             {chat.notice && entry === chat.entries.at(-1) && <small>{chat.notice}</small>}
             {entry === chat.entries.at(-1) && card}
-            {entry === chat.entries.at(-1) && statusActions}
+            {entry.statusNotice && <small>{entry.statusNotice}</small>}
+            {entry === latest && statusActions}
           </div>
         ))}
       </div>

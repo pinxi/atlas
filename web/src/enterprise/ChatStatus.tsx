@@ -5,7 +5,6 @@ const actions = {
   Done: "Mark done",
   Verification: "Move to verification",
   Blocked: "Block",
-  "In progress": "Reopen",
 };
 
 type Status = keyof typeof actions;
@@ -16,7 +15,8 @@ function reviewVersion(item: Work, tasks: Work[]) {
 }
 
 /** Only the open Development item is a target. An answer never supplies an ID or a status. */
-export function ChatStatus({ item, work, answer, followUp }: {
+export function ChatStatus({ item, work, answer, followUp, onSaved }: {
+  onSaved: (message: string) => void;
   item: Work; work: Workspace; answer: string; followUp?: () => void;
 }) {
   const [review, setReview] = useState<{ status: Status; version: string }>();
@@ -24,8 +24,6 @@ export function ChatStatus({ item, work, answer, followUp }: {
   const [updates, setUpdates] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const closed = ["Done", "Cancelled"].includes(item.status);
-  const labels = { ...actions, "In progress": closed ? "Reopen" : "Resume" };
   const objective = item.id.startsWith("OBJ-");
   const done = review?.status === "Done";
   const block = review?.status === "Blocked";
@@ -82,7 +80,7 @@ export function ChatStatus({ item, work, answer, followUp }: {
       }
       announceWork(result);
       setReview(undefined);
-      setMessage(item.id + " moved to " + review.status + ".");
+      onSaved(item.id + " moved to " + review.status + ".");
     } catch {
       announceWork();
       setMessage("Could not confirm the change. Check the latest status before retrying.");
@@ -97,13 +95,13 @@ export function ChatStatus({ item, work, answer, followUp }: {
         <strong>{item.id} · v{item.version}</strong>
         <span className="work-state" data-status={item.status}>{item.status}</span>
       </div>
+      <p>The orchestrator recommends closing {item.id}. Review the evidence and mark it done if you agree.</p>
       {message && <p role="status">{message}</p>}
       {!review ? (
         <div className="chat-row chat-actions">
-          {(Object.keys(actions) as Status[]).filter((status) => closed ? status === "In progress"
-            : status !== item.status && (status !== "In progress" || item.status === "Blocked")).map((status) => (
+          {(Object.keys(actions) as Status[]).filter((status) => status !== item.status).map((status) => (
               <button key={status} className={status === "Done" ? "primary" : ""} onClick={() => begin(status)}>
-                {labels[status]}
+                {actions[status]}
               </button>
             ))}
           {followUp && <button onClick={followUp}>Draft follow-up</button>}
@@ -140,12 +138,10 @@ export function ChatStatus({ item, work, answer, followUp }: {
                 Use last answer as evidence
               </button></div>
             )}
-            {review.status === "In progress" && <small>This moves the ticket to In progress.</small>}
-            {item.blocker && <small>This clears the blocker.</small>}
           </>}
           <div className="chat-row chat-actions">
             <button type="submit" className="primary" disabled={busy || stale || missing || (block && !note.trim())}>
-              {busy ? "Saving…" : updates.length ? "Update references & mark done" : labels[review.status] + " · " + item.id}
+              {busy ? "Saving…" : updates.length ? "Update references & mark done" : actions[review.status] + " · " + item.id}
             </button>
             <button type="button" disabled={busy} onClick={() => { setReview(undefined); setMessage(""); }}>Cancel</button>
           </div>

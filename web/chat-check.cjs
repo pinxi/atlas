@@ -129,6 +129,7 @@ function fakeHelper() {
       return reply(400, { error: "Mode and scope do not match" });
     if (body.mode === "change" && !state.changesCode) return reply(400, { error: "Unknown field mode" });
     if (body.objective && !state.sharesNotes) return reply(400, { error: "Unknown field objective" });
+    if (!developer && body.question === "add a task") return reply(400, { error: "Switch to Developer to request work" });
     if (body.question === "refuse") return reply(429, { error: "Two runs are already active" });
     response.writeHead(200, { ...headers, "Content-Type": "application/x-ndjson" });
     const send = (event) => response.write(JSON.stringify(event) + "\n");
@@ -193,6 +194,9 @@ function fakeHelper() {
       return { id: made.id, kind, title: made.title, status: made.status, version: made.version, created: made.created };
     };
     const short = { summary: "Recorded what you asked for.", known: [], unknown: [] };
+    if (state.reviewAnswer) return end(state.reviewAnswer.status, "Answered", {
+      ...short, summary: "The ticket is done. Please mark it done.", closeReview: state.reviewAnswer.closeReview,
+    });
     if (body.question === "Create and start an Architecture task: show callers") {
       return end("Finished", "Answered", short, { items: [make(1, "task", "Wrong team")] });
     }
@@ -528,6 +532,13 @@ async function checkWork(browser) {
     await expect(mode("Atlas")).toHaveAttribute("aria-pressed", "true");
     await expect(chat).toContainText("Switch to Developer");
     await expect(chat.locator(".chat-scope")).toHaveCount(1);
+    const beforeSwitch = atlas.tasks.length;
+    await ask("add a task");
+    await expect(card("Run not started")).toContainText("Switch to Developer");
+    await button("Retry").press("Enter");
+    await expect(card("Run not started")).toHaveCount(2);
+    expect(asked().at(-1)).toEqual(asked().at(-2));
+    expect(atlas.tasks).toHaveLength(beforeSwitch);
     await ask("hold");
     await expect(chat).toContainText("Unidentified specialist"); // Wait for both halves of the scripted event.
     const riskRun = asked().at(-1);
@@ -549,6 +560,7 @@ async function checkWork(browser) {
     await ask("add a task");
     const task = card("Task created");
     await expect(task).toContainText("Backlog");
+    expect(atlas.tasks).toHaveLength(beforeSwitch + 1);
     expect(asked().at(-1)).toMatchObject({ mode: "developer", scope: "developer" });
     expect(asked().at(-1).chatId).not.toBe(riskRun.chatId);
     expect(asked().at(-1).continuesRunId).toBeUndefined();
@@ -1250,6 +1262,7 @@ async function checkChanges(browser) {
     const count = sent().length;
     await button("Approve").click();
     await expect(card).toContainText("On local main");
+    await expect(chat.getByRole("region", { name: /^Actions for / })).toHaveCount(0);
     await expect(card).toContainText("as ddddddd. It was not pushed.");
     await expect(live).toHaveText("Approved. The change is on local main. It was not pushed.");
     await expect(view).toContainText("Verification");
@@ -1438,17 +1451,41 @@ async function checkChatStatus(browser) {
     const chat = page.getByRole("complementary", { name: "Chat" });
     const actions = chat.getByRole("region", { name: /^Actions for / });
     const button = (name) => actions.getByRole("button", { name, exact: true });
-    const ask = async (path) => {
-      await page.goto(base + "/#tasks/" + path);
-      const field = chat.getByRole("textbox", { name: /^Question about/ });
-      await expect(button("Mark done")).toBeVisible();
-      await field.fill("Is this done?");
+    const field = chat.getByRole("textbox", { name: /^Question about/ });
+    const ask = async (closeReview, status = "Finished", question = "Is this done?") => {
+      state.reviewAnswer = { closeReview, status };
+      const entries = chat.locator(".chat-entry");
+      const count = await entries.count();
+      await field.fill(question);
       await field.press("Enter");
-      await expect(chat.getByRole("group", { name: "Answer", exact: true })).toBeVisible();
-      await expect(actions).toBeVisible();
+      await expect(entries).toHaveCount(count + 1);
+      await expect(entries.last().getByRole("group", { name: "Run " + status, exact: true })).toBeVisible();
+      await expect(field).toBeEnabled();
+    };
+    const recommend = async (id) => {
+      await ask({ id, version: atlas.find(id).version });
+      await expect(actions).toContainText("orchestrator recommends closing " + id);
     };
     await page.goto(base + "/#chat=" + port + "." + token);
-    await ask("backlog/" + task);
+    await page.goto(base + "/#tasks/backlog/" + task);
+    await expect(field).toBeVisible();
+    await expect(actions).toHaveCount(0);
+    await ask(undefined);
+    await expect(actions).toHaveCount(0);
+    await ask({ id: goal, version: 1 });
+    await expect(actions).toHaveCount(0);
+    await ask({ id: task, version: 2 });
+    await expect(actions).toHaveCount(0);
+    await ask({ id: task, version: 1 }, "Failed");
+    await expect(actions).toHaveCount(0);
+    await recommend(task);
+    await ask(undefined, "Finished", "Tell me about this");
+    await expect(actions).toHaveCount(0);
+    await recommend(task);
+    await button("Draft follow-up").click();
+    await expect(field).toHaveValue(new RegExp(task));
+    await field.fill("");
+    expect(atlas.posts).toHaveLength(0);
     await button("Block").press("Enter");
     await expect(button("Block · " + task)).toBeDisabled();
     await actions.getByRole("textbox").fill("Unconfirmed");
@@ -1461,27 +1498,32 @@ async function checkChatStatus(browser) {
     await button("Block").press("Enter");
     await actions.getByRole("textbox").fill("Missing review");
     await button("Block · " + task).press("Enter");
-    await expect(actions).toContainText("moved to Blocked");
+    await expect(chat).toContainText("moved to Blocked");
+    await expect(actions).toHaveCount(0);
     expect(atlas.find(task).blocker).toBe("Missing review");
-    await expect(button("Resume")).toBeVisible();
+    await ask({ id: task, version: atlas.find(task).version });
+    await expect(actions).toHaveCount(0);
+    atlas.change(task, { status: "In progress", blocker: "" });
+    await recommend(task);
     await button("Move to verification").click();
     await button("Move to verification · " + task).click();
-    await expect(actions).toContainText("moved to Verification");
+    await expect(chat).toContainText("moved to Verification");
+    await expect(actions).toHaveCount(0);
+    await recommend(task);
     await button("Mark done").press("Enter");
     await button("Use last answer as evidence").click();
     await expect(actions.getByRole("textbox")).toHaveValue(/Chat answer from RUN-/);
     await actions.getByRole("textbox").fill("Reviewed");
     await button("Mark done · " + task).press("Enter");
-    await expect(actions).toContainText("moved to Done");
+    await expect(chat).toContainText("moved to Done");
+    await expect(actions).toHaveCount(0);
     expect(atlas.find(task)).toMatchObject({ evidence: "Prior check\n\nReviewed", blocker: "", nextAction: "" });
-    await button("Reopen").click();
-    await button("Reopen · " + task).click();
-    await expect(actions).toContainText("moved to In progress");
-    await button("Draft follow-up").click();
-    await expect(chat.getByRole("textbox")).toHaveValue(new RegExp(task));
-    expect(state.requests.filter((r) => r.path === "/runs")).toHaveLength(1);
-    atlas.change(task, { status: "Done", title: "Check all callers for the new endpoint ".repeat(5) });
-    await ask(goal);
+    await ask({ id: task, version: atlas.find(task).version });
+    await expect(actions).toHaveCount(0);
+    atlas.change(task, { title: "Check all callers for the new endpoint ".repeat(5) });
+    await page.goto(base + "/#tasks/" + goal);
+    await expect(chat.getByRole("heading")).toContainText(goal);
+    await recommend(goal);
     await expect(actions).toContainText(goal);
     const review = async () => {
       await button("Mark done").click();
@@ -1498,9 +1540,10 @@ async function checkChatStatus(browser) {
     await page.setViewportSize({ width: 360, height: 800 });
     await review();
     await button("Update references & mark done").click();
-    await expect(actions).toContainText("moved to Done");
+    await expect(chat).toContainText("moved to Done");
+    await expect(actions).toHaveCount(0);
     expect(atlas.find(goal)).toMatchObject({ status: "Done", links: [{ taskId: task, version: atlas.find(task).version }] });
-    expect(atlas.posts).toHaveLength(5);
+    expect(atlas.posts).toHaveLength(4);
   } finally {
     await page.close();
     server.closeAllConnections();
