@@ -138,6 +138,8 @@ def sessions():
                     entry["model"] = a.get("model") or entry["model"]
                     entry["effort"] = a.get("effort") or a.get("reasoning_effort") or entry["effort"]
                     if event == "api_request":
+                        if a.get("retry_count") is not None:
+                            entry["retries"] = entry.get("retries", 0) + max(0, int(number(a["retry_count"])))
                         cached = number(a.get("cache_read_tokens"))
                         entry["requests"] += 1
                         entry["inputTokens"] += int(number(a.get("input_tokens")) + cached + number(a.get("cache_creation_tokens")))
@@ -387,6 +389,12 @@ def main():
                     **db.query("MATCH (s:Dev:Sync) RETURN s.digest AS digest, s.at AS at")[0]),
                 "recall": lambda db: recall(db, args.topic)}[args.command]
         result, gaps = use(read)
+        if args.command == "refresh" and os.getenv("ATLAS_OBSERVE") == "1":
+            import build_signals
+            try:
+                result["trace"] = build_signals.snapshot(result["nodes"])
+            except Exception as exc:
+                gaps.append("Optional Build signals unavailable: " + type(exc).__name__)
         if args.command == "recall":
             record("query", path=args.topic[:200])
     except Exception as error:

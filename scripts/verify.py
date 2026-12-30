@@ -249,6 +249,12 @@ def run(args):
     if file:
         report["key"] = key
         file.write_text(json.dumps(report, indent=2))
+    if results and os.getenv("ATLAS_OBSERVE") == "1":
+        import build_signals
+        try:
+            build_signals.verify(head, results, report["status"])
+        except Exception as exc:
+            print("Optional verification signals unavailable:", type(exc).__name__, file=sys.stderr)
     return report, 0 if passed else 1
 
 

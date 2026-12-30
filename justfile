@@ -4,6 +4,12 @@ dev_python := ATLAS_DEV_HOME / "venv/bin/python"
 principles:
     @cat .ai/policies/ATLAS_PRODUCT_SCOPE.md
 
+obs-sample:
+    @ATLAS_OBSERVE=1 just dev refresh
+
+obs-check *args:
+    @python3 -B scripts/obs_check.py {{args}}
+
 up:
     docker compose up --build -d --wait --wait-timeout 120
     just check

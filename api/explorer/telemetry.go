@@ -30,6 +30,7 @@ import (
 const service = "atlas-api"
 
 var buildCommit = "unknown"
+var workPin = regexp.MustCompile(`^T-[1-9][0-9]{0,8}@[1-9][0-9]{0,8}$`)
 
 func startProfiler() func() {
 	endpoint := os.Getenv("ATLAS_PYROSCOPE")
@@ -191,6 +192,11 @@ func (t *telemetry) wrap(next http.Handler) http.Handler {
 			span.SetName(method + " " + route)
 			span.SetAttributes(attrs...)
 			span.SetAttributes(attribute.String("atlas.commit", commit))
+			logger := t.logger
+			if pin := req.Header.Get("X-Atlas-Work"); workPin.MatchString(pin) {
+				span.SetAttributes(attribute.String("atlas.work", pin))
+				logger = logger.With("atlas.work", pin)
+			}
 			labels := metric.WithAttributes(attrs...)
 			t.requests.Add(ctx, 1, labels)
 			t.duration.Record(ctx, elapsed, labels)
@@ -203,7 +209,7 @@ func (t *telemetry) wrap(next http.Handler) http.Handler {
 				level = slog.LevelError
 				span.SetStatus(codes.Error, "server error")
 			}
-			t.logger.Log(ctx, level, "HTTP request", "atlas.commit", commit, "method", method, "route", route, "status", status, "duration_seconds", elapsed)
+			logger.Log(ctx, level, "HTTP request", "atlas.commit", commit, "method", method, "route", route, "status", status, "duration_seconds", elapsed)
 		}()
 		next.ServeHTTP(out, req)
 		completed = true

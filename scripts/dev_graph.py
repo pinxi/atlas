@@ -281,7 +281,17 @@ def live(path, changes, data, full=False):
                    s.inputTokens AS inputTokens, s.outputTokens AS outputTokens, s.costUsd AS costUsd
             ORDER BY session, work LIMIT 50""", {"tasks": direct}))
 
+    import time
+    start = time.monotonic()
     result, gaps = dev_stack.use(read)
+    if os.getenv("ATLAS_OBSERVE") == "1":
+        import build_signals
+        try:
+            elapsed = time.monotonic() - start
+            tags = build_signals.context(git(ROOT, "rev-parse", "HEAD"), os.getenv("ATLAS_WORK"), os.getenv("ATLAS_RUN"))
+            build_signals.emit("atlas.graph", elapsed, tags, [("graph.seconds", elapsed, {})])
+        except Exception as exc:
+            gaps.append("Optional graph signals unavailable: " + type(exc).__name__)
     if not dev_stack.record("query", path=path):  # Count only queries that worked.
         gaps.append("This query is not attributed to a client session")
     return dict(result, gaps=gaps + result["gaps"])

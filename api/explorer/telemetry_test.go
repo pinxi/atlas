@@ -85,6 +85,10 @@ func TestTelemetryOTLP(t *testing.T) {
 		}
 		req := httptest.NewRequest(method, path, strings.NewReader("PRIVATE"))
 		req.Header.Set("Authorization", "Bearer PRIVATE")
+		req.Header.Set("X-Atlas-Work", "PRIVATE")
+		if status == 200 {
+			req.Header.Set("X-Atlas-Work", "T-127@3")
+		}
 		req.Header.Set("traceparent", "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01")
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
@@ -97,6 +101,9 @@ func TestTelemetryOTLP(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
+	if !strings.Contains(traces.String(), "T-127@3") || !strings.Contains(logs.String(), "T-127@3") || strings.Contains(metrics.String(), "T-127@3") {
+		t.Fatal("task pin must appear only in traces and logs")
+	}
 	ids := map[string][]byte{}
 	for _, rs := range traces.ResourceSpans {
 		for _, ss := range rs.ScopeSpans {
