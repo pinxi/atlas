@@ -89,6 +89,8 @@ func main() {
 			log.Print("ATLAS_DEV_GRAPH is not a valid address, continuing without session usage")
 		}
 	}
+	stopProfiler := startProfiler()
+	defer stopProfiler()
 	server := &http.Server{Addr: ":8000", Handler: telemetry.wrap(api.routes())}
 	done := make(chan error, 1)
 	go func() { done <- server.ListenAndServe() }()

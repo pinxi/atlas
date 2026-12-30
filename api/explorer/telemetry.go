@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/grafana/pyroscope-go"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -26,6 +28,25 @@ import (
 )
 
 const service = "atlas-api"
+
+var buildCommit = "unknown"
+
+func startProfiler() func() {
+	endpoint := os.Getenv("ATLAS_PYROSCOPE")
+	if endpoint == "" || strings.EqualFold(os.Getenv("OTEL_SDK_DISABLED"), "true") {
+		return func() {}
+	}
+	p, err := pyroscope.Start(pyroscope.Config{
+		ApplicationName: service, ServerAddress: endpoint,
+		ProfileTypes: []pyroscope.ProfileType{pyroscope.ProfileCPU, pyroscope.ProfileInuseSpace},
+	})
+	if err != nil {
+		slog.Warn("Profiling unavailable")
+		return func() {}
+	}
+	return func() { _ = p.Stop() }
+}
+
 const exportTimeout = 2 * time.Second
 
 type telemetry struct {
@@ -132,6 +153,10 @@ func (t *telemetry) wrap(next http.Handler) http.Handler {
 	if t == nil {
 		return next
 	}
+	commit := buildCommit
+	if !regexp.MustCompile("^[0-9a-f]{40}$").MatchString(commit) {
+		commit = "unknown"
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		ctx := propagation.TraceContext{}.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
@@ -165,6 +190,7 @@ func (t *telemetry) wrap(next http.Handler) http.Handler {
 			attrs := []attribute.KeyValue{attribute.String("http.request.method", method), attribute.String("http.route", route), attribute.Int("http.response.status_code", status)}
 			span.SetName(method + " " + route)
 			span.SetAttributes(attrs...)
+			span.SetAttributes(attribute.String("atlas.commit", commit))
 			labels := metric.WithAttributes(attrs...)
 			t.requests.Add(ctx, 1, labels)
 			t.duration.Record(ctx, elapsed, labels)
@@ -177,7 +203,7 @@ func (t *telemetry) wrap(next http.Handler) http.Handler {
 				level = slog.LevelError
 				span.SetStatus(codes.Error, "server error")
 			}
-			t.logger.Log(ctx, level, "HTTP request", "method", method, "route", route, "status", status, "duration_seconds", elapsed)
+			t.logger.Log(ctx, level, "HTTP request", "atlas.commit", commit, "method", method, "route", route, "status", status, "duration_seconds", elapsed)
 		}()
 		next.ServeHTTP(out, req)
 		completed = true

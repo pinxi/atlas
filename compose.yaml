@@ -1,7 +1,11 @@
 services:
   api:
-    build: api
+    build:
+      context: api
+      args:
+        ATLAS_COMMIT: ${ATLAS_COMMIT:-unknown}
     environment:
+      ATLAS_PYROSCOPE: ${ATLAS_PYROSCOPE:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-false}
       ATLAS_DEV_GRAPH: ${ATLAS_DEV_GRAPH:-}
