@@ -1,0 +1,12 @@
+# Reference stores and rehearsal
+
+Keep the desktop Compose writers active. Run `just k8s reference check` after `just k8s up` to rehearse a switch with synthetic records. It creates a unique Compose project and a matching isolated Kubernetes namespace. Neither uses desktop data or ports.
+
+The check pins a task revision, starts a run, freezes both API writers and copies each PostgreSQL database independently with a custom-format dump and transactional restore. Each restore compares every journal, work, run and activity row and sequence, including the untouched sibling. Mismatch stops the rehearsal. After a pod restart the API must return the same catalog sequence, task pin and run. The check then updates both task and run, freezes the writer and restores **the newer state** to Compose before reopening it. The runner removes its own project and namespace on success or failure. After a hard kill inspect only the reported `atlas-restore-…` project and matching namespace with the same `atlas.local/persistent` label.
+
+## Optional local reference
+
+- Provision once with `just k8s reference up`. Open `just k8s reference open` separately. Set `ATLAS_URL=http://127.0.0.1:18093` only in shells explicitly using that synthetic reference. The API service stays on the same image and address when worktrees switch. Reopen after API pod replacement.
+- Kubernetes owns `atlas-reference` outside Argo. Each PostgreSQL store and the product graph has a separate 2 GiB claim. Local-path requests do not enforce disk quotas. Build graph and Memory remain in the independent development stack. Preview passwords cannot open the reference databases. This trusted desktop arrangement provides no hostile tenant isolation.
+- The API initializes both schemas and rebuilds the product graph from the catalog. For an independent backup, use the dedicated pilot kubeconfig and run `kubectl -n atlas-reference exec deploy/db -- pg_dump -U postgres -Fc postgres` with output redirected to a private file outside the checkout. Use `deploy/build-db` and a separate file for Tasks and runs. Freeze API writes before taking paired backups. Verify restores on isolated copies before any writer change.
+- Claims survive pod restart, not cluster deletion. The launcher refuses cluster teardown during a rehearsal or while the reference or any volume claims exist. No automatic reference reset, migration or deletion is provided. Keep backups outside kind before retiring any reference.

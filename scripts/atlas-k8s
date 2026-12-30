@@ -151,7 +151,7 @@ def check_probe():
 
 
 def main(command="", *args):
-    if args and command != "preview":
+    if args and command not in ("preview", "reference"):
         sys.exit("Unexpected arguments")
     local()
     cluster(command == "up")
@@ -169,11 +169,17 @@ def main(command="", *args):
         if args and args[0] == "up":
             os.environ.update(ATLAS_GIT_URL=GIT+"preview.git", ATLAS_GIT_REV=snapshot())
         os.execv(sys.executable, [sys.executable, str(Path(__file__).with_name("atlas_preview.py")), *args])
+    elif command == "reference":
+        import atlas_persistence
+        atlas_persistence.main(args)
     elif command == "down":
+        if (k("get", "namespace", "-l", "atlas.local/persistent", "-o", "name", read=True)
+                or run("kubectl", "get", "pvc", "--all-namespaces", "-o", "name", read=True)):
+            sys.exit("Refusing to remove a cluster containing Atlas reference stores, an active restore check or volume claims")
         run("kind", "delete", "cluster", "--name", NAME, "--kubeconfig", CONFIG)
         OWNER.unlink()
     else:
-        sys.exit("Use up, status, check, snapshot, preview or down")
+        sys.exit("Use up, status, check, snapshot, preview, reference or down")
 
 
 if __name__ == "__main__":
