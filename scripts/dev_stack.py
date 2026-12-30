@@ -8,12 +8,14 @@ from pathlib import Path
 import re
 import socket
 import sys
+import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
 from atlas_status import ROOT, TASK_ID, git
 import client_limits
 import dev_graph
+import local_sessions
 
 HOME = Path(os.getenv("ATLAS_DEV_HOME") or Path.home() / ".atlas-dev")
 OTLP = f"http://127.0.0.1:{os.getenv('ATLAS_DEV_OTLP') or 4318}"
@@ -27,12 +29,34 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def tasks():
+def atlas(path):
     url = os.getenv("ATLAS_URL", "http://127.0.0.1:18081").rstrip("/")
     if urlsplit(url).scheme != "http" or urlsplit(url).hostname not in ("localhost", "127.0.0.1", "::1"):
         raise ValueError("Use a local Atlas URL")
-    with urllib.request.urlopen(url + "/api/work", timeout=8) as response:
+    with urllib.request.urlopen(url + path, timeout=8) as response:
         return json.load(response)
+
+
+def tasks():
+    return atlas("/api/work")
+
+
+def chats():
+    """Saved runs from the chat helper that name their client session."""
+    found, number, missing = [], 0, 0
+    while missing < 20:  # A failed write can skip a number.
+        number += 1
+        try:
+            run = atlas(f"/api/runs?id=RUN-{number}")["run"]
+            missing = 0
+        except urllib.error.HTTPError:
+            missing += 1
+            continue
+        except (OSError, ValueError, KeyError):
+            break  # Tasks is down. Chats stay unknown.
+        if run["recorder"] == "helper" and SESSION.fullmatch(run["sessionRef"]):
+            found.append(run)
+    return found
 
 
 # Telemetry from agents that Atlas starts.
@@ -158,6 +182,16 @@ def sessions():
                         entry["toolFailures"] += str(a.get("success")).lower() == "false"
                     elif event == "api_error":
                         entry["errors"] += 1
+    if HOME == Path.home() / ".atlas-dev":  # A disposable home must not read real sessions.
+        runs = chats()
+        for name, counts in local_sessions.load(ROOT, HOME / "sessions.json", {run["sessionRef"] for run in runs}).items():
+            if name not in found:  # Telemetry also has the cost, so it wins.
+                row(*name.split("/", 1)).update(counts, reported=True)
+        for run in runs:
+            entry = found.get(f"{run['client']}/{run['sessionRef']}")
+            if entry:
+                entry["role"] = entry["role"] or run["agent"] or None
+                entry["work"].update(f"{item['id']}@{item['version']}" for item in run["workedOn"])
     for note in lines("activity.jsonl"):
         entry = row(note["client"], note["session"])
         span(entry, note["at"])
@@ -238,8 +272,10 @@ def evidence(work):
         pins, paths = row.pop("work"), row.pop("paths")
         key = node("Session", name, **row)
         for value in pins:
-            task, _, version = value.partition("@")
-            pin(key, "WORKED_ON", task, int(version))
+            item, _, version = value.partition("@")
+            if "Objective:" + item in nodes:
+                links.add((key, "WORKED_ON", "Objective:" + item))
+            pin(key, "WORKED_ON", item, int(version))
         for path in paths:
             if "File:" + path in nodes:
                 links.add((key, "QUERIED", "File:" + path))
