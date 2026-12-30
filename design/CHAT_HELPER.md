@@ -19,6 +19,18 @@ default browser, ignoring `$BROWSER`. Elsewhere, open the printed link yourself.
 the catalog's class in [routing](../.ai/routing.toml); `just chat` passes `synthetic`. `--origin URL`
 allows one more loopback Atlas. Without the helper, Atlas works as before.
 
+The chat heading shows what the question is about. Selecting an application component or a
+Data Explorer record scopes chat to that selection. A Blueprint link without a version uses the
+preferred version. In Tasks, open a task or objective to ask about it. Backlog filtering runs
+locally and needs no helper.
+
+New work waits in Backlog by default. Use **Start** on a saved task, or select **Start after creation**
+before sending a request. Typing `Create and start a task: <description>` selects that checkbox.
+You can clear it before sending. Immediate start requires one confirmed new task at version 1,
+with its creation run verified, no blocker and all prerequisites done. A retry never starts work
+automatically. Development starts a code change in a separate copy when available. Architecture
+starts an analysis. Neither approves a merge.
+
 ## What the page relies on
 
 Every request sends `Authorization: Bearer TOKEN`. POST bodies are `application/json`.
@@ -146,7 +158,11 @@ to six tasks. After a successful run has ended and its processes are gone, the h
 allowed fields, sets the rest and saves to Backlog. A stop before then saves nothing. The activity
 "Saving to the backlog" marks that point, and a stop after it is ignored. Request IDs are
 `chat-{requestId}/1` and so on, and each item's activity summary says "Created from chat, 1 of 4".
-Retry completes the first proposal, whatever the model says the second time. After a helper restart
+Retry completes the first proposal, whatever the model says the second time. For an interrupted save,
+the tab can remember one pending request ID per scope in session storage. It saves no question.
+After reloading, return to that scope and select **Retry** to send a generic status question with
+the same request ID. Reloading alone sends nothing. A successful retry or a helper change clears
+the marker. After a helper restart
 that proposal is gone, so Retry creates nothing if the request already has items. It shows them and
 says how many are missing. Only a confirmed partial save from an earlier helper sends
 `retryable: false` on the `work` event. Hide Retry in that case.
@@ -267,8 +283,8 @@ separate code-change sessions that run in worktrees. Only updated helpers hold t
 - Activity names can refer to several records. Use the record links to tell them apart.
 - Unknown HTTP methods can return a plain error page. A client expecting JSON must handle that error.
   Idle reads time out after ten seconds, but many simultaneous connections can still consume threads.
-- Reloading the page loses Retry. Check the backlog before asking again, because a new question is a
-  new request and can create the same work twice.
+- If session storage is unavailable or the tab was closed, check the backlog before asking again.
+  A new request can create the same work twice.
 - Catalog or task text may influence a proposed task. The default leaves it in Backlog for review.
   Only the operator can choose to start a new task immediately. The proposal cannot authorize a start.
 - Whether a request asked for work is the model's judgment. The helper limits what is saved, not why.

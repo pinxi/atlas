@@ -1384,6 +1384,20 @@ class Work(Case):
         self.assertEqual([a["summary"] for a in self.atlas.activity],
                          [f"Created from chat, {n} of 4" for n in (1, 2, 3, 4)])
 
+    def test_retry_after_reload_uses_original_proposal_without_original_question(self):
+        self.interrupted(OBJECTIVE, 3)
+        self.plan(ANSWER)  # The new chat returns no proposal or continuation.
+        events = self.events(chat_id="reloaded-chat", request_id="request-A",
+                             question="Report the previous task save. Do not create new work.")
+        self.assertEqual(events[0]["continuesRunId"], "")
+        event = self.work(events)
+        self.assertEqual(event["error"], "")
+        self.assertEqual([i["created"] for i in event["items"]], [False, False, True, True])
+        self.assertEqual([i["title"] for i in self.atlas.items.values()],
+                         ["Step one", "Step two", "Step three", OBJECTIVE["title"]])
+        self.assertEqual([a["requestId"] for a in self.atlas.activity],
+                         [f"chat-request-A/{n}" for n in range(1, 5)])
+
     def test_after_a_restart_a_retry_creates_nothing_more(self):
         self.interrupted(OBJECTIVE, 3)
         self.end_helper()
