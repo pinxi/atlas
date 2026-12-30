@@ -15,7 +15,22 @@ export type Run = {
   workedOn: { id: string; version: number }[];
   resumed?: boolean;
 };
+type Step = { from: string; selectedBy: string; change: string };
+/** What Atlas returned for one record: today's paths, or what a proposal, release or lost access changes. */
+export type Trace = {
+  subject: string;
+  contract: string;
+  status: string;
+  /** The release's own sequence, or the one a proposal starts from. */
+  sequence: number;
+  without: string;
+  connections: (Step & { to: string; access: string })[];
+  uses: (Step & { path: string[]; before: string[] })[];
+  gaps: string[];
+  truncated: boolean;
+};
 export type Answer = {
+  traces: Trace[];
   sequence: number;
   summary: string;
   known: { text: string; refs: string[]; supported: boolean; basis: string }[];
@@ -375,6 +390,20 @@ const noted = (item: any): Noted => ({
   questions: list(item?.questions).map(text).filter(Boolean),
 });
 
+function traceOf(value: any): Trace {
+  const { contract, status, baseline, sequence, without } = value?.comparison || {};
+  const step = (row: any): Step => ({ from: text(row?.from), selectedBy: text(row?.selectedBy), change: text(row?.change) });
+  return {
+    subject: text(value?.subject), contract: text(contract), status: text(status), sequence: Number(sequence ?? baseline) || 0,
+    without: text(without),
+    connections: list(value?.connections).map((row) => ({ ...step(row), to: text(row?.to), access: text(row?.access) })),
+    uses: list(value?.uses).map((row) => ({
+      ...step(row), path: [...list(row?.through).map(text), text(row?.product)], before: list(row?.before).map(text),
+    })),
+    gaps: [...list(value?.gaps), ...list(value?.issues)].map(text).filter(Boolean), truncated: value?.truncated === true,
+  };
+}
+
 function apply(event: any, entry: Entry, item: string) {
   const run = entry.runs.find((r) => r.id === (event.type === "run" ? event.id : event.runId));
   if (event.type === "run") {
@@ -413,6 +442,7 @@ function apply(event: any, entry: Entry, item: string) {
         basis: text(fact?.basis),
       })),
       unknown: list(event.unknown).map(text).filter(Boolean),
+      traces: list(event.traces).map(traceOf),
     };
   } else if (event.type === "notes") {
     const { objective, open } = event;

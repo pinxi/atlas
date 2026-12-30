@@ -225,6 +225,7 @@ function fakeHelper() {
       send(run(root, "", "atlas_orchestrator", "Finished", "Answered"));
       return setTimeout(() => response.destroy(), 100);
     }
+    if (state.traces?.[body.question]) return end("Finished", "Answered", { ...short, summary: "Traced.", traces: state.traces[body.question] });
     const modeler = child("atlas_modeler");
     send({ type: "activity", runId: root, text: "Asking Atlas modeler" });
     // Split one event over two writes.
@@ -246,6 +247,89 @@ function fakeHelper() {
     });
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ state, server, port: server.address().port })));
+}
+
+// Changed and retained paths come from Atlas. The page shows them as they are and links both ends.
+async function checkTraces(browser) {
+  const { state, server, port } = await fakeHelper();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1380, height: 910 } });
+    page.setDefaultTimeout(8000);
+    const problems = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    state.sequence = (await (await page.request.get(base + "/api/explorer")).json()).sequence;
+    const stream = "Platform/enterprise-messaging#stream", from = "Contract/initial-architecture/0";
+    const row = (source, access, change) => ({ from: source, to: stream, access, selectedBy: from, change });
+    const aurora = "Product/amazon-aurora", database = "Platform/enterprise-database#relational";
+    state.traces = {
+      "Who loses access?": [{ subject: "Platform/enterprise-messaging", comparison: { without: "subscribe" }, gaps: ["No owner " + secretHtml], issues: [],
+        connections: [row("Application/fraud#monitor", "subscribe", "lost"), row("Application/transaction#publisher", "publish", "kept")],
+        uses: [{ from: stream, through: ["Blueprint/managed-msk/2.0.0"], product: "Product/msk", selectedBy: from, change: "kept" }] }],
+      "What would RDS change?": [{ subject: "Platform/enterprise-database", comparison: { contract: "Contract/enterprise-database-rds/1", status: "Assess", baseline: state.sequence },
+        gaps: [], issues: [], connections: [], truncated: true, uses: [{ from: "Application/orders#ledger", through: [database, "Blueprint/managed-rds/2.0.0"],
+          product: "Product/amazon-rds", selectedBy: from, change: "changed", before: [database, "Blueprint/managed-aurora/2.0.0", aurora] }] }],
+      "Which use it today?": [{ subject: aurora, comparison: {}, gaps: [], issues: [], connections: [],
+        uses: [{ from: "Application/orders#ledger", through: [database], product: aurora, selectedBy: from }] }],
+      "Where is it used?": [{ subject: "Product/memgraph", comparison: { contract: "Contract/atlas-foundation/1", status: "Released", baseline: 5, sequence: 6 },
+        gaps: [], issues: [], connections: [], uses: [{ from: "Application/atlas#graph", through: [], product: "Product/memgraph", selectedBy: from, change: "kept" }] }],
+    };
+    const chat = page.getByRole("complementary", { name: "Chat" });
+    const field = chat.getByRole("textbox");
+    const answer = chat.getByRole("group", { name: "Answer" });
+    const ask = async (question) => {
+      const count = await answer.count();
+      await field.fill(question);
+      await field.press("Enter");
+      await expect(answer).toHaveCount(count + 1);
+      return answer.last().locator(".chat-panel").filter({ hasText: "Paths for" });
+    };
+    await page.goto(base + "/#chat=" + port + "." + token);
+    await page.goto(base + "/#entities/Platforms/enterprise-messaging/overview");
+    let paths = await ask("Who loses access?");
+    // The counts stay on the closed line.
+    await expect(paths.locator("summary")).toHaveText("Paths for Enterprise Messaging1 lost, 1 retained");
+    await paths.locator("summary").press("Enter");
+    await expect(paths).toContainText("This is an assumption, not a recorded proposal.");
+    await expect(paths.getByRole("listitem").first()).toContainText("(subscribe)");
+    await expect(paths.getByRole("listitem").first().getByRole("link").first()).toHaveAttribute("href", /select=Application%2Ffraud%23monitor/);
+    await expect(paths).toContainText("No owner " + secretHtml);
+    await expect(paths.locator("img, b")).toHaveCount(0);
+    if (shots) await page.screenshot({ path: shots + "/paths.png" });
+    await expect(chat).not.toContainText("The catalog changed");
+
+    const before = state.sequence;
+    state.sequence++;
+    paths = await ask("What would RDS change?");
+    await expect(chat).toContainText("The catalog changed since the previous answer, from sequence " + before + " to " + (before + 1));
+    await expect(paths.locator("summary")).toContainText("1 changedShortened");
+    await paths.locator("summary").click();
+    await expect(paths).toContainText("If this proposal were released:");
+    await expect(paths).toContainText("Today:");
+    await expect(paths.getByRole("link", { name: "Amazon Aurora" })).toBeVisible();
+    paths = await ask("Which use it today?");
+    await expect(paths.locator("summary")).toContainText("1 recorded today");
+    await paths.locator("summary").click();
+    await expect(paths).not.toContainText("Inferred from the catalog");
+    paths = await ask("Where is it used?");
+    await paths.locator("summary").click();
+    await expect(paths).toContainText("Today compared with the release");
+    await expect(paths).toContainText("Released at sequence 6.");
+
+    // A cited link opens that record, with a chat of its own. The first chat is still there.
+    await paths.getByRole("listitem").getByRole("link").last().click();
+    await expect(chat.getByRole("heading", { name: /Memgraph/ })).toBeVisible();
+    await expect(answer).toHaveCount(0);
+    await ask("Which use it today?");
+    const runs = state.requests.filter((r) => r.path === "/runs").map((r) => r.body);
+    expect(runs.at(-1).scope).toBe("Product/memgraph");
+    expect(runs.at(-1).chatId).not.toBe(runs[0].chatId);
+    expect(new Set(runs.slice(0, -1).map((r) => r.chatId)).size).toBe(1);
+    expect(problems).toEqual([]);
+    await page.close();
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 }
 
 // Creating, opening and recording work.
@@ -1441,6 +1525,8 @@ async function checkChanges(browser) {
     await shot("helper-lost");
     expect(problems).toEqual([]);
     console.log("Chat panel check passed");
+    await checkTraces(browser);
+    console.log("Chat paths check passed");
     await checkWork(browser);
     console.log("Chat work check passed");
     await checkNotes(browser);

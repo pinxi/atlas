@@ -111,6 +111,7 @@ work = "--work" in sys.argv[sys.argv.index("--mcp-config") + 1]
 init = {"type": "system", "subtype": "init", "session_id": session,
         "tools": ["Task", "StructuredOutput", "mcp__atlas__find_records",
                   "mcp__atlas__inspect_record", "mcp__atlas__trace_relationships",
+                  "mcp__atlas__trace_use",
                   *(["mcp__atlas__find_work"] if work else [])],
         "mcp_servers": [{"name": "atlas", "status": "connected"}], "apiKeySource": "none",
         "permissionMode": "dontAsk", "agents": ["atlas-modeler", "atlas-discovery"],
@@ -782,7 +783,7 @@ class Events(Case):
         self.assertLessEqual(len(name), 60)
         self.assertNotRegex(name, "[\x1b\u202e\n]")
         answer, = by_type["answer"]
-        self.assertEqual(set(answer), {"type", "runId", "sequence", "summary", "known", "unknown"})
+        self.assertEqual(set(answer), {"type", "runId", "sequence", "summary", "known", "unknown", "traces"})
         self.assertEqual(answer["known"], [
             {"text": "kept", "refs": ["Application/trading#api", "Application/risk"],
              "supported": True, "basis": "catalog"},
@@ -804,6 +805,38 @@ class Events(Case):
             self.assertNotIn(private, log)
         later = self.events()
         self.assertEqual(later[0]["continuesRunId"], "RUN-1")
+
+    def test_the_page_gets_paths_from_atlas_and_never_from_the_model(self):
+        trace = {"subject": "Application/risk", "sequence": 7, "comparison": {"without": "read"}, "uses": [], "gaps": ["g"],
+                 "connections": [{"from": "Application/risk#api", "to": "Application/trading#api", "change": "lost"}],
+                 "issues": [], "refs": ["Application/risk"], "names": {}, "note": "n"}
+
+        def call(n, **changes):
+            text = json.dumps({**trace, **changes})
+            return [use(f"u{n}", "mcp__atlas__trace_use", {"key": "Application/risk#api"}),
+                    got(f"u{n}", [{"type": "text", "text": text}])]
+        answered = final(known=["It uses it [Application/risk]"])
+        answered["structured_output"]["traces"] = ["invented"]
+        events = self.run_to_end({"events": [
+            *call(1), *call(2), *call(3, comparison={}, sequence=8), use("f", "mcp__atlas__trace_use", {}),
+            got("f", "The catalog changed", error=True), answered]})
+        answer, = [e for e in events if e["type"] == "answer"]
+        self.assertEqual(answer["traces"], [{**{k: trace[k] for k in (
+            "subject", "comparison", "connections", "uses", "gaps", "issues")}, "truncated": False}])
+        self.assertTrue(answer["known"][0]["supported"])
+        self.assertIn("Tracing use of Risk API", [e.get("text") for e in events])
+
+    def test_a_follow_up_says_when_the_catalog_changed(self):
+        self.run_to_end(ANSWER)
+        self.events()
+        self.assertNotIn("previousSequence", json.loads(self.read("seen")["stdin"]))
+        with patch.dict(CATALOG, sequence=8):
+            self.events()
+            packet = json.loads(self.read("seen")["stdin"])
+            self.assertEqual((packet["catalogSequence"], packet["previousSequence"]), (8, 7))
+            self.assertIn("--resume", self.read("seen")["argv"])
+            self.events(chat_id="chat-0002")
+            self.assertNotIn("previousSequence", json.loads(self.read("seen")["stdin"]))
 
     def test_activity_reports_writing_only_after_results(self):
         look = {"key": "Application/risk"}
@@ -2780,7 +2813,7 @@ class Tools(Case):
         self.assertEqual(replies[2]["error"]["code"], -32601)
         return [(r["result"]["content"][0]["text"], r["result"]["isError"]) for r in replies[3:]]
 
-    def test_three_read_only_tools(self):
+    def test_read_only_tools(self):
         found, record, trace, inward = self.call(
             ("find_records", {"text": "risk"}),
             ("inspect_record", {"key": "Application/risk"}),
@@ -2836,6 +2869,85 @@ class Tools(Case):
             ("find_records", {"text": "a", "url": "http://evil.example"}))
         self.assertEqual([failed for _, failed in results], [True, True, False, True, True, True])
         self.assertEqual(set(self.atlas.requests), {("GET", "/api/explorer")})
+
+    def traced(self, evidence, *given, keys=()):
+        """trace_use over scripted API answers. Returns the result and the subjects it asked for."""
+        catalog = chat.Catalog({"sequence": 7, "records": [
+            {"key": k, "kind": k.split("/")[0], "name": k} for k in (
+                "Platform/bus", "Platform/bus#stream", "Application/a", "Contract/c/1", *keys)]})
+        asked = []
+
+        def request(atlas, path):
+            query = {k: v[0] for k, v in parse_qs(urlsplit(path).query).items()}
+            asked.append(query)
+            self.assertEqual((urlsplit(path).path, query["sequence"]), ("/api/decisions/evidence", "7"))
+            answer = evidence.get(query["subject"], {"current": {}})
+            if isinstance(answer, int):
+                raise chat.Rejected(answer)
+            return answer if "contract" in query else {"current": answer["current"]}
+        with patch.object(chat, "request", request):
+            return catalog.trace_use("http://127.0.0.1:1", *given), asked
+
+    @staticmethod
+    def bound(source, access):
+        return {"from": source, "to": "Platform/bus#stream", "type": "BINDS_TO", "properties": {
+            "access": access, "derived": True, "origin": "Contract/c/1", "requirement": f"Platform/bus#stream/{access}"}}
+
+    @staticmethod
+    def used(source, *through):
+        steps = [{"from": a, "to": b, "properties": {"origin": "Contract/c/1"}}
+                 for a, b in zip((source, *through), through)]
+        return {"subject": source, "product": through[-1], "steps": steps}
+
+    def changes(self, rows):
+        return [(row["from"], row.get("access") or row.get("product"), row.get("change")) for row in rows]
+
+    def test_trace_use_separates_lost_and_retained_connections(self):
+        both = [self.bound("Application/a#m", "publish"), self.bound("Application/a#m", "subscribe")]
+        # The API keeps an unsupported binding selected and only names it in an issue.
+        evidence = {"Platform/bus": {"current": {"connections": both, "gaps": ["g"]}, "comparison": {
+            "contract": "Contract/c/1", "status": "Assess", "baseline": 7, "connections": both, "issues": [
+                "Application/a#m|Platform/bus#stream/subscribe unsupported access subscribe", "Another issue"]}}}
+        lost = [("Application/a#m", "subscribe", "lost"), ("Application/a#m", "publish", "kept")]
+        result, _ = self.traced(evidence, "Platform/bus", "Contract/c/1")
+        self.assertEqual(self.changes(result["connections"]), lost)
+        self.assertEqual((result["issues"], result["gaps"]), (["Another issue"], ["g"]))
+        self.assertEqual(result["comparison"], {"contract": "Contract/c/1", "status": "Assess", "baseline": 7})
+        result, asked = self.traced(evidence, "Platform/bus", "", "subscribe")
+        self.assertEqual(self.changes(result["connections"]), lost)
+        self.assertEqual(result["comparison"], {"without": "subscribe"})
+        self.assertNotIn("contract", asked[0])
+        result, _ = self.traced(evidence, "Platform/bus")
+        self.assertEqual([change for *_, change in self.changes(result["connections"])], [None, None])
+
+    def test_trace_use_finds_who_shares_a_part_and_what_changes(self):
+        new, old = ("Platform/bus#stream", "Product/new"), ("Platform/bus#stream", "Product/old")
+        evidence = {"Platform/bus#stream": {
+            "current": {"paths": [self.used("Application/a#db", *old), self.used("Application/b#db", *old)]},
+            "comparison": {"status": "Assess", "paths": [self.used("Application/a#db", *new)]}}}
+        result, asked = self.traced(evidence, "Platform/bus")
+        self.assertEqual([q["subject"] for q in asked], ["Platform/bus", "Platform/bus#stream"])
+        self.assertEqual([row["from"] for row in result["uses"]], ["Application/a#db", "Application/b#db"])
+        result, _ = self.traced(evidence, "Platform/bus", "Contract/c/1")
+        self.assertEqual(self.changes(result["uses"]), [
+            ("Application/b#db", "Product/old", "lost"), ("Application/a#db", "Product/new", "changed")])
+        self.assertEqual(result["uses"][1]["before"], list(old))
+        # A release already happened, so what it lacked was added since.
+        evidence["Platform/bus#stream"]["comparison"]["status"] = "Released"
+        result, _ = self.traced(evidence, "Platform/bus", "Contract/c/1")
+        self.assertEqual(self.changes(result["uses"]), [
+            ("Application/a#db", "Product/old", "changed"), ("Application/b#db", "Product/old", "added")])
+
+    def test_trace_use_refuses_what_it_cannot_check(self):
+        for given, evidence, reason in (
+                (("Application/ghost",), {}, "No record"),
+                (("Application/a", "Application/a"), {}, "key of a Contract"),
+                (("Application/a", "Contract/c/1", "read"), {}, "key of a Contract"),
+                (("Application/a", "", "read"), {}, "Recorded: none"),
+                (("Contract/c/1",), {"Contract/c/1": 400}, "takes a Platform"),
+                (("Application/a",), {"Application/a": 409}, "catalog changed")):
+            with self.assertRaisesRegex(ValueError, reason):
+                self.traced(evidence, *given)
 
     def test_results_are_bounded(self):
         records = [{"key": f"Product/p{i}", "kind": "Product", "name": "n" * 200,

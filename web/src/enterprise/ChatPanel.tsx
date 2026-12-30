@@ -5,7 +5,7 @@ import { entityPath, nameOf } from "./entity-path";
 import {
   act, adopt, adoptions, ask, blocked, changes, changingHere, chatFor, chats, checkHelper, continueChat, evidenceOf, helper, kept, loadChange,
   rootRun, said, saveEvidence, setChanging, setDraft, stop, stopChange, useChat, type Action, type Change, type Chat, type Created, type Entry,
-  type Notes, type Run,
+  type Notes, type Run, type Trace,
 } from "./chat";
 import { itemOf, objectiveOf, workChat, workId, workPath, type Work, type Workspace } from "./work";
 import { RecordedWorkspace, WorkspaceSummary } from "./RecordedWorkspace";
@@ -304,6 +304,47 @@ function Panel({ name, count, warning, open, children }: {
   );
 }
 
+// A part reads as "Orders · Order Ledger", because several applications have a part with the same name.
+const partOf = (key: string) => (key.includes("#") && known(key.split("#")[0]) ? nameOf(key.split("#")[0]) + " · " : "") + nameOf(key);
+const Ref = ({ of }: { of: string }) => (known(of) ? <a href={path(of)}>{partOf(of)}</a> : <>{of}</>);
+const Through = ({ keys }: { keys: string[] }) => <>{keys.map((key, i) => <span key={key}>{i > 0 && " → "}<Ref of={key} /></span>)}</>;
+const outcomes = [["lost", "Lost"], ["changed", "Changed"], ["added", "Added"], ["kept", "Retained"], ["", "Recorded today"]];
+
+/** The paths behind an answer, exactly as Atlas returned them. The model does not write this. */
+function TracePanel({ trace }: { trace: Trace }) {
+  const { subject, contract, status, sequence, without, connections, uses, gaps, truncated } = trace;
+  const released = status === "Released";
+  // Losing an access says nothing about which product a record uses.
+  const rows = [...connections, ...(without ? [] : uses)];
+  const groups = outcomes.map(([change, label]) => ({
+    change, label: released ? { lost: "In the release, not today", added: "Today, not in the release", changed: "Different today", kept: "Same today" }[change] || label : label,
+    of: rows.filter((row) => row.change === change),
+  })).filter((group) => group.of.length);
+  return (
+    <Panel name={"Paths for " + partOf(subject)} warning={truncated ? "Shortened" : ""}
+      count={groups.map((group) => group.of.length + " " + group.label.toLowerCase()).join(", ") || "None recorded"}>
+      {contract && <p>{released ? "Today compared with the release " : "If this proposal were released: "}<Ref of={contract} />.{" "}
+        {status}{sequence > 0 && (released ? " at sequence " : ", from sequence ") + sequence}.</p>}
+      {without && <p>If {without} access were removed. This is an assumption, not a recorded proposal.</p>}
+      {groups.map((group) => (
+        <div key={group.change}>
+          <h3>{group.label}</h3>
+          <ul>{group.of.map((row, i) => (
+            <li key={i}>
+              <Ref of={row.from} /> → {"to" in row ? <><Ref of={row.to} />{row.access && " (" + row.access + ")"}</> : <Through keys={row.path} />}
+              {"before" in row && row.before.length > 0 && <small>{released ? "In the release" : "Today"}: <Through keys={row.before} /></small>}
+              {row.selectedBy && <small>Selected by <Ref of={row.selectedBy} /></small>}
+            </li>
+          ))}</ul>
+        </div>
+      ))}
+      {gaps.length > 0 && <><h3>Gaps</h3><ul>{gaps.map((gap) => <li key={gap}>{gap}</li>)}</ul></>}
+      <small>{truncated && "Some paths are not shown. "}{contract || without ? "Inferred from the catalog, not observed. " : ""}Users that
+        are not in the catalog do not appear.</small>
+    </Panel>
+  );
+}
+
 function AnswerCard({ entry, item, chat, work }: { entry: Entry; item?: Work; chat: string; work?: Workspace }) {
   const answer = entry.answer!;
   const read = item && rootRun(entry)?.workedOn.find((w) => w.id === item.id)?.version;
@@ -314,6 +355,7 @@ function AnswerCard({ entry, item, chat, work }: { entry: Entry; item?: Work; ch
   return (
     <div className="chat-card" role="group" aria-label="Answer">
       {answer.summary && <p className="chat-summary">{answer.summary}</p>}
+      {answer.traces.map((trace, i) => <TracePanel key={i} trace={trace} />)}
       <Panel name="Known" count={answer.known.length ? counted(answer.known.length, "fact") : "None returned"}
         warning={unsupported ? unsupported + " unsupported" : ""} open={!answer.summary}>
         {allSaved && saved}
@@ -345,6 +387,12 @@ function AnswerCard({ entry, item, chat, work }: { entry: Entry; item?: Work; ch
       {item && <EvidenceSave entry={entry} item={item} chat={chat} work={work} />}
     </div>
   );
+}
+
+/** The previous answer's catalog sequence, when this answer used another one. */
+function moved(entries: Entry[], entry: Entry) {
+  const before = entries.slice(0, entries.indexOf(entry)).reverse().find((e) => e.answer)?.answer;
+  return entry.answer && before && before.sequence !== entry.answer.sequence ? before.sequence : 0;
 }
 
 const listed = (names: string[]) => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
@@ -682,6 +730,8 @@ export function ChatPanel({ scope, item, work, hint, close }: {
             <RunCard entry={entry} actions={actions(entry)}
               notes={entry.notes && <NotesLine notes={entry.notes} chat={scope!} work={work} />} />
             {entry.work && <CreatedCard {...entry.work} actions={actions(entry)} />}
+            {moved(chat.entries, entry) && <small>The catalog changed since the previous answer, from
+              sequence {moved(chat.entries, entry)} to {entry.answer!.sequence}. The earlier answer may be out of date.</small>}
             {entry.answer && <AnswerCard entry={entry} item={item} chat={scope!} work={work} />}
             {chat.notice && entry === chat.entries.at(-1) && <small>{chat.notice}</small>}
             {entry === chat.entries.at(-1) && card}

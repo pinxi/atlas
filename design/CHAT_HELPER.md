@@ -48,7 +48,7 @@ confirmed), 502 (Atlas unavailable or did not record the run) or 503.
 | `run` | `id, version, parentRunId, continuesRunId, client, agent, workedOn, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`, `resumed` once known, and on the chat's own run `canCreateWork`. Sent again on each change. Replace by `id` |
 | `notes` | `runId, open, objective, tasks, truncated, reason`, once after the first `run`. See [Shared notes](#shared-notes). Not sent for a catalog record |
 | `activity` | `runId, text`. Written by the helper from the tool and record names |
-| `answer` | `runId, sequence, summary, known: [{text, refs, supported, basis}], unknown: [string]`. Only for a Finished run |
+| `answer` | `runId, sequence, summary, known: [{text, refs, supported, basis}], unknown: [string], traces`. Only for a Finished run. See [Changed and retained paths](#changed-and-retained-paths) |
 | `work` | `runId, items: [{id, kind, title, status, version, created}], error, unconfirmed`. After `answer`, when there are items or an error to show. `created: false` means an earlier attempt at this request saved it. `unconfirmed: true` means Atlas may hold items not listed |
 | `heartbeat` | none. Ignore |
 | `end` | `runId, status, result`. Always last |
@@ -70,6 +70,26 @@ any scope. A chat's own finished session comes first. `resumed` is `false` when 
 be opened on this machine, or holds another objective's notes, and the run started without it.
 
 Every role runs at medium effort, to keep answers quick, although routing lists high for some.
+
+### Changed and retained paths
+
+`trace_use` answers which Products a record uses, who shares it and who a change affects. It reads
+`GET /api/decisions/evidence` at the run's catalog sequence. A Platform also covers its parts, because
+consumers bind to those. `traces` holds what it returned, up to four, copied by the helper and never
+written by the model:
+
+`{subject, comparison, connections: [{from, to, access, selectedBy, change}], uses: [{from, through, product, selectedBy, change, before}], gaps, issues, truncated}`
+
+| `comparison` | `change` says |
+|---|---|
+| `{}` | Nothing. These are today's selections |
+| `{contract, status, baseline}` | What a proposal would do: `kept`, `lost`, `added` or `changed`. A binding the API reports as unsupported is `lost` |
+| the same with `status: Released` | How today differs from the release |
+| `{without}` | What happens if that access went away. An assumption, not a proposal |
+
+A follow-up goes to the same session, so "it" can mean the last subject. The model must ask when two
+readings would differ. Each record has its own chat, so another page starts from its own scope. When the
+catalog changed since the last answer, the packet has `previousSequence` and the page says so.
 
 ## Code changes
 
@@ -179,8 +199,8 @@ keeps the objective's ID in `sessions/ID.objective`, because two chats can conti
 
 - **Web pages:** loopback only; exact `Host`, configured `Origin` and a new 256-bit token are checked
   before any body is read. Only configured origins pass a preflight.
-- **No write path for the model:** outside a code change, the session has the Agent tool, three catalog tools that only GET
-  `/api/explorer`, and `find_work`, which only GETs `/api/work`. Specialists have only the three.
+- **No write path for the model:** outside a code change, the session has the Agent tool, four catalog tools that only GET
+  `/api/explorer` or `/api/decisions/evidence`, and `find_work`, which only GETs `/api/work`. Specialists have only the four.
   Command lines are fixed apart from the session ID; the question travels on stdin as data and there
   is no shell.
 - **One write function:** it can only POST a run to `/api/runs`, a new Backlog item to `/api/work`, or the
