@@ -1676,11 +1676,16 @@ class Helper:
         """Validate a run request, reserve its place and record the run. Nothing has started yet."""
         fields = ("chatId", "requestId", "scope", "question", "client")
         changing = isinstance(given, dict) and "mode" in given
-        if (not isinstance(given, dict) or set(given) - {"continuesRunId", "objective", "mode"} != set(fields)
+        optional = {"continuesRunId", "objective", "mode", "createdTeam"}
+        if (not isinstance(given, dict) or set(given) - optional != set(fields)
                 or given.get("mode", "change") != "change"
                 or not all(isinstance(value, str) for value in given.values())):
             raise Refused(400, "Send chatId, requestId, scope, question and client as strings")
         chat_id, request_id, scope, question, client = (given[f] for f in fields)
+        created_team = given.get("createdTeam")
+        if created_team is not None and (
+                created_team != ("Development" if changing else "Architecture") or "continuesRunId" in given):
+            raise Refused(400, "Start a new Development change or Architecture analysis")
         if client not in CLIENTS:
             raise Refused(400, "client is claude or codex")
         if client not in self.allowed:
@@ -1719,11 +1724,17 @@ class Helper:
                     objective = notes["objective"]["id"]
                     if objective != scope:
                         worked.append({name: notes["objective"][name] for name in ("id", "version")})
-            if changing:
-                item = next((t for t in (board or {"tasks": []})["tasks"] if t["id"] == scope), None)
+            if changing or created_team:
+                tasks = {t["id"]: t for t in (board or {"tasks": []})["tasks"]}
+                item = tasks.get(scope)
                 if not item:
-                    raise Refused(400, "Only a saved task can change code")
-                if reason := self.change_reason(item):
+                    raise Refused(400, "Only a saved task can be started")
+                if created_team and (
+                        item["version"] != 1 or item["team"] != created_team or item["status"] != "Backlog"
+                        or item["blocker"] or any(tasks.get(dep, {}).get("status") != "Done"
+                                                 for dep in item["dependsOn"])):
+                    raise Refused(409, "Check the latest task and its prerequisites before starting")
+                if changing and (reason := self.change_reason(item)):
                     raise Refused(409, reason)
             # A Retry may follow a restart, so only Atlas knows what the request already saved.
             earlier = bool(work and WorkSaver(self.atlas, request_id, {"id": ""},
@@ -1737,6 +1748,10 @@ class Helper:
             if self.closing.is_set():
                 raise Refused(503, "The helper is shutting down")
             chat = self.chats.get(chat_id) or {"session": "", "last": ""}
+            if created_team and (chat["last"] or earlier or request_id in self.proposals):
+                raise Refused(409, "Start the new task in a fresh chat with a new request")
+            if created_team == "Architecture":
+                work = False  # A fresh analysis cannot propose or save more work.
             if chat["session"] and not changing:  # This chat has moved on from the run it first continued.
                 session, used, continues = chat["session"], "", chat["last"]
             if any(a["chat"] == chat_id or a["request"] == request_id
