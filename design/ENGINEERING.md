@@ -28,6 +28,22 @@ Requests do not wait for export. Trace and log batches each have a 2,048-item qu
 
 Run `go -C api test ./explorer -run '^TestTelemetry(OTLP|Disabled)$'` for the local OTLP receiver and configuration checks. The pre-API stage of `just e2e` checks a journal commit and read during an outage. See the [benchmark comparison](GO_API_REFACTOR.md#step-2-telemetry).
 
+## Atlas DB and Atlas Build DB
+
+Service `db` (volume `aws-graph_architecture_data`) is the Atlas DB: it owns `atlas_decisions`, the catalog journal. Its `sequence` is a generated column the application computes as max plus one, with no backing Postgres sequence, so a recovery must carry that position from data and never `setval` it. Service `build_db` (volume `aws-graph_build_db_data`) is the Atlas Build DB: it owns `atlas_work`, `atlas_work_activity`, `atlas_runs`, `atlas_run_activity` and the sequences `atlas_work_number` and `atlas_run_number`, plus the identity sequences behind each activity table's `event_id`. [`api/explorer/main.go`](../api/explorer/main.go) opens `ATLAS_DB_DSN` and `ATLAS_BUILD_DB_DSN` as separate pools, applies [`catalog_schema.sql`](../api/explorer/catalog_schema.sql) only to the catalog pool and [`build_schema.sql`](../api/explorer/build_schema.sql) only to the build pool, and exits naming whichever store failed, with no fallback between them.
+
+Each store restores independently: because the pools and their schema are separate, recovering one volume needs no copy of the other present. A recovery must reuse the exact live set to land on the same endpoints: Compose project `aws-graph`, config files `compose.yaml` plus the untracked, gitignored `web/test-results/atlas-local-ports.yaml`, `PORT=18081` with that override adding 18082 and 18085, and the live `.env`'s `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SDK_DISABLED` and `ATLAS_DEV_GRAPH`. Omitting the override moves the live endpoints. [`web/nginx.conf`](../web/nginx.conf)'s variable upstream (`resolver 127.0.0.11 valid=5s`) lets `api` be stopped and replaced without recreating `web`, so the proxy keeps routing on 18081, 18082 and 18085 through a recovery.
+
+Stop a cutover or recovery rather than pressing on when a database client backend is still attached to the store being copied, when counts, content digests or sequence positions do not reconcile after copying, or when a step would need `setval` on `atlas_decisions.sequence` instead of carrying its data-derived position. Pause Tasks and chat-helper writes for the freeze; a correctly drained `api` stop keeps both stores reachable for reads through the proxy, so API downtime (about three and a half minutes in the OBJ-114 cutover) is the measured cost, not a full-stack outage.
+
+The OBJ-114 cutover kept the following for the operator, not for disposable-stack cleanup, until an explicit decision removes them:
+
+- `aws-graph_architecture_data`, the original volume, retained in place as a frozen pre-cutover copy of the work and run tables. Treat it as a backup, not as empty space to prune.
+- Dated logical backups outside Git at `~/atlas-backups/obj114/` (directory mode 700, file mode 600): `t109_obj114_20261229T234813Z.dump`, `atlas_live_20261230T004036Z.dump` and `final_precutover_20261230T004813Z.dump`.
+- Rollback images built before the cutover: `atlas-recovery/api:pre-obj114-20261230` and `atlas-recovery/web:pre-obj114-20261230`.
+
+None of the above is ever a [disposable-stack](#who-cleans-up) target; [its guard](../scripts/disposable_stack.sh) already refuses to tear down any project without its own run-id suffix, so it cannot reach them.
+
 ## Select the smallest check
 
 Preview `just verify --base REV [planned paths...]` before editing. Use the commit before work began. Planned paths add to the Git diff, including local edits and untracked files. Check the [scope](TASKS_API.md#verification-scope) against graph callers and source. Add missing behavior checks from the table. Use `--run` to execute. A pass covers the listed commands only. Review manual gaps. Unmapped paths and failures return nonzero.
