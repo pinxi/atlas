@@ -569,6 +569,31 @@ class Admission(Case):
         self.assertFalse((self.directory / "seen.json").exists())
         self.assertEqual(self.helper.runs, {})
 
+    def test_mode_must_match_scope(self):
+        self.atlas.items["T-1"] = {**Atlas.ITEM, "id": "T-1", "version": 1, "title": "Task"}
+        for scope, mode, expected in (
+                ("Application/risk", "developer", 400), ("Application/risk", "ask", 400),
+                ("T-1", "atlas", 400)):
+            with self.subTest(scope=scope, mode=mode):
+                _, response = self.ask(scope=scope, mode=mode, chat_id=f"chat-{scope[:1]}-{mode}")
+                self.assertEqual(response.status, expected, response.read())
+        for scope, mode in (("Application/risk", "atlas"), ("T-1", "developer")):
+            with self.subTest(scope=scope, mode=mode):
+                self.plan(ANSWER)
+                events = self.events(scope=scope, mode=mode, chat_id=f"chat-{scope[:1]}-{mode}-ok")
+                self.assertEqual(events[-1]["status"], "Finished")
+
+    def test_a_chat_keeps_one_mode(self):
+        self.atlas.items["T-1"] = {**Atlas.ITEM, "id": "T-1", "version": 1, "title": "Task"}
+        self.plan(ANSWER)
+        self.assertEqual(self.events(scope="Application/risk")[-1]["status"], "Finished")
+        self.plan(ANSWER)
+        _, response = self.ask(scope="T-1", chat_id="chat-0001")
+        body = response.read()
+        self.assertEqual(response.status, 409, body)
+        self.assertIn(b"mode", body)
+        self.assertFalse((self.directory / "seen.json").exists())
+
 
 class Startup(Case):
     def test_data_class(self):

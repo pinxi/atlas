@@ -1675,9 +1675,10 @@ class Helper:
     def accept(self, given):
         """Validate a run request, reserve its place and record the run. Nothing has started yet."""
         fields = ("chatId", "requestId", "scope", "question", "client")
-        changing = isinstance(given, dict) and "mode" in given
+        mode_given = given.get("mode") if isinstance(given, dict) else None
+        changing = mode_given == "change"
         if (not isinstance(given, dict) or set(given) - {"continuesRunId", "objective", "mode"} != set(fields)
-                or given.get("mode", "change") != "change"
+                or mode_given not in (None, "change", "atlas", "developer")
                 or not all(isinstance(value, str) for value in given.values())):
             raise Refused(400, "Send chatId, requestId, scope, question and client as strings")
         chat_id, request_id, scope, question, client = (given[f] for f in fields)
@@ -1705,11 +1706,13 @@ class Helper:
             board = request(self.atlas, "/api/work") if work else None
             notes, objective = None, ""
             if KEY.fullmatch(scope) and scope in catalog.records:
+                scope_mode = "atlas"
                 shown, worked = {"key": scope, "kind": catalog.records[scope].get("kind", ""),
                                  "name": catalog.name(scope)}, []
                 if "objective" in given:
                     raise Refused(400, "objective goes with a task")
             else:
+                scope_mode = "developer"
                 shown, worked, cut = self.subject(scope, board)
                 try:
                     notes = shared_notes(board, scope, given.get("objective", ""), cut)
@@ -1719,6 +1722,9 @@ class Helper:
                     objective = notes["objective"]["id"]
                     if objective != scope:
                         worked.append({name: notes["objective"][name] for name in ("id", "version")})
+            if mode_given not in (None, "change") and mode_given != scope_mode:
+                raise Refused(400, "mode does not match scope")
+            effective_mode = "change" if changing else scope_mode
             if changing:
                 item = next((t for t in (board or {"tasks": []})["tasks"] if t["id"] == scope), None)
                 if not item:
@@ -1736,7 +1742,12 @@ class Helper:
         with self.lock:
             if self.closing.is_set():
                 raise Refused(503, "The helper is shutting down")
-            chat = self.chats.get(chat_id) or {"session": "", "last": ""}
+            chat = self.chats.get(chat_id) or {"session": "", "last": "", "mode": ""}
+            # One conversation keeps one mode. A mismatch never silently routes into another.
+            if chat["mode"] and chat["mode"] != effective_mode:
+                raise Refused(409, f"This chat is in {chat['mode']} mode and cannot switch to "
+                                    f"{effective_mode}. Start a new chat to switch.")
+            chat["mode"] = effective_mode
             if chat["session"] and not changing:  # This chat has moved on from the run it first continued.
                 session, used, continues = chat["session"], "", chat["last"]
             if any(a["chat"] == chat_id or a["request"] == request_id
