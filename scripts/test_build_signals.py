@@ -1,9 +1,16 @@
 import unittest
+import json
 from unittest.mock import patch
 import build_signals as signals
 
 
 class Signals(unittest.TestCase):
+    def test_trace_wire_format(self):
+        with patch("urllib.request.urlopen") as post, patch.object(signals.json, "load", return_value={}):
+            signals.send("Traces", {"spans": [{"name": "atlas.verify"}]})
+            data = json.loads(post.call_args.args[0].data)
+            self.assertEqual(data["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["name"], "atlas.verify")
+
     def test_no_metric_ids_or_body(self):
         with patch.object(signals, "send") as send, patch.dict("os.environ", {
                 "ATLAS_WORK": "T-127@3", "ATLAS_RUN": "RUN-9"}):

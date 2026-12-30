@@ -18,6 +18,8 @@ To use other ports, set `ATLAS_DEV_BOLT` or `ATLAS_DEV_OTLP` before the first st
 
 ## Local observability
 
+See [dashboard investigation, local MCP and disposable checks](OBSERVABILITY.md).
+
 Run `just obs-up`, then `just obs-open` to browse Grafana OSS as a local Viewer. `just obs-down` stops only the separate `atlas-observability` project and preserves its volumes. Atlas, Build and the collector run independently. Keep one stack per desktop unless you override the Compose project name and every port in a disposable test.
 
 | Service | Loopback port and override | Project volume |

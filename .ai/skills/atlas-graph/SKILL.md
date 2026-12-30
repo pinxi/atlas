@@ -5,6 +5,8 @@ description: Trace a changed Atlas file to affected development tasks, runs and 
 
 # Trace development impact
 
+For local development performance questions only, Engineer, Frontend, Test, Orchestrator and development Walkthrough can use [Grafana summaries](../../../design/OBSERVABILITY.md) in either client. Run `python3 -B scripts/grafana_mcp.py ROLE --view health` with the assigned underscore role. Keep telemetry out of catalog chat, blind reviews and external design searches.
+
 Apply `.ai/policies/ATLAS_PRODUCT_SCOPE.md` and `.ai/policies/ATLAS_ROUTING.md`. Work from the Atlas root. Git, Tasks and source answer most questions. The [development graph](../../../design/DEVELOPMENT_STACK.md) is optional. Use the [disposable graph](../../../design/DEVELOPMENT_GRAPH.md) for synthetic replays. Leave the architecture graph and client settings untouched.
 
 1. Check the assignment and actual tools first. `python3 -B scripts/graph_clients.py` checks declared permissions only. Codex roles inherit the parent sandbox. Claude Orchestrator, Modeler, Engineer, Frontend, Test and Walkthrough have Bash. Use the query only with authorized shell access. Send a reviewed packet to Claude Product, Discovery and Migration, any role without access and every evidence-only reviewer. Challenger always receives a tool-free packet. Withhold lessons, expected answers, prior verdicts and revealing outcomes on the blind first pass.
