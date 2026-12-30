@@ -1,10 +1,10 @@
 # Walkthroughs
 
-From the repository root with Docker Compose and just, ask Codex to “Use atlas_walkthrough to verify Banking.” Run the named recipe directly for repeatable observations. Inspect the route and API paths first. Compare with the linked test only after collecting observations. Synthetic data describes desired production.
+From the repository root with Docker Desktop, kind, kubectl, just, Node and Playwright, ask Codex to “Use atlas_walkthrough to verify Banking.” Run the named recipe directly for repeatable observations. Inspect the route and API paths first. Compare with the linked test only after collecting observations. Synthetic data describes desired production.
 
-Run cases in sequence with `just walkthrough all`. Concurrent browser runs can replace each other's dependencies on the shared Compose package volume.
+Run cases in sequence with `just walkthrough all`. Install browser dependencies with `cd web && npm ci && npx playwright install chromium`.
 
-For [two Kubernetes previews](../dev/k8s/README.md#rehearse-a-switch), open each on its own loopback port. Record both image tags and catalog sequences before comparing the same read-only journey. Use `just k8s preview check` for preview health. The walkthrough recipes still use Compose and Orders creates its own disposable stores.
+For [two Kubernetes previews](../dev/k8s/README.md#rehearse-a-switch), open each on its own loopback port. Record both image tags and catalog sequences before comparing the same read-only journey. Use `just k8s preview check` for preview health. Orders creates its own disposable stores.
 
 ## Banking
 
@@ -14,7 +14,7 @@ Expect Transaction Completed to reach Settlement Worker and Fraud Monitor throug
 
 ## Orders
 
-Run `just walkthrough orders` with Python 3 and Docker Compose. The [runner](orders.py) creates a fresh stack, checks network identity and both data volumes, then opens Orders Secrets Rotation → Agreement. Never point the editor at the development stack. Stop on any isolation failure. Check guards with `python3 -B -m unittest discover -s walkthroughs`.
+Run `just walkthrough orders` after `just k8s up`. The [runner](../scripts/atlas_integration.py) creates a fresh namespace with temporary stores, checks the web response against the random namespace identifier, then opens Orders Secrets Rotation → Agreement. Never point the editor at the development stack. Stop on any isolation failure. Check guards with `python3 -B -m unittest discover -s walkthroughs`.
 
 Expect an unknown initial lifetime, a conflict at 24 hours and a one-hour setting without that conflict. Compare the selection after Save draft, Build, Validate and Release. Only release should select Kubernetes Workload v1.0.1. Check namespace hosting, reopen the revision and verify teardown. Compare [editor behavior](../web/decision-check.cjs) and [stage checks](../api/explorer/decision_contract.go). A release records intent and cannot establish actual rotation.
 

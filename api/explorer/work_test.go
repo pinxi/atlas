@@ -59,7 +59,7 @@ func isolatedWork(t *testing.T, ddl string) (*pgxpool.Pool, http.Handler) {
 	}
 	ctx := context.Background()
 	namespace := fmt.Sprintf("work_test_%d", time.Now().UnixNano())
-	db, err := pgxpool.New(ctx, "postgres://postgres:localdemo@build_db/postgres?sslmode=disable&search_path="+namespace)
+	db, err := pgxpool.New(ctx, "postgres://postgres:localdemo@build-db/postgres?sslmode=disable&search_path="+namespace)
 	if err != nil {
 		t.Fatal(err)
 	}

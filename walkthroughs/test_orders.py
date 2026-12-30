@@ -1,42 +1,34 @@
+"""The browser must get an endpoint from a new namespace with temporary stores."""
+from pathlib import Path
+import sys
 import unittest
+from unittest.mock import patch, MagicMock
 
-from orders import verify
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import atlas_integration as runner
 
 
-class IsolationTest(unittest.TestCase):
-    def setUp(self):
-        self.project = "atlas-walk-example"
-        self.services = {
-            name: dict(project=self.project, service=name, mounts=[],
-                       networks={self.project + "_default": {"IPAddress": "10.0.0.4"}})
-            for name in ("web", "api", "db", "graph")
-        }
-        self.volumes = {}
-        for service, key, path in (("db", "architecture_data", "/var/lib/postgresql/data"),
-                                   ("graph", "architecture_graph", "/var/lib/memgraph")):
-            name = self.project + "_" + key
-            self.services[service]["mounts"].append(dict(Type="volume", Name=name, Destination=path))
-            self.volumes[name] = {"com.docker.compose.project": self.project,
-                                  "com.docker.compose.volume": key}
-        self.services["graph"]["mounts"].append(dict(Destination="/var/log/memgraph"))
+class Isolation(unittest.TestCase):
+    def test_only_empty_dir(self):
+        objects = list(runner.stores("api"))
+        self.assertFalse(any(o["kind"] == "PersistentVolumeClaim" for o in objects))
+        volumes = {o["metadata"]["name"]: o["spec"]["template"]["spec"].get("volumes", [])
+                   for o in objects if o["kind"] == "Deployment"}
+        for name in ("db", "build-db", "graph"):
+            self.assertEqual(volumes[name], [{"name": "data", "emptyDir": {}}])
 
-    def check(self):
-        return verify(self.project, self.services, self.volumes)
+    def test_failed_creation_cannot_delete_a_namespace(self):
+        with patch.object(runner, "command", side_effect=RuntimeError) as command:
+            with self.assertRaises(RuntimeError), runner.isolated():
+                self.fail()
+            self.assertEqual(command.call_count, 1)
 
-    def test_only_project_volumes(self):
-        self.assertEqual(self.check(), "10.0.0.4")
-        for labels in self.volumes.values():
-            labels["com.docker.compose.project"] = "development"
-            with self.assertRaises(RuntimeError):
-                self.check()
-            labels["com.docker.compose.project"] = self.project
-
-    def test_shared_network(self):
-        self.services["web"]["networks"]["development"] = {}
-        with self.assertRaises(RuntimeError):
-            self.check()
-
-    def test_shadow_mount(self):
-        self.services["db"]["mounts"].append(dict(Destination="/var/lib/postgresql/data/other"))
-        with self.assertRaises(RuntimeError):
-            self.check()
+    def test_refuse_foreign_proxy(self):
+        with patch.object(runner.subprocess, "Popen") as launch, patch.object(runner.urllib.request, "urlopen") as get:
+            proc = launch.return_value.__enter__.return_value
+            proc.stdout = MagicMock()
+            proc.stdout.readline.side_effect = ["Forwarding from 127.0.0.1:38870 -> 80", ""]
+            get.return_value.__enter__.return_value.headers = {}
+            with self.assertRaisesRegex(SystemExit, "Unexpected verification target"), runner.forward(["kubectl", "-n", "atlas-test-example"]):
+                self.fail()
+            proc.terminate.assert_called_once()

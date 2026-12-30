@@ -195,51 +195,16 @@ test-chat:
     python3 -B scripts/test_atlas_chat.py
 
 e2e:
-    #!/bin/sh
-    set -eu
-    . scripts/disposable_stack.sh
-    disposable_stack explorer-test
-    # The storage test projects its own journal. Run it before the API starts
-    # projecting the seeded one into the same graph.
-    docker compose up -d --wait db build_db graph
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test -count=1 ./explorer -run '^(TestDecision(Storage|HTTPRegression|ConcurrentRelease)|TestTelemetry(CollectorOutage|DecisionCommit))$'
-    just up
-    # The concurrency test promotes a partial Contract. Run it after the browser
-    # journeys that verify the seeded production baseline.
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -skip '^(TestDecision(Storage|HTTPRegression)|TestProductionPromotionsHTTP)$'
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 browser sh -ec 'npm ci --no-audit && node tasks-check.cjs && node overview-check.cjs && node --test okta.test.cjs && npm test'
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 -e EXPLORER_API=http://api:8000 tools go test -count=1 ./explorer -run '^TestProductionPromotionsHTTP$'
+    just k8s test e2e
 
-# Go tests with a throwaway PostgreSQL and Memgraph. New storage tests are included by default.
-# Tests that need a running API skip themselves. just e2e covers those.
 test-storage:
-    #!/bin/sh
-    set -eu
-    . scripts/disposable_stack.sh
-    disposable_stack storage-test
-    docker compose up -d --wait db build_db graph
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test -count=1 ./explorer
+    just k8s test storage
 
 benchmark-api:
-    #!/bin/sh
-    set -eu
-    . scripts/disposable_stack.sh
-    disposable_stack atlas-benchmark
-    docker compose up -d --wait db build_db graph
-    docker compose run --rm -T tools go test ./explorer -run '^$' -bench '^BenchmarkDecision$' -benchmem -count=3
-    docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test ./explorer -run '^TestDecisionHTTPRegression$' -bench '^BenchmarkExplorerHTTP$' -benchtime=80x -count=1 -v
+    just k8s test benchmark
 
 test-blueprints:
-    #!/bin/sh
-    set -eu
-    . scripts/disposable_stack.sh
-    disposable_stack blueprint-test
-    just up
-    docker compose run --rm -T -e ISOLATED_BLUEPRINT_TEST=1 browser sh -ec 'npm ci --no-audit && node unified-blueprint-check.cjs'
-    docker compose restart api
-    docker compose up --wait
-    just check
-    docker compose run --rm -T -e ISOLATED_BLUEPRINT_TEST=1 tools go test -v -count=1 ./explorer -run '^TestPersistedGraph$'
+    just k8s test blueprints
 
 walkthrough case:
     #!/bin/sh
@@ -250,7 +215,7 @@ walkthrough case:
                 ATLAS_DESKTOP=1 exec node web/walkthrough.cjs {{quote(case)}}
             fi
             docker compose run --rm -T --no-deps browser sh -ec 'npm ci --no-fund --no-audit && node walkthrough.cjs "$1"' sh {{quote(case)}} ;;
-        orders) python3 walkthroughs/orders.py ;;
+        orders) just k8s test orders ;;
         all) just walkthrough banking && just walkthrough orders && just walkthrough risk && just walkthrough okta ;;
         *) echo "Choose banking, orders, risk, okta or all" >&2; exit 2 ;;
     esac

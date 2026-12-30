@@ -34,13 +34,13 @@ def worktree_pin(root):
     return output("git", "-C", root, "rev-parse", "HEAD")
 
 
-def build(component, root):
+def build(component, root, target=None):
     context = root.resolve() / component
     if not (context / "Dockerfile").is_file():
         raise SystemExit(f"Expected {component}/Dockerfile under {root}")
     # Tag the build result, so uncommitted edits and base image changes are included.
     temp = f"atlas-{component}:build-{uuid.uuid4().hex}"
-    output("docker", "build", "--provenance=false", "--quiet", "-t", temp, context)
+    output("docker", "build", "--provenance=false", "--quiet", "-t", temp, *(["--target", target] if target else []), context)
     try:
         image = output("docker", "image", "inspect", "--format", "{{.Id}}", temp)
         if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):

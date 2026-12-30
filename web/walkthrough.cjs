@@ -3,7 +3,7 @@ const { chromium, expect } = require("@playwright/test");
 
 const isolated = process.argv[2] === "orders";
 const base = isolated
-  ? "http://" + process.env.ATLAS_ISOLATED_WEB
+  ? process.env.BASE_URL
   : process.env.ATLAS_DESKTOP === "1" ? "http://127.0.0.1:18081" : "http://web";
 const endpoint = base + "/api/decisions";
 
@@ -280,24 +280,10 @@ async function main() {
   ]).get(process.argv[2]);
   assert(run, "Unknown walkthrough");
   if (isolated) {
-    const ip = process.env.ATLAS_ISOLATED_WEB;
-    assert(
-      require("node:net").isIPv4(ip || ""),
-      "Missing verified endpoint. Use just walkthrough orders",
-    );
-    const project = process.env.ATLAS_RUN || "";
-    assert.match(project, /^atlas-walk-[a-f0-9]{32}$/);
-    for (const host of ["web", project + "-web-1"]) {
-      const addresses = await require("node:dns/promises").lookup(host, {
-        all: true,
-        family: 4,
-      });
-      assert.deepEqual(
-        addresses.map((a) => a.address),
-        [ip],
-        "Ambiguous isolated endpoint",
-      );
-    }
+    assert.match(base || "", /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.match(process.env.ATLAS_RUN || "", /^atlas-test-[a-f0-9]{32}$/);
+    const response = await fetch(base + "/api/health", { redirect: "error" });
+    assert.equal(response.headers.get("x-atlas-run"), process.env.ATLAS_RUN);
   }
   const initial = await read();
   console.log("Catalog sequence", initial.sequence);
