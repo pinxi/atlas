@@ -14,6 +14,10 @@ PostgreSQL stores current items and append-only activity separately from the arc
 5. For counts, progress and items marked `needs:user`, read `GET /api/work/summary`. The [measures](DASHBOARD_MEASURES.md#read-the-summary) define each value.
 6. Compare each linked snapshot with current evidence. Recheck changed sources, revisions or environments. Before closing, the orchestrator verifies each criterion and records the appropriate independent review. The API checks that criteria and evidence are present. It cannot judge their adequacy.
 
+## Verify task coverage
+
+Before editing, run `python3 scripts/task_coverage.py T-116` with the assigned ID and check the title. Reuse that ID on retries and handoffs. Include it in the commit subject. After committing, run `python3 scripts/task_coverage.py T-116 HEAD` and record the revision and checks on that task. For chat, use the change's task and commit. The check only reads Git and Tasks. It compares task activity with commit time to the second. Only the preflight establishes coverage before editing. Skip both for read-only questions.
+
 ## Verification scope
 
 Before work, put a short plan in the task's `nextAction` or in the working plan for an untracked edit. For example, “Engineer checks client permission mapping with test_graph_clients.py. Defer the role suite while registrations stay unchanged. Run it if routing changes.” Include affected callers, the criterion at risk and who cleans up any fixtures.
