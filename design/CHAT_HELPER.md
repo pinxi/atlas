@@ -168,6 +168,15 @@ says how many are missing. Only a confirmed partial save from an earlier helper 
 With an Atlas that has no `/api/runs`, chat answers questions with runs in memory, as before, and
 `canCreateWork` is false. The helper asks once, so restart it after updating Atlas.
 
+### Manual closure
+
+Only the orchestrator can recommend closure after a status assessment or review of a completed
+work cycle. It must ask the operator to close the item in the answer and explicitly return
+`closeReview` with `after` (`status` or `cycle`), `id` and `version`. The helper forwards only
+`answer.closeReview: {id, version}` matching the open Development item the run reviewed. The page
+checks that revision again before offering manual actions. A fresh chat, an ordinary answer, a
+finished code run and merge approval do not request closure. The recommendation writes nothing.
+
 ## Shared notes
 
 A chat on a task or objective starts with what the objective's other tasks have saved. Fixed code
