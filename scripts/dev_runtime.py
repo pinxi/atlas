@@ -1,0 +1,156 @@
+"""Local development services. Never select the catalog namespace or the user's current context."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess as sp
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE = Path.home() / ".atlas-dev/k8s"
+NS = "atlas-dev"
+BOX = "busybox:1.37.0-uclibc"
+SERVICES = {
+    "graph": ("memgraph/memgraph:3.15.0", "/var/lib/memgraph", "101:103", 7687, "ATLAS_DEV_BOLT", 17687),
+}
+ARGS = {"graph": ["--telemetry-enabled=false"]}
+ENV = {}
+FILES = {}
+HEALTH = {}
+K = ["kubectl", "--kubeconfig", str(STATE / "kubeconfig"), "--context", "kind-atlas-pilot"]
+
+
+def k(*args, **kw):
+    sp.run([*K, "-n", NS, *args], check=True, **kw)
+
+
+def apply(kind, name, **fields):
+    api = "apps/v1" if kind == "Deployment" else "v1"
+    doc = dict(apiVersion=api, kind=kind, metadata=dict(name=name, labels={"app": name}), **fields)
+    k("apply", "-f", "-", input=json.dumps(doc).encode())
+
+
+def claim(name):
+    apply("PersistentVolumeClaim", name, spec=dict(accessModes=["ReadWriteOnce"],
+          resources={"requests": {"storage": "5Gi"}}))
+
+
+def volume(name):
+    return dict(name="data", persistentVolumeClaim={"claimName": name})
+
+
+def transfer(name, path, restore):
+    """Offline only. Require an empty destination and a matching external checksum."""
+    path = Path(path).resolve()
+    checksum = path.with_suffix(".sha256")
+    if restore:
+        if hashlib.sha256(path.read_bytes()).hexdigest() != checksum.read_text().split()[0]:
+            raise SystemExit("Backup checksum mismatch")
+    elif path.exists() or checksum.exists():
+        raise SystemExit("Choose a new backup path")
+    for kind in ("deployment", "pod"):
+        if sp.check_output([*K, "-n", NS, "get", kind, "-l", "app="+name, "-o", "name"]):
+            raise SystemExit("Stop " + name + " before offline transfer")
+    if restore:
+        claim(name)
+    else:
+        k("get", "pvc", name)
+    pod = "transfer-" + name
+    container = dict(name="copy", image=BOX, command=["sleep", "1800"],
+                     volumeMounts=[dict(name="data", mountPath="/data", readOnly=not restore)])
+    k("create", "-f", "-", input=json.dumps(dict(apiVersion="v1", kind="Pod", metadata=dict(name=pod),
+      spec=dict(restartPolicy="Never", automountServiceAccountToken=False, terminationGracePeriodSeconds=1,
+                containers=[container], volumes=[volume(name)]))).encode())
+    try:
+        k("wait", "--for=condition=Ready", "pod/"+pod, "--timeout=90s")
+        if restore:
+            with path.open("rb") as f:
+                k("exec", "-i", pod, "--", "sh", "-ec",
+                  'cd /data && test -z "$(ls -A)" && tar xpf -', stdin=f)
+        else:
+            with path.open("xb") as f:
+                k("exec", pod, "--", "tar", "-C", "/data", "-cf", "-", ".", stdout=f)
+            checksum.write_text(hashlib.sha256(path.read_bytes()).hexdigest()+"  "+path.name+"\n")
+    finally:
+        k("delete", "pod", pod)
+
+
+def start(name):
+    image, directory, owner, port, _, _ = SERVICES[name]
+    claim(name)
+    labels = {"app": name}
+    volumes = [volume(name)]
+    mounts = [dict(name="data", mountPath=directory)]
+    data = {}
+    for i, (source, dest) in enumerate(FILES.get(name, [])):
+        key = f"config{i}"
+        data[key] = (ROOT / source).read_text()
+        mounts.append(dict(name="config", subPath=key, mountPath=dest, readOnly=True))
+    if data:
+        apply("ConfigMap", name, data=data)
+        volumes.append(dict(name="config", configMap=dict(name=name)))
+    annotations = {"atlas.local/config": hashlib.sha256(json.dumps(data).encode()).hexdigest()}
+    probe = dict(httpGet=HEALTH[name]) if name in HEALTH else dict(tcpSocket=dict(port=port))
+    app = dict(name=name, image=image, args=ARGS[name], volumeMounts=mounts,
+               env=[dict(name=a, value=b) for a, b in ENV.get(name, {}).items()],
+               readinessProbe=dict(**probe, periodSeconds=3))
+    setup = dict(name="prepare", image=BOX, command=["chown", owner, "/data"],
+                 volumeMounts=[dict(name="data", mountPath="/data")])
+    spec = dict(automountServiceAccountToken=False, enableServiceLinks=False, terminationGracePeriodSeconds=90,
+                volumes=volumes, initContainers=[setup], containers=[app])
+    ports = [dict(name="main", port=port)]
+    apply("Service", name, spec=dict(selector=labels, ports=ports))
+    apply("Deployment", name, spec=dict(strategy={"type": "Recreate"},
+          selector=dict(matchLabels=labels), template=dict(metadata=dict(labels=labels, annotations=annotations), spec=spec)))
+    k("rollout", "status", "deployment/"+name, "--timeout=180s")
+
+
+def forward(name, stop=False):
+    _, _, _, port, var, default = SERVICES[name]
+    label = "local.atlas.dev." + name
+    domain = "gui/" + str(os.getuid())
+    job = domain + "/" + label
+    plist = STATE / (label + ".plist")
+    local = int(os.getenv(var) or default)
+    args = [shutil.which("kubectl"), *K[1:], "-n", NS, "port-forward", "--address", "127.0.0.1",
+            "service/"+name, f"{local}:{port}"]
+    if sp.run(["launchctl", "print", job], capture_output=True).returncode == 0:
+        if not stop:
+            if plistlib.loads(plist.read_bytes())["ProgramArguments"] != args:
+                raise SystemExit("Stop the existing forward before changing ports")
+            return
+        sp.run(["launchctl", "bootout", job], check=True)
+    if not stop:
+        plist.write_bytes(plistlib.dumps(dict(Label=label, ProgramArguments=args, KeepAlive=True,
+                          StandardErrorPath=str(STATE / (label + ".err")))))
+        sp.run(["launchctl", "bootstrap", domain, str(plist)], check=True)
+
+
+def main():
+    os.umask(0o077)
+    p = argparse.ArgumentParser()
+    p.add_argument("action", choices=["start", "up", "forward", "down", "backup", "restore"])
+    p.add_argument("services", nargs="+", choices=SERVICES)
+    p.add_argument("--directory", type=Path)
+    args = p.parse_args()
+    if args.action in ("up", "start", "restore"):
+        apply("Namespace", NS)
+    for name in args.services:
+        if args.action in ("backup", "restore"):
+            if not args.directory:
+                p.error("Specify --directory")
+            transfer(name, args.directory / (name+".tar"), args.action == "restore")
+        if args.action == "down":
+            forward(name, True)
+            k("delete", "deployment", name, "--ignore-not-found")
+            k("wait", "--for=delete", "pod", "-l", "app="+name, "--timeout=120s")
+        if args.action in ("start", "up"):
+            start(name)
+        if args.action in ("forward", "up"):
+            forward(name)
+
+
+if __name__ == "__main__":
+    main()

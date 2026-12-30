@@ -11,7 +11,7 @@ Use the shared [atlas-graph skill](../.ai/skills/atlas-graph/SKILL.md) to invest
 
 Choose **Connect now** and confirm the printed host in Lab before querying. Append `--no-open` to print the URL without opening a browser. Each client has a separate loopback port, browser history and network. On a migrated desktop, Atlas Lab runs in atlas-desktop and only its UI is forwarded. The launcher starts only Lab, stores no credentials and sends no Cypher. Lab can write, so use read-only queries. A missing, unhealthy or unrelated graph stops launch. Run `just lab stop` before recreating either graph or bringing down its stack. This removes both Lab clients and keeps the databases.
 
-Both graphs use Memgraph 3.15.0. Atlas Graph projects the PostgreSQL journal into `architecture_graph`. Atlas Build Graph uses the separate `atlas-dev` project and `graph` volume. Atlas Memory consists of reviewed `:Dev:Lesson` nodes linked to Build tasks. Keep the source files in `.ai/lessons/`.
+Both graphs use Memgraph 3.15.0. Atlas Graph projects the PostgreSQL journal into `architecture_graph`. Atlas Build Graph uses the separate `atlas-dev` Kubernetes namespace and `graph` claim. Atlas Memory consists of reviewed `:Dev:Lesson` nodes linked to Build tasks. Keep the source files in `.ai/lessons/`.
 
 ## Trace a file
 
