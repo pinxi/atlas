@@ -1,6 +1,7 @@
 # Atlas in Claude Code
 
 @AGENTS.md
+@.ai/policies/ATLAS_PRODUCT_SCOPE.md
 
 Use `claude --agent atlas-orchestrator` for a full objective or resume. In a normal Claude Code session, coordinate objectives directly from the main thread using [the same instructions](.ai/agents/atlas_orchestrator.md). Use the Agent tool with native names such as `atlas-modeler`. A specialist stays within its assignment and returns to the caller.
 
