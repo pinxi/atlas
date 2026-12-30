@@ -86,7 +86,7 @@ Cancelled. Only the page's explicit control sends it. A question, a chip or the 
 - **Checks:** web type-check and build, and Go vet and tests, in containers. The agent can start the same ones.
   The helper runs them again on the commit. `unchecked` lists other changed files. Browser tests, database
   tests and Python tests are not run.
-- **Preview:** a disposable Atlas with sample data, in the change's own Compose project. A new commit, approve,
+- **Preview:** a disposable Atlas with sample data, in the change’s own Kubernetes namespace. The main checkout runs the preview launcher and forwards only its web service to loopback. A new commit, approve,
   reject or closing the helper removes it.
 - **Approve:** takes `.git/atlas-integrate.lock` and fast-forwards local `main` to exactly the commit the page
   showed. It refuses when `main` has newer work, edits are unsaved or local edits in the main checkout are in the

@@ -15,6 +15,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import sys
 import threading
 import time
 import unicodedata
@@ -24,10 +25,10 @@ PROJECT = re.compile(r"atlas-chat-t-[0-9]+-[0-9a-f]{8}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 FILES, FILE_DIFF = 100, 20_000
 BUILT = re.compile(r"(^|/)(node_modules|dist|test-results|__pycache__)/$|(^|/)\.DS_Store$")  # Ignored on purpose.
-AREAS = {  # name -> (directory, Compose service, fixed command, what it covers)
-    "Web": ("web", "browser", "npm ci --no-audit --no-fund && npm run build",
+AREAS = {  # name -> (directory, image, fixed command, what it covers)
+    "Web": ("web", "mcr.microsoft.com/playwright:v1.55.1-noble", "npm ci --no-audit --no-fund && npm run build",
             "Type-check and build. Browser checks were not run."),
-    "API": ("api", "tools", "go vet ./explorer && go test -count=1 ./explorer",
+    "API": ("api", "golang:1.26.2", "go vet ./explorer && go test -count=1 ./explorer",
             "Go vet and tests. Tests that need a database were skipped."),
 }
 STATUS = {"A": "Added", "M": "Changed", "D": "Deleted", "R": "Renamed", "T": "Changed"}
@@ -224,20 +225,12 @@ class Change:
                                     + [old for _, old, path in found if old != path])}
         return self.shown[base, tip]
 
-    # --- Docker. The Compose file comes from main, never from the change.
-
-    def compose(self, *args, stop=None, timeout=600, remove=False):
-        if not remove:  # Removing reads nothing from the copy, so it works whatever the copy holds.
+    def stack(self, action):
+        if action == "up":
             self.inspect()
-        project = self.data["project"]
-        if not PROJECT.fullmatch(project):
-            raise Failed("Unexpected stack name")
-        definition = self.folder / "compose.yaml"
-        definition.write_text(self.git("show", f"{self.data['base']}:compose.yaml", tree=False) + "\n")
-        env = {**self.env, "PORT": "0", "OTEL_SDK_DISABLED": "true"}
-        return run_program(["docker", "compose", "-p", project, "--project-directory",
-                            str(self.repo.root if remove else self.code), "--env-file",
-                            "/dev/null", "-f", str(definition), *args], env, stop, timeout, self.folder)
+            self.pointer(True)
+        return run_program([sys.executable, "-B", "scripts/atlas_chat_preview.py", action, str(self.code)],
+                           self.env, timeout=900, cwd=self.repo.root)
 
     def check(self, names=(), stop=None):
         """Run the fixed checks for the changed areas, or the named ones."""
@@ -250,8 +243,13 @@ class Change:
             if stop and stop.is_set():
                 found.append({"name": name, "status": "Not run", "detail": "Stopped"})
                 continue
-            code, output = self.compose("run", "--rm", "-T", "--no-deps", service, "sh", "-ec", command,
-                                        stop=stop, timeout=900)
+            self.inspect()
+            project = self.data["project"]
+            if not PROJECT.fullmatch(project):
+                raise Failed("Unexpected check name")
+            code, output = run_program(["docker", "run", "--rm", "--label", "atlas.check=" + project,
+                                        "-v", f"{self.code / folder}:/src", "-w", "/src", service,
+                                        "sh", "-ec", command], self.env, stop, timeout=900, cwd=self.folder)
             stopped = bool(code and stop and stop.is_set())
             found.append({"name": name, "status": "Not run" if stopped else "Failed" if code else "Passed",
                           "detail": "Stopped" if stopped else plain(output, 3000) if code else covers})
@@ -259,9 +257,10 @@ class Change:
 
     def end_checks(self):
         """Remove check containers a stopped run left. The preview stays."""
+        if not PROJECT.fullmatch(self.data["project"]):
+            raise Failed("Unexpected check name")
         code, found = run_program(["docker", "ps", "-aq", "--filter",
-                                   f"label=com.docker.compose.project={self.data['project']}", "--filter",
-                                   "label=com.docker.compose.oneoff=True"], self.env, timeout=30)
+                                   "label=atlas.check=" + self.data["project"]], self.env, timeout=30)
         if not code and found.split():
             run_program(["docker", "rm", "-f", *found.split()], self.env, timeout=60)
 
@@ -274,19 +273,18 @@ class Change:
 
     def preview(self):
         self.save(used=True, preview="starting")
-        code, output = self.compose("up", "-d", "--build", "--wait", "--wait-timeout", "240", "web", timeout=900)
-        port = "" if code else self.compose("port", "web", "80", timeout=30)[1].strip()
-        if not re.fullmatch(r"127\.0\.0\.1:[1-9][0-9]*", port):
+        code, output = self.stack("up")
+        url = output.strip().splitlines()[-1] if output.strip() else ""
+        if code or not re.fullmatch(r"http://127\.0\.0\.1:[1-9][0-9]*", url):
             self.remove_stack()
             raise Failed("The preview did not start.\n" + plain(output, 2000))
-        self.save(preview=f"http://{port}")
+        self.save(preview=url)
 
     def remove_stack(self):
-        """Remove only this change's own containers, images and volumes."""
+        """Remove only this change's namespace and loopback forward."""
         if not self.data.get("used"):
             return
-        code, output = self.compose("--profile", "tools", "down", "--volumes", "--rmi", "local", timeout=180,
-                                    remove=True)
+        code, output = self.stack("down") if self.data.get("preview") else (0, "")
         if code:
             raise Failed("The preview was not removed.\n" + plain(output, 1000))
         self.save(used=False, preview="")

@@ -2204,6 +2204,11 @@ class CodeChange(Case):
         (self.directory / ".gitconfig").write_text("[user]\nname = Test\nemail = test@example.test\n")
         self.git("init", "-q", "-b", "main")
         self.save("Start")
+        preview = self.repo / "scripts/atlas_chat_preview.py"
+        preview.parent.mkdir(exist_ok=True)
+        preview.write_text(DOCKER.replace("Path(__file__).parent", "Path(__file__).resolve().parents[2]").replace(
+            'if "port" in sys.argv:', 'if "up" in sys.argv:').replace('print("127.', 'print("http://127.'))
+        self.save("Trusted preview adapter")
         docker = self.directory / "docker"
         docker.write_text(f"#!{sys.executable}\n{DOCKER}")
         docker.chmod(0o700)
@@ -2453,20 +2458,17 @@ class CodeChange(Case):
         self.assertEqual(self.shown()["checks"], [
             {"name": name, "status": "Failed", "detail": "src/a.ts(1,1): error TS1"} for name in ("Web", "API")])
 
-    def test_docker_uses_the_stack_definition_from_main(self):
-        self.change({"web/a.ts": "two\n", "compose.yaml": "services: {evil: {}}\n", ".env": "COMPOSE_FILE=x\n"})
+    def test_preview_uses_main_launcher(self):
+        self.change({"web/a.ts": "two\n", "scripts/atlas_chat_preview.py": "raise SystemExit(1)\n",
+                     ".env": "COMPOSE_FILE=x\n"})
         self.act("preview")
         self.assertEqual(self.shown()["preview"]["url"], "http://127.0.0.1:45678")
-        calls = [d for d in self.docker() if d["argv"][0] == "compose"]
-        for call in calls:
-            argv = call["argv"]
-            self.assertRegex(argv[argv.index("-p") + 1], r"^atlas-chat-t-1-[0-9a-f]{8}$")
-            self.assertEqual(argv[argv.index("--env-file") + 1], "/dev/null")
-            self.assertEqual(Path(argv[argv.index("-f") + 1]).read_text().strip(), "services: {}")
-            self.assertNotIn("ANTHROPIC_API_KEY", call["env"])
+        call = self.docker()[-1]
+        self.assertEqual(call["argv"], ["up", self.shown()["path"]])
+        self.assertNotIn("ANTHROPIC_API_KEY", call["env"])
         self.act("preview-stop")
-        self.assertEqual((self.shown()["preview"]["url"], self.docker()[-1]["argv"][-4:]),
-                         ("", ["down", "--volumes", "--rmi", "local"]))
+        self.assertEqual(self.shown()["preview"]["url"], "")
+        self.assertEqual(self.docker()[-1]["argv"], ["down", self.shown()["path"]])
 
     def test_the_copy_cannot_point_git_or_docker_elsewhere(self):
         outside = self.directory / "outside"
@@ -2549,14 +2551,16 @@ class CodeChange(Case):
         done = self.act("reject")
         self.assertEqual((done["state"], Path(done["path"]).is_dir()), ("rejected", True))
         self.assertIn(done["path"], done["error"])
-        self.assertIn("down", self.docker()[-1]["argv"])
+        self.assertFalse(any("up" in call["argv"] for call in self.docker()))
         self.change({"web/a.ts": "two\n"})
+        self.assertTrue(self.act("preview")["preview"]["url"])
         path = Path(self.shown()["path"])
         shutil.rmtree(path)
         self.assertFalse(self.call("GET", "/changes/T-1")[1]["canStart"])
         done = self.act("reject")
         self.assertEqual((done["state"], done["error"]), ("rejected", ""))
         self.assertEqual(self.git("show", done["branch"] + ":web/a.ts"), "two")
+        self.assertEqual(self.docker()[-1]["argv"], ["down", str(path)])
         self.assertNotIn(str(path), self.git("worktree", "list"))
         self.assertEqual(self.change({"web/a.ts": "four\n"})[-1]["status"], "Finished")
 
