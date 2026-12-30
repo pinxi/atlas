@@ -62,7 +62,7 @@ function fakeAtlas() {
 
 // The question decides what the helper does.
 function fakeHelper() {
-  const state = { canCreateWork: false, runCanCreate: false, lateStop: false, resumes: true, atlas: fakeAtlas(), runs: 0, requests: [], live: new Map(), closed: [], reject: false };
+  const state = { sharesNotes: false, notes: () => undefined, canCreateWork: false, runCanCreate: false, lateStop: false, resumes: true, atlas: fakeAtlas(), runs: 0, requests: [], live: new Map(), closed: [], reject: false };
   const server = http.createServer(async (request, response) => {
     const headers = {
       "Access-Control-Allow-Origin": request.headers.origin || "",
@@ -80,7 +80,7 @@ function fakeHelper() {
     state.requests.push({ path: request.url, body });
     if (state.reject || request.headers.authorization !== "Bearer " + token) return reply(401, { error: "Missing or wrong token" });
     if (request.url === "/status") {
-      return reply(200, { dataClass: "synthetic", canCreateWork: state.canCreateWork,
+      return reply(200, { dataClass: "synthetic", ...(state.sharesNotes ? { sharesNotes: true } : {}), canCreateWork: state.canCreateWork,
         workReason: state.canCreateWork ? "" : "This Atlas has no run records.", clients: {
         claude: { available: true, version: "2", reportsSpecialists: true, reason: "" },
         codex: { available: false, version: "", reportsSpecialists: false, reason: "Codex stays off for this check." },
@@ -98,6 +98,7 @@ function fakeHelper() {
       state.live.get(stopping[1])("Stopped", "Stopped on request");
       return reply(200, { id: stopping[1], status: "Stopped", result: "Stopped on request" });
     }
+    if (body.objective && !state.sharesNotes) return reply(400, { error: "Unknown field objective" });
     if (body.question === "refuse") return reply(429, { error: "Two runs are already active" });
     response.writeHead(200, { ...headers, "Content-Type": "application/x-ndjson" });
     const send = (event) => response.write(JSON.stringify(event) + "\n");
@@ -130,6 +131,8 @@ function fakeHelper() {
     response.on("close", () => state.closed.push(root));
     send({ type: "heartbeat" });
     send(run(root, "", "atlas_orchestrator", "Running"));
+    const notes = state.sharesNotes && state.notes(body);
+    if (notes) send({ type: "notes", runId: root, objective: null, tasks: [], truncated: false, reason: "", ...notes });
     if (body.question === "fail") return end("Failed", "Timed out after 300 seconds");
     // Work is keyed by the request, as the real helper does.
     const make = (n, kind, title, links) => {
@@ -185,10 +188,11 @@ function fakeHelper() {
     if (body.question === "hold") return child("");
     await new Promise((resolve) => setTimeout(resolve, 300));
     end("Finished", "Answered", {
-      summary: "Market Risk includes one application.\n" + secretHtml,
+      summary: state.summary || "Market Risk includes one application.\n" + secretHtml,
       known: [
-        { text: "It includes the Market Risk application.", refs: ["Application/risk", "constructor", "Nowhere/missing"], supported: true },
-        { text: "Nightly results are always complete.", refs: [], supported: false },
+        { text: "It includes the Market Risk application.", refs: ["Application/risk", "constructor", "Nowhere/missing"], supported: true, basis: "catalog" },
+        { text: "Nightly results are always complete.", refs: [], supported: false, basis: "" },
+        ...(state.sharesNotes ? [{ text: "The format is agreed.", refs: ["T-1"], supported: true, basis: "work" }] : []),
       ],
       unknown: ["Whether callers outside the catalog exist. " + secretHtml],
     });
@@ -313,7 +317,7 @@ async function checkWork(browser) {
     // Save the answer as evidence. Another client changed the task first.
     await expect(answer).toContainText("Read " + one + " at v1");
     const added = await answer.locator("blockquote").innerText();
-    expect(added).toMatch(/^2026-01-0[23] · Chat answer from RUN-\d+\nMarket Risk includes one application\./);
+    expect(added).toMatch(/^2026-01-0[23] · Chat answer from RUN-\d+\n> Market Risk includes one application\.\n> </);
     atlas.change(one, { owner: "atlas_modeler" });
     expect(atlas.posts).toHaveLength(0);
     await button("Save to evidence").press("Enter");
@@ -357,7 +361,7 @@ async function checkWork(browser) {
     state.resumes = false;
     await button("Continue chat from RUN-901").click();
     await ask("fail");
-    await expect(card("Run Failed")).toContainText("The session for RUN-901 is not on this computer");
+    await expect(card("Run Failed")).toContainText("This started without the session for RUN-901.");
     await button("Retry").click();
     await expect(card("Run Failed")).toHaveCount(2);
     expect(asked().at(-1)).toEqual(asked().at(-2));
@@ -543,6 +547,279 @@ async function checkWork(browser) {
     await card("Work created").getByRole("link", { name: "List the callers" }).press("Enter");
     await expect(chat).toHaveCount(0);
     await expect(view.getByRole("heading", { name: "List the callers" })).toBeVisible();
+    await expect(button("Open chat")).toBeFocused();
+    expect(problems).toEqual([]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+// Notes shared by the chats of one objective.
+async function checkNotes(browser) {
+  const { state, server, port } = await fakeHelper();
+  const { atlas } = state;
+  try {
+    state.canCreateWork = state.runCanCreate = state.sharesNotes = true;
+    const page = await browser.newPage({ viewport: { width: 1380, height: 910 } });
+    page.setDefaultTimeout(8000);
+    const problems = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    page.on("request", (request) => {
+      const own = request.url().startsWith("http://127.0.0.1:" + port) || request.url().endsWith("/api/work");
+      if (!own && request.method() !== "GET") problems.push("Atlas write " + request.url());
+    });
+    state.sequence = (await (await page.request.get(base + "/api/explorer")).json()).sequence;
+    await atlas.install(page);
+    const task = (title, fields) => atlas.add("task", { title, ...fields }).id;
+    const main = task("Pick the format");
+    const other = task("Measure the delay", { evidence: "Decision: Measure at the gateway\nThe delay is 40 ms.", status: "Done" });
+    const last = task("Agree the owner");
+    const link = (taskId) => ({ taskId, version: 1 });
+    const one = atlas.add("objective", { title: "Move the pricing feed", links: [link(last), link(other), link(main)] }).id;
+    const two = atlas.add("objective", { title: "Retire the batch job", links: [link(main)] }).id;
+    atlas.change(other, { evidence: "Decision: Measure at the client" });
+    const links = (id) => atlas.find(id).links;
+    const noted = (id, fields) => ({ id, version: 1, title: atlas.find(id).title, status: "Backlog", decisions: [], results: "", questions: [], ...fields });
+    // What the helper would send, with the versions each objective links.
+    const from = (id) => {
+      const objective = atlas.find(id);
+      const pin = objective.links.find((l) => l.taskId === other)?.version;
+      return {
+        objective: noted(id, { version: objective.version, description: "Replace the nightly file.", criteria: "No file is sent.", decisions: ["Keep one format"] }),
+        tasks: id !== one ? [] : [
+          noted(last, { questions: ["Who owns the feed? " + secretHtml] }),
+          noted(other, { version: pin, status: "Done", decisions: ["Measure at the gateway"], results: "The delay is 40 ms.\n" + "A long result. ".repeat(60),
+            ...(atlas.find(other).version > pin ? { latest: { version: atlas.find(other).version, status: "Done" } } : {}) }),
+        ],
+      };
+    };
+    const opened = (body) => ({ id: body.scope, version: atlas.find(body.scope).version, cut: false,
+      pinned: links(body.objective || body.scope)?.find((l) => l.taskId === body.scope)?.version || null });
+    state.notes = (body) => body.objective || body.scope.startsWith("OBJ-") ? { ...from(body.objective || body.scope), open: opened(body) }
+      : body.scope === main ? { open: { ...opened(body), cut: true }, reason: main + " is linked to two objectives. Open it from one of them." } : undefined;
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const chat = page.getByRole("complementary", { name: "Chat" });
+    const field = chat.getByRole("textbox");
+    const live = chat.locator("[aria-live]");
+    const answer = chat.getByRole("group", { name: "Answer" });
+    const line = chat.locator(".chat-notes summary");
+    const open = chat.getByRole("group", { name: "Notes from " + one });
+    const asked = () => state.requests.filter((r) => r.path === "/runs").map((r) => r.body);
+    const ask = async (question) => {
+      const count = await answer.count();
+      await field.fill(question);
+      await field.press("Enter");
+      await expect(answer).toHaveCount(count + 1);
+      for (const text of await line.allTextContents()) expect(text).toMatch(/open questions?(\. .+)?$/);
+    };
+    const shot = async (name) => { if (shots) await page.screenshot({ path: shots + "/" + name + ".png" }); };
+
+    // Under an objective, the chat names it and starts with one closed line of notes.
+    await page.goto(base + "/#chat=" + port + "." + token);
+    await page.goto(base + "/#tasks/" + one + "/" + main);
+    await expect(chat.getByRole("heading", { name: "Task " + main + " in " + one + " · Pick the format" })).toBeVisible();
+    await ask("What is left to do?");
+    expect(asked().at(-1)).toMatchObject({ scope: main, objective: one });
+    await expect(line).toHaveText("Started with notes from " + one + " v1: 2 decisions, 1 result, 1 open question. 1 task has newer work");
+    await expect(open).toBeHidden();
+    await expect(answer).toBeInViewport();
+    await shot("notes-closed");
+    await line.focus();
+    await page.keyboard.press("Enter");
+    await expect(open).toBeVisible();
+    await expect(open).toContainText("Measure at the gateway " + other + " at v1");
+    await expect(open).toContainText("Who owns the feed? " + secretHtml);
+    await expect(open).toContainText("Criteria: No file is sent.");
+    await expect(open).not.toContainText("Measure at the client");
+    await expect(open.locator("img, b")).toHaveCount(0);
+    await expect(open.getByRole("link", { name: last + " at v1" }).first()).toHaveAttribute("href", "#tasks/" + one + "/" + last);
+    await expect(open).toContainText(other + " is now v2. These notes use v1.");
+    await expect(open).toContainText("Includes every change to " + other + " since v1, up to v2.");
+    // The open task was given too, so the notes do not claim to be everything.
+    await expect(open).toContainText("The run was given these notes from saved records, and also " + main + " at v1, which is open here.");
+    await expect(open).not.toContainText("This chat reads");
+    const fact = answer.getByRole("listitem").filter({ hasText: "The format is agreed." });
+    await expect(fact).toContainText("From saved work, not checked in the catalog.");
+    await expect(answer.getByText("From saved work")).toHaveCount(1);
+    await expect(answer.getByText("Unsupported.")).toHaveCount(1);
+    await shot("notes-open");
+
+    // Someone else changes the objective first. Nothing is applied until the next click.
+    const useLatest = open.getByRole("button", { name: "Use latest: " + other + " v2" });
+    atlas.change(one, { nextAction: "Review" });
+    expect(atlas.posts).toHaveLength(0);
+    await useLatest.press("Enter");
+    await expect(open).toContainText(one + " changed to v2, so this was not applied.");
+    expect(links(one).map((l) => l.version)).toEqual([1, 1, 1]);
+    await open.evaluate((el) => (el.scrollTop = 0));
+    await shot("notes-newer");
+    // The reply is lost after the change. The next click finds it and does not repeat it.
+    atlas.loseReply = true;
+    await useLatest.press("Enter");
+    await expect(open).toContainText("The change was not confirmed.");
+    atlas.loseReply = false;
+    await useLatest.press("Enter");
+    const changed = one + " now uses " + other + " at v2 instead of v1, including every change in between.";
+    await expect(open).toContainText(changed);
+    await expect(live).toHaveText(changed);
+    await expect(useLatest).toHaveCount(0);
+    await expect(field).toBeFocused();
+    expect(links(one)).toEqual([link(last), { taskId: other, version: 2 }, link(main)]);
+    expect(atlas.find(one)).toMatchObject({ version: 3, nextAction: "Review", title: "Move the pricing feed" });
+    expect(Object.keys(atlas.posts.at(-1).item).sort()).toEqual(["id", "links"]);
+    expect(atlas.posts.at(-1)).toEqual(atlas.posts.at(-2));
+
+    // A saved answer reaches the other chats only when it is shared.
+    await button("Save to evidence").click();
+    await expect(answer).toContainText(one + "'s other chats don't see this yet.");
+    await expect(answer).toContainText("Includes every change to " + main + " since v1, up to v2.");
+    await expect(answer.getByRole("link", { name: main, exact: true }).last()).toHaveAttribute("href", "#tasks/" + one + "/" + main);
+    expect(links(one).at(-1)).toEqual(link(main));
+    const share = answer.getByRole("button", { name: "Share with " + one + ": " + main + " v2" });
+    await expect(answer.getByRole("button", { name: /^Share with/ })).toHaveCount(1);
+    await share.scrollIntoViewIfNeeded();
+    await shot("share");
+    atlas.change(one, { nextAction: "Review again" });
+    await share.click();
+    await expect(answer).toContainText(one + " changed to v4, so this was not applied.");
+    await share.click();
+    await expect(answer).toContainText(one + " now uses " + main + " at v2 instead of v1, including every change in between.");
+    await expect(share).toHaveCount(0);
+    expect(links(one)).toEqual([link(last), { taskId: other, version: 2 }, { taskId: main, version: 2 }]);
+    expect(links(two)).toEqual([link(main)]);
+    await answer.getByText("including every change in between.").scrollIntoViewIfNeeded();
+    await shot("shared");
+
+    // The same task under another objective is another chat.
+    const before = asked().at(-1).chatId;
+    await page.goto(base + "/#tasks/" + two + "/" + main);
+    await expect(chat.getByRole("heading", { name: "Task " + main + " in " + two + " · Pick the format" })).toBeVisible();
+    await expect(answer).toHaveCount(0);
+    await ask("What is left to do?");
+    expect(asked().at(-1)).toMatchObject({ scope: main, objective: two });
+    expect(asked().at(-1).chatId).not.toBe(before);
+    await expect(line).toContainText("Started with notes from " + two + " v1: 1 decision, 0 results, 0 open questions. " + two + " uses an older " + main);
+    // This objective still uses the version from before the saved answer. Someone adds another change.
+    const behind = chat.getByRole("group", { name: "Notes from " + two });
+    await line.click();
+    await expect(behind).toContainText("This chat reads " + main + " at v2. " + two + " uses v1, so its other chats don't see the newer work.");
+    atlas.change(main, { owner: "atlas_modeler" });
+    await button("Refresh tasks").click();
+    await expect(behind).toContainText("Includes every change to " + main + " since v1, up to v3.");
+    await shot("open-behind");
+    await behind.getByRole("button", { name: "Use latest: " + main + " v3" }).click();
+    await expect(behind).toContainText(two + " now uses " + main + " at v3 instead of v1, including every change in between.");
+    expect(links(two)).toEqual([{ taskId: main, version: 3 }]);
+    expect(links(one).at(-1).version).toBe(2);
+    await expect(chat).not.toContainText("Who owns the feed?");
+    await chat.getByText("Other chats (1)").click();
+    await chat.getByRole("link", { name: "Task " + main + " in " + one }).click();
+    await expect(answer).toHaveCount(1);
+    await expect(line).toContainText("notes from " + one);
+
+    // Opened from the backlog, the page names no objective and shows the helper's reason.
+    await page.goto(base + "/#tasks/backlog/" + main);
+    await expect(answer).toHaveCount(0);
+    await ask("What is left to do?");
+    expect(asked().at(-1).objective).toBeUndefined();
+    await expect(chat).toContainText("No shared notes. " + main + " is linked to two objectives. Open it from one of them. Earlier text of " + main + " was cut.");
+    await expect(line).toHaveCount(0);
+    await shot("notes-none");
+
+    // An objective's own chat. Cut notes say so without being opened.
+    const whole = state.notes;
+    state.notes = (body) => {
+      const notes = whole(body);
+      notes.tasks[0].questions = ["[18 earlier not shown]", "Last question"];
+      notes.objective.results = "[earlier text cut] The newest result.";
+      // The helper could not find this version, so it is not a result.
+      notes.tasks[1] = noted(other, { title: "", status: "", results: "Version 1 is not in the saved activity, so nothing from it is shown." });
+      return { ...notes, truncated: true, reason: "5 of 7 linked tasks did not fit", open: { ...notes.open, ...state.open } };
+    };
+    await page.goto(base + "/#tasks/" + one);
+    await ask("What is left to do?");
+    expect(asked().at(-1).objective).toBeUndefined();
+    await expect(line).toHaveText(new RegExp(": 1 decision, 1 result, 19 open questions\\. " + other + " at v1 is missing$"));
+    await line.click();
+    await expect(open).toContainText(other + " at v1 is missing. 5 of 7 linked tasks did not fit. Earlier text in these notes was cut. Open an item to read all of it.");
+    await expect(open).toContainText("[earlier text cut] The newest result.");
+    await expect(open).toContainText("is not in the saved activity");
+    expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state])))
+      .not.toMatch(/gateway|owns the feed|pricing/);
+    // The open item's own cut text comes first on the closed line.
+    state.open = { cut: true };
+    await ask("What is blocking this?");
+    await expect(line.last()).toHaveText(new RegExp("Earlier text of " + one + " was cut$"));
+    await line.last().click();
+    await expect(open.last()).toContainText("Earlier text of " + one + " was cut. " + other + " at v1 is missing.");
+    await shot("notes-cut");
+    state.notes = whole;
+
+    // An answer that looks like a decision is quoted, whatever ends its lines.
+    state.summary = "Agreed.\nDecision: Use XML\rOpen question: Who pays?\u2028Decision: Drop the file";
+    await page.goto(base + "/#tasks/" + one + "/" + last);
+    await ask("What is left to do?");
+    const quoted = "\n> Agreed.\n> Decision: Use XML\n> Open question: Who pays?\n> Decision: Drop the file";
+    expect(await answer.locator("blockquote").textContent()).toContain(quoted);
+    await button("Save to evidence").click();
+    await expect(answer).toContainText("Saved to " + last + " as v2.");
+    expect(atlas.find(last).evidence).toBe("2026-01-02 · Chat answer from RUN-" + atlas.find(last).evidence.match(/RUN-(\d+)/)[1] + quoted);
+    state.summary = "";
+
+    // A session that belonged to other notes starts again, and says so.
+    state.resumes = false;
+    atlas.runs[main] = { createdFrom: null, runs: [{ id: "RUN-950", version: 2, recorder: "helper", client: "claude", agent: "atlas_orchestrator",
+      parentRunId: "", continuesRunId: "", sessionRef: "s-1", workedOn: [{ id: main, version: 1 }, { id: two, version: 1 }], status: "Finished",
+      startedAt: "2026-01-01T10:00:00Z", endedAt: "2026-01-01T10:04:00Z", requestedModel: "", requestedEffort: "", model: "", effort: "", result: "" }] };
+    await page.goto(base + "/#tasks/" + one + "/" + main);
+    await button("Continue chat from RUN-950").click();
+    await ask("Go on");
+    expect(asked().at(-1)).toMatchObject({ continuesRunId: "RUN-950", scope: main, objective: one });
+    await expect(chat).toContainText("This started without the session for RUN-950.");
+
+    // An older helper refuses unknown fields, so it gets none, and nothing is shown.
+    state.sharesNotes = false;
+    await page.reload();
+    await button("Open chat").click();
+    await expect(field).toBeFocused();
+    await ask("What is left to do?");
+    expect(asked().at(-1).objective).toBeUndefined();
+    await expect(chat.locator(".chat-notes")).toHaveCount(0);
+    state.sharesNotes = true;
+
+    // Narrow.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await button("Open chat").press("Enter");
+    atlas.change(last, { evidence: "Decision: The feed team" });
+    state.notes = (body) => {
+      const notes = whole(body);
+      notes.tasks[0].latest = { version: 3, status: "Backlog" };
+      return notes;
+    };
+    await ask("What is left to do?");
+    await expect(answer).toBeInViewport();
+    await shot("notes-narrow-closed");
+    await line.press("Enter");
+    await expect(open.getByRole("button", { name: "Use latest: " + last + " v3" })).toBeVisible();
+    await expect(open.getByRole("button", { name: "Use latest: " + last + " v3" })).toHaveAttribute("aria-disabled", "false");
+    expect(await open.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect(await chat.locator(".chat-thread").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await shot("notes-narrow-open");
+    for (let i = 0; i < 30; i++) {
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest(".chat"))).toBe(true);
+    }
+    // A link to the page under the chat uncovers it.
+    await open.getByRole("link", { name: main + " at v3" }).first().press("Enter");
+    await expect(chat).toHaveCount(0);
+    await expect(button("Open chat")).toBeFocused();
+    await button("Open chat").click();
+    await line.click();
+    await open.getByRole("link", { name: last + " at v1" }).first().press("Enter");
+    await expect(chat).toHaveCount(0);
+    await expect(page.locator(".work-view").getByRole("heading", { name: "Agree the owner" })).toBeVisible();
     await expect(button("Open chat")).toBeFocused();
     expect(problems).toEqual([]);
   } finally {
@@ -779,6 +1056,8 @@ async function checkWork(browser) {
     console.log("Chat panel check passed");
     await checkWork(browser);
     console.log("Chat work check passed");
+    await checkNotes(browser);
+    console.log("Chat notes check passed");
   } finally {
     await browser.close();
     server.closeAllConnections();

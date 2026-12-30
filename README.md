@@ -4,6 +4,8 @@ Atlas helps architects trace dependencies and review proposed changes against ag
 
 With Docker Compose and just installed, run `just up`. Open [Explorer](http://localhost:8080) or use the port shown by `docker compose port web 80` if you set `PORT`. Run `just down` to stop Atlas and keep its data.
 
+To compare UI and API builds across worktrees, use the [local Kubernetes pilot](dev/k8s/README.md).
+
 ## Try one change
 
 Open **Contracts → Orders Secrets Rotation → Dependencies**. Follow the proposed Kubernetes Workload Blueprint to Dynamic Secrets v2. It reduces the maximum secret lifetime from 24 hours to one hour. The configured lifetime may still be unknown. Open **Impact** to see what needs review. Preview leaves the current selection unchanged.

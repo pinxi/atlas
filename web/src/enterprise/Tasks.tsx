@@ -7,6 +7,7 @@ import { items } from "./start";
 import { entityPath, nameOf } from "./entity-path";
 import { Perspectives } from "./Perspectives";
 import { WorkEditor, type Edit } from "./WorkEditor";
+import { Overview } from "./Overview";
 import { Runs, type SavedRun } from "./Runs";
 import { openWork, readWork, statuses, workPath, workSaved, type Work, type Workspace } from "./work";
 import "./tasks.css";
@@ -16,6 +17,15 @@ const taskPath = (id: string, objective?: Work) =>
 const linked = (objective: Work, id: string) =>
   objective.links.find((link) => link.taskId === id);
 const closed = (item: Work) => ["Done", "Cancelled"].includes(item.status);
+/** An open task that has not started is Waiting while a prerequisite is unfinished. */
+const waitingFor = (item: Work, tasks: Work[]) => item.dependsOn.filter((id) =>
+  tasks.find((t) => t.id === id)?.status !== "Done");
+const starts = ["Waiting", "Not started"];
+const hasStatus = (item: Work, status: string, tasks: Work[]) =>
+  status === "Active" ? !closed(item)
+    : starts.includes(status) ? ["Backlog", "Ready"].includes(item.status) &&
+      (waitingFor(item, tasks).length > 0) === (status === "Waiting")
+    : item.status === status;
 const attention = ["Blocked", "In progress", "Verification", "Ready", "Backlog", "Done", "Cancelled"];
 const priorities = ["High", "Normal", "Low"];
 const byAttention = (a: Work, b: Work) =>
@@ -39,8 +49,7 @@ function Progress({ tasks }: { tasks: Work[] }) {
 
 function TaskRow({ item, objective, data }: { item: Work; objective?: Work; data: Workspace }) {
   const pin = objective && linked(objective, item.id);
-  const waiting = item.dependsOn.filter((id) =>
-    data.tasks.find((t) => t.id === id)?.status !== "Done");
+  const waiting = waitingFor(item, data.tasks);
   const uses = data.objectives.filter((o) => linked(o, item.id)).length;
   return (
     <a className="work-row" href={taskPath(item.id, objective)}>
@@ -77,7 +86,7 @@ function WorkList({ data, backlog }: { data: Workspace; backlog: boolean }) {
     (!team || item.team === team) &&
     (!priority || item.priority === priority) &&
     (!owner || (item.owner || "Unassigned") === owner) &&
-    (!status || (status === "Active" ? !closed(item) : item.status === status)) &&
+    (!status || hasStatus(item, status, data.tasks)) &&
     (backlog && search.startsWith("class:")
       ? item.refs.some((ref) => ref.toLowerCase() === search)
       : [item.title, item.id, ...item.refs].join(" ").toLowerCase().includes(search)));
@@ -100,6 +109,7 @@ function WorkList({ data, backlog }: { data: Workspace; backlog: boolean }) {
           <option value="">All statuses</option>
           <option value="Active">Active</option>
           {statuses.map((value) => <option key={value}>{value}</option>)}
+          {backlog && starts.map((value) => <option key={value}>{value}</option>)}
         </select>
       </div>
       {!shown.length ? (
@@ -351,7 +361,7 @@ export function TaskPanel({ close }: { close: () => void }) {
           </div>,
         ])}
       </div>
-      <a className="task-expand" href={tasks ? "#tasks/backlog" : "#tasks"}>
+      <a className="task-expand" href={tasks ? "#tasks/backlog" : "#tasks/objectives"}>
         Open {tasks ? "backlog" : "objectives"} <ArrowUpRight />
       </a>
       {editor && data && <WorkEditor edit={editor} data={data} close={() => edit(undefined)}
@@ -376,7 +386,11 @@ export function Tasks({ hash, expand, chatToggle, report, resume }: {
   useEffect(() => edit(undefined), [hash]);
   // The chat beside this page needs the open item.
   useEffect(() => { if (data) report(data); }, [data]);
-  const { backlog, objective, task, missing } = openWork(hash, data);
+  const { overview, backlog, objective, task, missing } = openWork(hash, data);
+  function showTasks(status: string) {
+    history.pushState({ workFilters: { status } }, "", "#tasks/backlog");
+    dispatchEvent(new HashChangeEvent("hashchange"));
+  }
   function openSaved(work: Workspace, id: string) {
     saved(work);
     if (editor && !editor.item) {
@@ -389,7 +403,7 @@ export function Tasks({ hash, expand, chatToggle, report, resume }: {
         <button aria-label="Toggle navigation" onClick={expand}><PanelLeft /></button>
         <div className="trail">
           <span>Enterprise Explorer</span><ChevronRight /><a href="#tasks">Tasks</a>
-          {backlog && <><ChevronRight /><a href="#tasks/backlog">Backlog</a></>}
+          {!overview && <><ChevronRight />{backlog ? <a href="#tasks/backlog">Backlog</a> : <a href="#tasks/objectives">Objectives</a>}</>}
           {objective && <><ChevronRight /><a href={workPath(objective.id)}>{objective.id}</a></>}
           {task && <><ChevronRight /><strong>{task.id}</strong></>}
         </div>
@@ -405,13 +419,15 @@ export function Tasks({ hash, expand, chatToggle, report, resume }: {
         </div>
       </div>
       <Perspectives>
-        <a href="#tasks" aria-current={!backlog ? "page" : undefined}>Objectives</a>
+        <a href="#tasks" aria-current={overview ? "page" : undefined}>Overview</a>
+        <a href="#tasks/objectives" aria-current={!overview && !backlog ? "page" : undefined}>Objectives</a>
         <a href="#tasks/backlog" aria-current={backlog ? "page" : undefined}>Backlog</a>
       </Perspectives>
       <div className="work-view" key={hash}>
         {error && <p role="alert">{error}</p>}
         {!data ? !error && <p>Loading tasks…</p> : missing ? <p>This work item or link is unavailable.</p>
           : objective || task ? <WorkDetail data={data} objective={objective} task={task} edit={edit} resume={resume} />
+          : overview ? <Overview work={data} filter={showTasks} />
           : <WorkList data={data} backlog={backlog} />}
       </div>
       {editor && data && <WorkEditor edit={editor} data={data} close={() => edit(undefined)} saved={openSaved} />}

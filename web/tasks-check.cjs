@@ -52,7 +52,7 @@ async function verify() {
 
     await page.goto(base + "/");
     await page.locator('.rail a[href="#tasks"]').press("Enter");
-    await expect(tab("Objectives")).toHaveAttribute("aria-current", "page");
+    await expect(tab("Overview")).toHaveAttribute("aria-current", "page");
     const id = await create("task", task, async () => {
       await field("Status").selectOption("Done");
       await field("Owner").fill("Discovery");

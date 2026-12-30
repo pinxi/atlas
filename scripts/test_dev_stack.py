@@ -57,6 +57,13 @@ class StackTests(unittest.TestCase):
         self.assertEqual((codex["requests"], codex["inputTokens"], codex["outputTokens"]), (1, 100, 9))
         self.assertEqual((codex["toolCalls"], codex["toolFailures"], codex["costUsd"]), (1, 1, None))
 
+    def test_repeated_delivery_counts_once(self):
+        sent = [event(event__name="api_request", session__id="c", event__timestamp=f"2030-01-01T00:00:1{n}Z", input_tokens=5)
+                for n in range(2)]
+        self.write(*sent, sent[0])
+        row = dev_stack.sessions()["claude/c"]
+        self.assertEqual((row["requests"], row["inputTokens"]), (2, 10))
+
     def test_queries_and_declared_work_without_telemetry_stay_unknown(self):
         os.environ["CLAUDE_CODE_SESSION_ID"] = "abc"
         self.assertTrue(dev_stack.record("work", work="T-1@2", role="atlas_engineer"))
@@ -77,6 +84,14 @@ class StackTests(unittest.TestCase):
             with patch("sys.argv", ["x", "recall", "launcher"]), self.assertRaises(SystemExit):
                 dev_stack.main()
         self.assertEqual(dev_stack.sessions(), {})
+
+    def test_limits_enter_the_graph(self):
+        row = dict(name="7-day", usedPercent=5, resetsAt=None)
+        (self.home / "limits.json").write_text(json.dumps({"codex": {"readAt": "2030-01-01T00:00:00+00:00", "windows": [row]}}))
+        nodes, _, _ = dev_stack.evidence(copy.deepcopy(WORK))
+        self.assertEqual(nodes["Limit:codex/7-day"], dict(
+            id="Limit:codex/7-day", name="codex/7-day", client="codex", window="7-day", order=0,
+            usedPercent=5, resetsAt=None, readAt="2030-01-01T00:00:00+00:00"))
 
     def test_nested_clients_are_not_guessed(self):
         os.environ.update(CLAUDE_CODE_SESSION_ID="abc", CODEX_THREAD_ID="def")

@@ -1,0 +1,159 @@
+"""One Argo CD Application per worktree. Invoke through scripts/atlas-k8s preview."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+import uuid
+
+
+CLUSTER = "atlas-pilot"
+SERVER = "https://kubernetes.default.svc"
+OWNER = "atlas.local/preview"
+
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def name_for(root):
+    return "atlas-preview-" + hashlib.sha256(os.fsencode(root.resolve())).hexdigest()[:12]
+
+
+def build(component, root):
+    context = root.resolve() / component
+    if not (context / "Dockerfile").is_file():
+        raise SystemExit(f"Expected {component}/Dockerfile under {root}")
+    # Tag the build result, so uncommitted edits and base image changes are included.
+    temp = f"atlas-{component}:build-{uuid.uuid4().hex}"
+    output("docker", "build", "--provenance=false", "--quiet", "-t", temp, context)
+    try:
+        image = output("docker", "image", "inspect", "--format", "{{.Id}}", temp)
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+            raise SystemExit(f"No Docker image ID for {component}")
+        tag = f"atlas-{component}:{image[7:]}"
+        output("docker", "tag", temp, tag)
+        return tag
+    finally:
+        output("docker", "image", "rm", temp)
+
+
+def load_images(images):
+    subprocess.run(["kind", "load", "docker-image", "--name", CLUSTER, *images],
+                   check=True)
+
+
+def objects(name, url, revision, images):
+    target = {"server": SERVER, "namespace": name}
+    metadata = {"name": name, "labels": {OWNER: name}}
+    argo = dict(apiVersion="argoproj.io/v1alpha1", metadata=dict(metadata, namespace="argocd"))
+    return [
+        dict(apiVersion="v1", kind="Namespace", metadata=metadata),
+        dict(argo, kind="AppProject", spec={
+            "sourceRepos": [url],
+            "destinations": [target],
+            "namespaceResourceWhitelist": [{"group": "", "kind": "Service"},
+                                           {"group": "apps", "kind": "Deployment"}],
+        }),
+        dict(argo, kind="Application", spec={
+            "project": name, "destination": target,
+            "source": {"repoURL": url, "targetRevision": revision, "path": ".",
+                       "kustomize": {"images": images}},
+            "syncPolicy": {"automated": {"prune": True, "selfHeal": True}},
+        }),
+    ]
+
+
+def owned(kind, name):
+    scope = [] if kind == "Namespace" else ["-n", "argocd"]
+    raw = output("kubectl", *scope, "get", kind, name, "--ignore-not-found", "-o", "json")
+    if not raw:
+        return None
+    obj = json.loads(raw)
+    if obj["metadata"].get("labels", {}).get(OWNER) != name:
+        raise SystemExit(f"Refusing unrelated {kind} {name}")
+    if kind == "Application" and (obj["spec"]["project"] != name or
+                                  obj["spec"]["destination"] != dict(server=SERVER, namespace=name)):
+        raise SystemExit(f"Unexpected Application destination or project for {name}")
+    return obj
+
+
+def ready(name, state, revision, images):
+    sync = state.get("sync", {})
+    if (sync.get("revision") != revision or sync.get("status") != "Synced"
+            or state.get("health", {}).get("status") != "Healthy"):
+        return False
+    # Argo may still report a prior Healthy result when only image overrides changed.
+    pods = json.loads(output("kubectl", "-n", name, "get", "pods",
+                             "-l", "app in (web,api)", "-o", "json"))["items"]
+    running = [pod["spec"]["containers"][0]["image"] for pod in pods
+               if not pod["metadata"].get("deletionTimestamp")
+               and any(c.get("ready") for c in pod["status"].get("containerStatuses", []))]
+    return sorted(running) == sorted(images)
+
+
+def up(args, name):
+    url, revision = os.environ["ATLAS_GIT_URL"], os.environ["ATLAS_GIT_REV"]
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        raise SystemExit("Expected an immutable preview Git revision")
+    for kind in ("Namespace", "AppProject", "Application"):
+        owned(kind, name)
+    images = [build("web", args.ui or args.worktree), build("api", args.api or args.worktree)]
+    load_images(images)
+    for obj in objects(name, url, revision, images):
+        subprocess.run(["kubectl", "apply", "-f", "-"], text=True, input=json.dumps(obj), check=True)
+    for _ in range(120):
+        if ready(name, owned("Application", name).get("status", {}), revision, images):
+            return
+        time.sleep(2)
+    raise SystemExit(f"Preview did not become healthy. Inspect kubectl -n argocd describe application {name}")
+
+
+def status(name, app):
+    state = app.get("status", {})
+    sync = state.get("sync", {})
+    print(name, sync.get("status"), state.get("health", {}).get("status"), sync.get("revision"))
+    print(f"Loopback via preview open → web.{name}:80 → api.{name}:8000")
+    print(f"Disposable stores: db.{name}:5432, graph.{name}:7687")
+    subprocess.run(["kubectl", "-n", name, "get", "pods", "-o",
+                    "custom-columns=POD:.metadata.name,READY:.status.containerStatuses[*].ready,"
+                    "IMAGE:.spec.containers[*].image,ID:.status.containerStatuses[*].imageID"], check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for command in ("up", "status", "open"):
+        sub = commands.add_parser(command)
+        sub.add_argument("--worktree", type=Path, default=Path.cwd())
+        if command == "up":
+            sub.add_argument("--ui", type=Path)
+            sub.add_argument("--api", type=Path)
+        if command == "open":
+            sub.add_argument("--port", type=int, default=0)
+    args = parser.parse_args()
+    if (os.environ.get("ATLAS_CLUSTER") != CLUSTER or not os.environ.get("KUBECONFIG")
+            or output("kubectl", "config", "current-context") != f"kind-{CLUSTER}"):
+        parser.error("Run through scripts/atlas-k8s preview on the isolated pilot")
+    name = name_for(args.worktree)
+    if args.command == "up":
+        up(args, name)
+    app = owned("Application", name)
+    if not app or not owned("Namespace", name):
+        parser.error(f"No preview for {args.worktree}")
+    if args.command == "open":
+        if not 0 <= args.port <= 65535:
+            parser.error("Choose a local port from 0 through 65535")
+        os.execlp("kubectl", "kubectl", "-n", name, "port-forward", "--address", "127.0.0.1",
+                  "service/web", f"{args.port or ''}:80")
+    else:
+        status(name, app)
+
+
+if __name__ == "__main__":
+    main()

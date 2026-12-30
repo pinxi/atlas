@@ -84,6 +84,8 @@ function Explorer() {
   const scope = title === "Contracts" || title === "Blueprints" ? key + "/" + revision : key;
   const opened = root === "#tasks" ? openWork(hash, work) : undefined;
   const item = opened && !opened.missing ? opened.task || opened.objective : undefined;
+  // Each objective has its own notes, so a task has a separate chat under each one.
+  const itemChat = item && (opened?.task && opened.objective ? opened.objective.id + "/" + item.id : item.id);
   const open = inspecting && !tasksOpen && !chatOpen;
   const show = (visible: boolean) => {
     if (visible) {
@@ -256,6 +258,8 @@ function Explorer() {
       }}
       onClick={(e) => {
         if (small() && (e.target as Element).closest("a")) show(false);
+        // A link to the page under the overlay changes no address, so close the chat to show it.
+        if (chatOpen && compact && (e.target as Element).closest(".chat a")?.getAttribute("href") === location.hash) toggleChat(false);
         if (innerWidth <= 1130 && (e.target as Element).closest(".rail a"))
           expand(false);
       }}
@@ -332,7 +336,7 @@ function Explorer() {
         {root === "#tasks" ? (
           <Tasks hash={hash} expand={controls.expand} chatToggle={chatToggle} report={setWork}
             resume={(item, run) => {
-              continueChat(item.id, run);
+              continueChat(itemChat || item.id, run);
               toggleChat(true);
             }} />
         ) : root === "#data" ? (
@@ -487,7 +491,7 @@ function Explorer() {
         <>
           {compact && <button className="task-shade" aria-label="Dismiss chat"
             tabIndex={-1} onClick={() => toggleChat(false)} />}
-          <ChatPanel scope={item ? item.id : Object.hasOwn(items, scope) ? scope : undefined} item={item} work={work}
+          <ChatPanel scope={itemChat ? itemChat : Object.hasOwn(items, scope) ? scope : undefined} item={item} work={work}
             hint={root === "#tasks" ? "Open a task or objective to ask about it."
               : "Open a record, such as a platform or application, to ask about it."}
             close={() => toggleChat(false)} />

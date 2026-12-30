@@ -9,6 +9,7 @@ PostgreSQL stores current items and append-only activity separately from the arc
 1. Read `GET /api/work` to find existing tasks before creating work. The response has `objectives`, `tasks` and `activity` arrays. Activity is newest first. Each entry contains the request labels, UTC `at` and a complete saved `item` snapshot.
 2. Create the requested objective with its acceptance criteria. Reuse or add tasks. A task without an objective is a backlog item. Record a confirmed product gap as a Development task. A gap does not authorize implementation.
 3. At handoffs save the owner, findings, evidence references, blockers and next action. Record review outcomes and any provider substitutions. Leave unknown settings blank.
+   When work cannot continue until the user decides, approves or does something, add the reference `needs:user` and state one question in the blocker, or in the next action if other work continues. Remove the reference once the user answers. Do not use it for other blockers, later approvals or ideas.
 4. On resume, `GET /api/work?id=OBJ-2` returns that objective, its current linked tasks, their transitive prerequisites and all corresponding activity. `?id=T-1` starts from a task. Neither query follows links back to other objectives. This filter does not enforce access control.
 5. For counts, progress and items marked `needs:user`, read `GET /api/work/summary`. The [measures](DASHBOARD_MEASURES.md#read-the-summary) define each value.
 6. Compare each linked snapshot with current evidence. Recheck changed sources, revisions or environments. Before closing, the orchestrator verifies each criterion and records the appropriate independent review. The API checks that criteria and evidence are present. It cannot judge their adequacy.
@@ -109,6 +110,8 @@ The estimate keeps revision 2 even when another objective uses a later correctio
 | `dependsOn` | Tasks only. Distinct existing task IDs without cycles. Direct prerequisites must be Done when saving a Done task. |
 | `links` | Objectives only. One entry per linked task with `taskId` and numeric `version`. |
 | Optional request labels outside `item` | `summary`, `requestedProvider`, `requestedModel`, `requestedEffort`, observed `provider`, `model`, `effort`, and `runId` naming an existing [run](#agent-runs) |
+
+In `evidence`, start a line with `Decision:` or `Open question:` (an optional `- ` before it) to share it with [chats on the same objective](CHAT_HELPER.md#shared-notes). Only that line counts, so keep a decision on one line. Quoted lines starting with `>`, such as saved chat answers, are never shared as decisions. Chats read each task at the version its objective pins, so a correction reaches them once the objective links the new version. Replace a wrong decision line instead of adding a second one.
 
 Each accepted edit atomically saves a new version and one activity entry. On an uncertain response, look up the request ID in activity or replay the identical request. A replay returns the latest workspace without another edit. Errors have an `error` string. HTTP 400 indicates invalid input, 404 an unknown item, 409 a stale version or a request ID reused for a different change, and 503 unavailable storage. On conflict, reread the item, reconcile edits and use a new request ID. Never overwrite fresh work by blindly advancing `expected`.
 

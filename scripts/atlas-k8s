@@ -1,0 +1,183 @@
+"""Operate only the disposable Atlas cluster on local Docker Desktop."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+BOOT = Path(__file__).resolve().parents[1] / "dev/k8s/bootstrap"
+STATE = Path.home() / ".atlas-dev/k8s"
+NAME = "atlas-pilot"
+NODE = "kindest/node:v1.34.3@sha256:08497ee19eace7b4b5348db5c6a1591d7752b164530a36f855cb0f2bdcbadd48"
+ARGO = "v3.6.7"
+CHECKSUM = "4ef58c3726ada9932de025ac6891cf473e2aefacfbf4d70b63a44f287947094f"
+GIT = "http://atlas-git.argocd.svc.cluster.local/cgi-bin/git/"
+CONFIG = STATE / "kubeconfig"
+OWNER = STATE / "node"
+
+
+def run(*args, data=None, read=False):
+    result = subprocess.run(args, input=data, text=True, check=True,
+                            stdout=subprocess.PIPE if read else None)
+    if read:
+        return result.stdout.strip()
+
+
+def local():
+    if any(os.getenv(key) for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "BUILDX_BUILDER")):
+        sys.exit("Unset Docker overrides to use the local desktop-linux context")
+    if run("docker", "context", "show", read=True) != "desktop-linux":
+        sys.exit("Require Docker Desktop desktop-linux")
+    endpoint = run("docker", "context", "inspect", "desktop-linux", "--format",
+                   "{{.Endpoints.docker.Host}}", read=True)
+    if endpoint != f"unix://{Path.home()}/.docker/run/docker.sock":
+        sys.exit("Unexpected Docker Desktop socket")
+    os.environ.update(KUBECONFIG=str(CONFIG), KIND_EXPERIMENTAL_PROVIDER="docker",
+                      ATLAS_CLUSTER=NAME, GIT_CONFIG_COUNT="0")
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"):
+        os.environ.pop(key, None)
+
+
+def node():
+    return run("docker", "inspect", "--format", "{{.Id}}", NAME+"-control-plane", read=True)
+
+
+def cluster(create):
+    if NAME not in run("kind", "get", "clusters", read=True).splitlines():
+        if not create:
+            sys.exit("Run just k8s up first")
+        if CONFIG.is_symlink() or (CONFIG.exists() and run(
+                "kubectl", "config", "get-contexts", "-o", "name", read=True)):
+            sys.exit("Unexpected existing pilot kubeconfig")
+        (STATE / "repos").mkdir(parents=True, exist_ok=True)
+        spec = {"kind": "Cluster", "apiVersion": "kind.x-k8s.io/v1alpha4",
+                "nodes": [{"role": "control-plane", "extraMounts": [
+                    {"hostPath": str(STATE / "repos"), "containerPath": "/atlas-repos",
+                     "readOnly": True}]}]}
+        run("kind", "create", "cluster", "--name", NAME, "--image", NODE,
+            "--config", "-", "--kubeconfig", str(CONFIG), "--wait", "120s", data=json.dumps(spec))
+        OWNER.write_text(node())
+    if not OWNER.exists() or OWNER.read_text() != node():
+        sys.exit("Refusing an unowned kind cluster")
+    expected = run("kind", "get", "kubeconfig", "--name", NAME, read=True)
+    if CONFIG.read_text().strip() != expected or "server: https://127.0.0.1:" not in expected:
+        sys.exit("Unexpected pilot kubeconfig or endpoint")
+
+
+def k(*args, **kwargs):
+    return run("kubectl", "-n", "argocd", *args, **kwargs)
+
+
+def snapshot(probe=False):
+    with (STATE / "snapshot.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return publish(probe)
+
+
+def publish(probe):
+    # Publish template YAML only. Keep old snapshots reachable for other worktrees.
+    source = BOOT if probe else BOOT.parent / "preview"
+    repo = STATE / "repos" / ("probe.git" if probe else "preview.git")
+    files = [BOOT / "probe.yaml"] if probe else sorted(source.glob("*.yaml"))
+    if not files or any(f.is_symlink() or not f.is_file() for f in files):
+        sys.exit("Missing or unsafe template files")
+    if not repo.exists():
+        run("git", "init", "--bare", "-q", "-b", "main", repo)
+
+    def git(*args):
+        return run("git", f"--git-dir={repo}", f"--work-tree={source}", *args, read=True)
+
+    git("read-tree", "--empty")
+    git("add", "-f", "--", *files)
+    tree = git("write-tree")
+    ref = "refs/heads/snapshot-" + tree
+    rev = git("for-each-ref", "--format=%(objectname)", ref)
+    if not rev:
+        rev = git("-c", "user.name=Atlas", "-c", "user.email=pilot@localhost",
+                  "-c", "commit.gpgSign=false", "commit-tree", tree, "-m", "Local template")
+        git("update-ref", ref, rev)
+    git("update-ref", "refs/heads/main", rev)
+    return rev
+
+
+def install():
+    path = STATE / f"argo-{ARGO}.yaml"
+    if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != CHECKSUM:
+        run("curl", "-fsSL", "-o", path,
+            f"https://raw.githubusercontent.com/argoproj/argo-cd/{ARGO}/manifests/core-install.yaml")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != CHECKSUM:
+        sys.exit("Argo CD manifest checksum mismatch")
+    image = "atlas-pilot-git:" + hashlib.sha256((BOOT / "Dockerfile").read_bytes()).hexdigest()[:16]
+    run("docker", "build", "--provenance=false", "-q", "-t", image, BOOT)
+    run("kind", "load", "docker-image", "--name", NAME, image)
+    if not k("get", "ns", "argocd", "--ignore-not-found", "-o", "name", read=True):
+        k("create", "namespace", "argocd")
+    k("apply", "--server-side", "-f", path)
+    k("apply", "-f", "-", data=(BOOT / "git.yaml").read_text().replace("atlas-pilot-git:1", image))
+    for resource in ("deployment/atlas-git", "deployment/argocd-repo-server",
+                     "statefulset/argocd-application-controller"):
+        k("rollout", "status", resource, "--timeout=180s")
+    rev = snapshot(True)
+    target = {"server": "https://kubernetes.default.svc", "namespace": "default"}
+    project = {"apiVersion": "argoproj.io/v1alpha1", "kind": "AppProject",
+               "metadata": {"name": "atlas-probe"},
+               "spec": {"sourceRepos": [GIT+"probe.git"], "destinations": [target],
+                        "namespaceResourceWhitelist": [{"group": "", "kind": "ConfigMap"}]}}
+    k("apply", "-f", "-", data=json.dumps(project))
+    app = {"apiVersion": "argoproj.io/v1alpha1", "kind": "Application",
+           "metadata": {"name": "atlas-probe"},
+           "spec": {"project": "atlas-probe", "source": {"repoURL": GIT+"probe.git",
+                    "targetRevision": rev, "path": "."},
+                    "destination": target,
+                    "syncPolicy": {"automated": {"selfHeal": True}}}}
+    k("apply", "-f", "-", data=json.dumps(app))
+    check_probe()
+
+
+def check_probe():
+    for _ in range(60):
+        state = run("kubectl", "-n", "default", "get", "cm", "atlas-probe", "--ignore-not-found",
+                    "-o", "jsonpath={.data.state}", read=True)
+        if state == "desired" and k("get", "application", "atlas-probe", "-o",
+                                    "jsonpath={.status.sync.status}", read=True) == "Synced":
+            print("Atlas probe reconciled")
+            return
+        time.sleep(2)
+    k("get", "application", "atlas-probe", "-o", "jsonpath={.status.conditions}")
+    sys.exit("Argo CD probe failed")
+
+
+def main(command="", *args):
+    if args and command != "preview":
+        sys.exit("Unexpected arguments")
+    local()
+    cluster(command == "up")
+    if command == "up":
+        install()
+    elif command == "status":
+        k("get", "pods,applications")
+    elif command == "check":
+        check_probe()
+        run("kubectl", "-n", "default", "patch", "cm", "atlas-probe", "-p", '{"data":{"state":"drift"}}')
+        check_probe()
+    elif command == "snapshot":
+        print(snapshot())
+    elif command == "preview":
+        if args and args[0] == "up":
+            os.environ.update(ATLAS_GIT_URL=GIT+"preview.git", ATLAS_GIT_REV=snapshot())
+        os.execv(sys.executable, [sys.executable, str(Path(__file__).with_name("atlas_preview.py")), *args])
+    elif command == "down":
+        run("kind", "delete", "cluster", "--name", NAME, "--kubeconfig", CONFIG)
+        OWNER.unlink()
+    else:
+        sys.exit("Use up, status, check, snapshot, preview or down")
+
+
+if __name__ == "__main__":
+    try:
+        main(*sys.argv[1:])
+    except subprocess.CalledProcessError as exc:
+        sys.exit(str(exc))

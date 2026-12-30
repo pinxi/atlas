@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: atlas-git
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: atlas-git}
+  template:
+    metadata:
+      labels: {app: atlas-git}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: git
+          image: atlas-pilot-git:1
+          imagePullPolicy: Never
+          volumeMounts:
+            - {name: repos, mountPath: /repos, readOnly: true}
+      volumes:
+        - name: repos
+          hostPath: {path: /atlas-repos, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: atlas-git
+spec:
+  selector: {app: atlas-git}
+  ports:
+    - {port: 80, targetPort: 8080}
