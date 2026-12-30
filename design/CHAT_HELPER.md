@@ -43,6 +43,13 @@ catalog or a saved `T-n` or `OBJ-n`. `objective` goes with a `T-n` and must link
 403, 404, 409 (chat busy or client unavailable), 411, 413, 415, 429 (two runs active), 500 (end not
 confirmed), 502 (Atlas unavailable or did not record the run) or 503.
 
+`mode` names the conversation's kind: `atlas` for a catalog `scope`, `developer` for a saved `T-n` or
+`OBJ-n`, or `change` (see [Code changes](#code-changes)). It is inferred from `scope` when left out, for
+an older page. If sent, it must match what `scope` implies, or the request is refused (400). A `chatId`
+keeps the mode of its first accepted request: a later request on the same `chatId` with a different
+mode is refused (409) instead of silently switching, so one conversation's history, notes and tools
+never carry into the other kind. Start a new `chatId` to change mode.
+
 | Event `type` | Fields |
 |---|---|
 | `run` | `id, version, parentRunId, continuesRunId, client, agent, workedOn, status, startedAt, endedAt, model, requestedModel, requestedEffort, result`, `resumed` once known, and on the chat's own run `canCreateWork`. Sent again on each change. Replace by `id` |
