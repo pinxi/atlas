@@ -10,6 +10,7 @@ import { WorkEditor, type Edit } from "./WorkEditor";
 import { Overview } from "./Overview";
 import { Runs, type SavedRun } from "./Runs";
 import { openWork, readWork, statuses, workPath, workSaved, type Work, type Workspace } from "./work";
+import { RecordedWorkspace, WorkspaceSummary, workspaceRef } from "./RecordedWorkspace";
 import "./tasks.css";
 
 const taskPath = (id: string, objective?: Work) =>
@@ -57,6 +58,7 @@ function TaskRow({ item, objective, data }: { item: Work; objective?: Work; data
         <small>{item.id} · {item.team} · {pin ? "Evidence v" + pin.version
           : uses ? uses + (uses === 1 ? " objective" : " objectives") : "Standalone"}</small>
         <strong>{item.title}</strong>
+        <WorkspaceSummary refs={item.refs} />
         {waiting.length > 0 && <small>Waiting for {waiting.join(", ")}</small>}
         {item.blocker && <span className="work-warning"><AlertCircle />{item.blocker}</span>}
       </div>
@@ -224,6 +226,7 @@ function WorkDetail({ data, objective, task, edit, resume }: {
   resume: (item: Work, run: SavedRun) => void;
 }) {
   const item = task || objective!;
+  const refs = task ? item.refs.filter((key) => !workspaceRef(key)) : item.refs;
   const related = data.tasks.filter((t) =>
     task ? task.dependsOn.includes(t.id) : linked(item, t.id));
   return (
@@ -239,6 +242,7 @@ function WorkDetail({ data, objective, task, edit, resume }: {
         <div className="work-meta">
           <State item={item} />{item.team} · {item.owner || "Unassigned"} · {item.priority} priority
         </div>
+        {task && <RecordedWorkspace key={task.id} id={task.id} refs={task.refs} />}
         {item.description && <p>{item.description}</p>}
         {item.blocker && <p className="work-warning"><AlertCircle />{item.blocker}</p>}
         {item.nextAction && <p><strong>Next action</strong> · {item.nextAction}</p>}
@@ -246,9 +250,9 @@ function WorkDetail({ data, objective, task, edit, resume }: {
         <p>{item.criteria || "No criteria recorded"}</p>
         <h3>Current evidence</h3>
         <p>{item.evidence || "No evidence recorded"}</p>
-        {item.refs.length > 0 && <>
+        {refs.length > 0 && <>
           <h3>References</h3>
-          <div className="work-meta">{item.refs.map((key) => items[key]
+          <div className="work-meta">{refs.map((key) => items[key]
             ? <a key={key} href={entityPath(key)}>{nameOf(key)} <ArrowRight /></a>
             : <span key={key}>{key}</span>)}</div>
         </>}
@@ -357,6 +361,7 @@ export function TaskPanel({ close }: { close: () => void }) {
             </div>
             <a href={workPath(item.id)}>{item.title}</a>
             <small>{item.team} · {item.owner || "Unassigned"}</small>
+            {tasks && <WorkspaceSummary refs={item.refs} />}
             {item.blocker && <p className="work-warning"><AlertCircle />{item.blocker}</p>}
           </div>,
         ])}
