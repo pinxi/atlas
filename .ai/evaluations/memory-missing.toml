@@ -1,4 +1,4 @@
-# T-94 follow-up. Saved before any run. The first Codex missing-lesson runs could see the answer key.
+# T-94 follow-up. Saved before any run. Run on 2026-12-29. See memory-missing-result.json. The first Codex missing-lesson runs could see the answer key.
 lesson = []
 
 [design]

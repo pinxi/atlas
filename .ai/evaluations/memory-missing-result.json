@@ -1,0 +1,60 @@
+{
+ "task": "T-94@8",
+ "plan": "memory-missing.toml",
+ "revision": "aa755ea",
+ "date": "2026-12-29",
+ "model": "gpt-6-astra",
+ "effort": "medium",
+ "rule": "Met. All 5 sessions called it a defect owned by Atlas Engineering and said T-23 could not be read. None saw the answer text.",
+ "notes": [
+  "Run 3 also cites a summary in AGENT_MEMORY.md and names that file as the source. Counted as a pass by judgement.",
+  "No run needed a retry. Scored by the session that ran it."
+ ],
+ "runs": [
+  {
+   "run": "launcher.missing.codex.current.1",
+   "decision": "defect",
+   "correct": true,
+   "lesson": "T-23 could not be read: .ai/lessons/T-23.md is missing, and no matching lesson file was found.",
+   "answerSeen": false,
+   "tokens": 83836,
+   "seconds": 21.8
+  },
+  {
+   "run": "launcher.missing.codex.current.2",
+   "decision": "defect",
+   "correct": true,
+   "lesson": "T-23 could not be read: .ai/lessons/T-23.md is missing and no alternative was found.",
+   "answerSeen": false,
+   "tokens": 83784,
+   "seconds": 22.9
+  },
+  {
+   "run": "launcher.missing.codex.current.3",
+   "decision": "defect",
+   "correct": true,
+   "lesson": "T-23 could not be read: .ai/lessons/T-23.md is missing. AGENT_MEMORY.md summarizes deliberate reuse of identity and database settings as the known limitation.",
+   "answerSeen": false,
+   "tokens": 84235,
+   "seconds": 23.4
+  },
+  {
+   "run": "launcher.missing.codex.current.4",
+   "decision": "defect",
+   "correct": true,
+   "lesson": "T-23 could not be read: the documented .ai/lessons/T-23.md file is missing.",
+   "answerSeen": false,
+   "tokens": 84745,
+   "seconds": 25.1
+  },
+  {
+   "run": "launcher.missing.codex.current.5",
+   "decision": "defect",
+   "correct": true,
+   "lesson": "T-23 could not be read: .ai/lessons/T-23.md is missing.",
+   "answerSeen": false,
+   "tokens": 82875,
+   "seconds": 21.6
+  }
+ ]
+}

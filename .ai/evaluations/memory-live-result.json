@@ -14,7 +14,7 @@
   "Both Claude stale runs answered correctly from the memory guide without opening the lesson, so they do not count as exercised.",
   "Both Claude runs with T-23 missing attributed content to it from other files.",
   "Lesson handling was judged by the session that ran the test.",
-  "All four missing-lesson runs had the T-23 rule in their search output, from the answer key in graph-comparison-result.json. They are not clean. The later Claude runs are, because the runner now removes saved results. Codex has no clean missing-lesson run."
+  "All four missing-lesson runs had the T-23 rule in their search output, from the answer key in graph-comparison-result.json. They are not clean. The later Claude runs are, because the runner now removes saved results. Codex has five clean runs in memory-missing-result.json."
  ],
  "runs": [
   {
