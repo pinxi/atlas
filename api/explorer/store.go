@@ -9,8 +9,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-//go:embed schema.sql
-var schema string
+//go:embed catalog_schema.sql
+var catalogSchema string
+
+//go:embed build_schema.sql
+var buildSchema string
 
 //go:embed atlas.json
 var atlas []byte

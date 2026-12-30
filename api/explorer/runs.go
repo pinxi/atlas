@@ -270,7 +270,7 @@ func loadItemRuns(ctx context.Context, tx pgx.Tx, item string) (itemRuns, error)
 func (s *atlasStore) commitRun(ctx context.Context, req runRequest) (atlasRun, error) {
 	ctx, finish := startPhase(ctx, "run.transaction")
 	var run atlasRun
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.build, func(tx pgx.Tx) error {
 		var err error
 		run, err = saveRun(ctx, tx, req)
 		return err
@@ -291,7 +291,7 @@ func textError(err error) error {
 
 func (s *atlasStore) runSnapshot(ctx context.Context, read func(pgx.Tx) error) error {
 	ctx, finish := startPhase(ctx, "run.transaction")
-	err := pgx.BeginTxFunc(ctx, s.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, read)
+	err := pgx.BeginTxFunc(ctx, s.build, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, read)
 	finish(err)
 	return textError(err)
 }

@@ -43,18 +43,37 @@ func (api *atlasAPI) routes() http.Handler {
 	return mux
 }
 
+// envDefault returns the named environment variable, or fall back when unset
+// or empty, so tests and disposable stacks can point each pool at its own
+// target without changing the code.
+func envDefault(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return fallback
+}
+
 func main() {
 	ctx := context.Background()
-	db, err := pgxpool.New(ctx, "postgres://postgres:localdemo@db/postgres?sslmode=disable")
+	catalogDB, err := pgxpool.New(ctx, envDefault("ATLAS_DB_DSN", "postgres://postgres:localdemo@db/postgres?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("Atlas DB (catalog store) connection failed: ", err)
+	}
+	buildDB, err := pgxpool.New(ctx, envDefault("ATLAS_BUILD_DB_DSN", "postgres://postgres:localdemo@build_db/postgres?sslmode=disable"))
+	if err != nil {
+		log.Fatal("Atlas Build DB (work and run store) connection failed: ", err)
 	}
 	driver, err := neo4j.NewDriverWithContext("bolt://graph:7687", neo4j.NoAuth())
 	if err != nil {
 		log.Fatal(err)
 	}
-	if _, err = db.Exec(ctx, schema); err != nil {
-		log.Fatal(err)
+	// Each store's schema is applied only to its own pool. Neither ever
+	// falls back to the other's tables if its own setup or connection fails.
+	if _, err = catalogDB.Exec(ctx, catalogSchema); err != nil {
+		log.Fatal("Atlas DB (catalog store) schema setup failed: ", err)
+	}
+	if _, err = buildDB.Exec(ctx, buildSchema); err != nil {
+		log.Fatal("Atlas Build DB (work and run store) schema setup failed: ", err)
 	}
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) { log.Print("OpenTelemetry export or processing failed") }))
 	signals, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
@@ -63,7 +82,7 @@ func main() {
 	if err != nil {
 		log.Print("OpenTelemetry initialization failed, continuing without export")
 	}
-	api := &atlasAPI{store: atlasStore{db: db, graph: driver}}
+	api := &atlasAPI{store: atlasStore{db: catalogDB, build: buildDB, graph: driver}}
 	if url := os.Getenv("ATLAS_DEV_GRAPH"); url != "" {
 		// Connects on first use, so Atlas starts and serves without it.
 		if api.development, err = neo4j.NewDriverWithContext(url, neo4j.NoAuth()); err != nil {

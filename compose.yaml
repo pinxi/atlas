@@ -7,6 +7,7 @@ services:
       ATLAS_DEV_GRAPH: ${ATLAS_DEV_GRAPH:-}
     depends_on:
       db: {condition: service_healthy}
+      build_db: {condition: service_healthy}
       graph: {condition: service_started}
     healthcheck:
       test: ["CMD-SHELL","wget -qO- http://127.0.0.1:8000/api/health"]
@@ -39,10 +40,23 @@ services:
       timeout: 4s
       retries: 30
   db:
+    # Atlas DB: the catalog journal only (atlas_decisions). Its own lifecycle
+    # and volume, independent of Atlas Build DB.
     image: postgres:16.6-bookworm
     environment:
       POSTGRES_PASSWORD: localdemo
     volumes: [architecture_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","postgres"]
+      interval: 3s
+      retries: 30
+  build_db:
+    # Atlas Build DB: work, work activity, runs and run activity and their
+    # sequences. Its own lifecycle and volume, independent of Atlas DB.
+    image: postgres:16.6-bookworm
+    environment:
+      POSTGRES_PASSWORD: localdemo
+    volumes: [build_db_data:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD","pg_isready","-U","postgres"]
       interval: 3s
@@ -55,6 +69,7 @@ services:
 volumes:
   packages:
   architecture_data:
+  build_db_data:
   architecture_graph:
   modules:
   build:

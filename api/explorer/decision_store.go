@@ -9,8 +9,13 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
+// db is the Atlas DB pool, scoped to the catalog journal (atlas_decisions)
+// only. build is the Atlas Build DB pool, scoped to work, work activity,
+// runs and run activity. Neither pool's tables are ever queried through the
+// other's pool; there is no fallback from one store to the other.
 type atlasStore struct {
 	db           *pgxpool.Pool
+	build        *pgxpool.Pool
 	graph        neo4j.DriverWithContext
 	decisionLock sync.Mutex
 }

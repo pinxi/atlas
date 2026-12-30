@@ -277,7 +277,7 @@ func loadWork(ctx context.Context, tx pgx.Tx, id string) (workBoard, error) {
 
 func (s *atlasStore) commitWork(ctx context.Context, req workRequest) error {
 	ctx, finish := startPhase(ctx, "work.transaction")
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return saveWork(ctx, tx, req) })
+	err := pgx.BeginFunc(ctx, s.build, func(tx pgx.Tx) error { return saveWork(ctx, tx, req) })
 	finish(err)
 	return textError(err)
 }
@@ -286,7 +286,7 @@ func (s *atlasStore) workSnapshot(ctx context.Context, id string) (workBoard, er
 	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	ctx, finish := startPhase(ctx, "work.transaction")
 	var board workBoard
-	err := pgx.BeginTxFunc(ctx, s.db, opts, func(tx pgx.Tx) error {
+	err := pgx.BeginTxFunc(ctx, s.build, opts, func(tx pgx.Tx) error {
 		var err error
 		board, err = loadWork(ctx, tx, id)
 		return err

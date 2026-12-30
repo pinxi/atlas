@@ -44,7 +44,7 @@ func isolatedDecisionAPI(t testing.TB) *atlasAPI {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { graph.Close(ctx) })
-	if _, err := pool.Exec(ctx, schema); err != nil {
+	if _, err := pool.Exec(ctx, catalogSchema); err != nil {
 		t.Fatal(err)
 	}
 	return &atlasAPI{store: atlasStore{db: pool, graph: graph}}

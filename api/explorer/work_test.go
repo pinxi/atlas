@@ -49,8 +49,9 @@ func TestWorkValidation(t *testing.T) {
 	}
 }
 
-// Use a private schema, even in the disposable stack. Multiple connections
-// let concurrent HTTP edits race without touching the running API's work.
+// Use a private schema, even in the disposable stack, on the Atlas Build DB
+// service that work.go and runs.go actually use. Multiple connections let
+// concurrent HTTP edits race without touching the running API's work.
 func isolatedWork(t *testing.T, ddl string) (*pgxpool.Pool, http.Handler) {
 	t.Helper()
 	if os.Getenv("ISOLATED_RECORD_TEST") != "1" {
@@ -58,7 +59,7 @@ func isolatedWork(t *testing.T, ddl string) (*pgxpool.Pool, http.Handler) {
 	}
 	ctx := context.Background()
 	namespace := fmt.Sprintf("work_test_%d", time.Now().UnixNano())
-	db, err := pgxpool.New(ctx, "postgres://postgres:localdemo@db/postgres?sslmode=disable&search_path="+namespace)
+	db, err := pgxpool.New(ctx, "postgres://postgres:localdemo@build_db/postgres?sslmode=disable&search_path="+namespace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,12 +71,12 @@ func isolatedWork(t *testing.T, ddl string) (*pgxpool.Pool, http.Handler) {
 	if _, err := db.Exec(ctx, ddl); err != nil {
 		t.Fatal(err)
 	}
-	api := &atlasAPI{store: atlasStore{db: db}}
+	api := &atlasAPI{store: atlasStore{build: db}}
 	return db, api.routes()
 }
 
 func TestWorkStorage(t *testing.T) {
-	db, handler := isolatedWork(t, schema)
+	db, handler := isolatedWork(t, buildSchema)
 	ctx := context.Background()
 	call := func(path string, body doc) *httptest.ResponseRecorder {
 		method := "GET"
@@ -162,8 +163,11 @@ func TestWorkStorage(t *testing.T) {
 	if saved := read(call("", retry), 200); saved.Tasks[0].Version != 4 || saved.Activity[0].RequestID != "interrupt" {
 		t.Fatal("retry failed after rollback")
 	}
-	var count int
-	if err := db.QueryRow(ctx, "SELECT COUNT(*) FROM atlas_decisions").Scan(&count); err != nil || count != 0 {
-		t.Fatalf("catalog journal should remain empty %v %d", err, count)
+	// The catalog journal (atlas_decisions) lives on the separate Atlas DB
+	// pool and service entirely; the build store never creates or sees it,
+	// so work writes structurally cannot reach it.
+	var catalogTable *string
+	if err := db.QueryRow(ctx, "SELECT to_regclass('atlas_decisions')::text").Scan(&catalogTable); err != nil || catalogTable != nil {
+		t.Fatalf("catalog table should not exist on the build store %v %v", err, catalogTable)
 	}
 }

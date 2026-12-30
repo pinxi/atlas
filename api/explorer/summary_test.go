@@ -84,8 +84,8 @@ func TestSessionSummary(t *testing.T) {
 }
 
 func TestWorkSummaryStorage(t *testing.T) {
-	pool, _ := isolatedWork(t, schema)
-	api := &atlasAPI{store: atlasStore{db: pool}}
+	pool, _ := isolatedWork(t, buildSchema)
+	api := &atlasAPI{store: atlasStore{build: pool}}
 	read := func(query string, status int) (workSummary, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()

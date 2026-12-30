@@ -1,14 +1,6 @@
--- Drafts retain the production architecture. Adoption records a complete
--- selection and its agreement atomically, without rewriting older revisions.
-CREATE TABLE IF NOT EXISTS atlas_decisions (
- body jsonb NOT NULL CHECK (jsonb_typeof(body->'current') = 'object'),
- sequence bigint GENERATED ALWAYS AS ((body->>'sequence')::bigint) STORED,
- recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
- PRIMARY KEY (sequence),
- CHECK (sequence > 0)
-);
-
--- Work has its own versions. A task update must never invalidate a Contract
+-- Atlas Build DB: work, work activity, runs and run activity live together
+-- here, in their own store separate from the Atlas DB catalog journal. Work
+-- has its own versions. A task update must never invalidate a Contract
 -- preview or write into the architecture journal.
 CREATE SEQUENCE IF NOT EXISTS atlas_work_number;
 CREATE TABLE IF NOT EXISTS atlas_work (
@@ -26,8 +18,8 @@ CREATE TABLE IF NOT EXISTS atlas_work_activity (
  UNIQUE (item_id, version)
 );
 
--- Agent runs share the work items' backup and reset. They never enter the
--- architecture journal or graph.
+-- Agent runs share the work items' backup and reset, staying in the same
+-- Atlas Build DB. They never enter the architecture journal or graph.
 CREATE SEQUENCE IF NOT EXISTS atlas_run_number;
 CREATE TABLE IF NOT EXISTS atlas_runs (
  id text GENERATED ALWAYS AS (body->>'id') STORED PRIMARY KEY,

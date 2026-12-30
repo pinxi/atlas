@@ -164,7 +164,7 @@ e2e:
     disposable_stack explorer-test
     # The storage test projects its own journal. Run it before the API starts
     # projecting the seeded one into the same graph.
-    docker compose up -d --wait db graph
+    docker compose up -d --wait db build_db graph
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test -count=1 ./explorer -run '^(TestDecision(Storage|HTTPRegression|ConcurrentRelease)|TestTelemetry(CollectorOutage|DecisionCommit))$'
     just up
     # The concurrency test promotes a partial Contract. Run it after the browser
@@ -180,7 +180,7 @@ test-storage:
     set -eu
     . scripts/disposable_stack.sh
     disposable_stack storage-test
-    docker compose up -d --wait db graph
+    docker compose up -d --wait db build_db graph
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test -count=1 ./explorer
 
 benchmark-api:
@@ -188,7 +188,7 @@ benchmark-api:
     set -eu
     . scripts/disposable_stack.sh
     disposable_stack atlas-benchmark
-    docker compose up -d --wait db graph
+    docker compose up -d --wait db build_db graph
     docker compose run --rm -T tools go test ./explorer -run '^$' -bench '^BenchmarkDecision$' -benchmem -count=3
     docker compose run --rm -T -e ISOLATED_RECORD_TEST=1 tools go test ./explorer -run '^TestDecisionHTTPRegression$' -bench '^BenchmarkExplorerHTTP$' -benchtime=80x -count=1 -v
 

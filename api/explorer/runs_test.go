@@ -76,7 +76,7 @@ func TestRunValidation(t *testing.T) {
 }
 
 func TestRunStorage(t *testing.T) {
-	db, handler := isolatedWork(t, schema)
+	db, handler := isolatedWork(t, buildSchema)
 	ctx := context.Background()
 	call := func(path string, body doc) *httptest.ResponseRecorder {
 		method := "GET"
@@ -211,15 +211,18 @@ func TestRunStorage(t *testing.T) {
 	if saved := save("interrupt", 1, doc{"id": next.ID, "agent": "atlas_modeler"}); saved.Version != 2 {
 		t.Fatalf("retry after rollback %+v", saved)
 	}
-	var journal int
-	if err := db.QueryRow(ctx, "SELECT COUNT(*) FROM atlas_decisions").Scan(&journal); err != nil || journal != 0 {
-		t.Fatalf("catalog journal should remain empty %v %d", err, journal)
+	// The catalog journal (atlas_decisions) lives on the separate Atlas DB
+	// pool and service entirely; the build store never creates or sees it,
+	// so run writes structurally cannot reach it.
+	var catalogTable *string
+	if err := db.QueryRow(ctx, "SELECT to_regclass('atlas_decisions')::text").Scan(&catalogTable); err != nil || catalogTable != nil {
+		t.Fatalf("catalog table should not exist on the build store %v %v", err, catalogTable)
 	}
 }
 
 // Work saved before runs existed must survive the schema change and replay.
 func TestRunUpgrade(t *testing.T) {
-	before, _, found := strings.Cut(schema, "-- Agent runs")
+	before, _, found := strings.Cut(buildSchema, "-- Agent runs")
 	if !found {
 		t.Fatal("cannot separate the earlier schema")
 	}
@@ -235,7 +238,7 @@ func TestRunUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 { // every API start applies the schema
-		if _, err := db.Exec(ctx, schema); err != nil {
+		if _, err := db.Exec(ctx, buildSchema); err != nil {
 			t.Fatal(err)
 		}
 	}
