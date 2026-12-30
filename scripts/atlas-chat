@@ -652,7 +652,10 @@ def prompts(root, work=False):
     return texts
 
 
-def claude_command(binary, texts, models, atlas, session, resume=False, work=False):
+def claude_command(binary, texts, models, atlas, session, resume=False, work=False, propose=True):
+    prompt = texts["orchestrator"]
+    if work and not propose:
+        prompt = prompt.removesuffix(PROPOSE_WORK) + "Analyze this task only. Do not propose new work."
     agents = {f"atlas-{role}": {
         "description": description, "prompt": texts[role], "tools": list(MCP_TOOLS),
         "model": models[role], "effort": "medium"}
@@ -662,13 +665,13 @@ def claude_command(binary, texts, models, atlas, session, resume=False, work=Fal
         "args": ["-I", "-B", SCRIPT, "mcp", *(["--work"] if work else []), "--atlas", atlas]}}}
     return [
         binary, "-p", "--output-format", "stream-json", "--verbose", "--forward-subagent-text",
-        "--system-prompt", texts["orchestrator"], "--agents", json.dumps(agents),
+        "--system-prompt", prompt, "--agents", json.dumps(agents),
         "--tools", "" if work else "Agent",
         "--allowedTools", *([FIND_WORK] if work else MCP_TOOLS),
         *(f"Agent({name})" for name in agents),
         "--strict-mcp-config", "--mcp-config", json.dumps(server),
         "--permission-mode", "dontAsk", "--setting-sources", "", "--disable-slash-commands",
-        "--json-schema", json.dumps(work_schema() if work else SCHEMA),
+        "--json-schema", json.dumps(work_schema() if work and propose else SCHEMA),
         "--model", models["orchestrator"], "--effort", "medium",
         "--resume" if resume else "--session-id", session]
 
@@ -1680,11 +1683,16 @@ class Helper:
         fields = ("chatId", "requestId", "scope", "question", "client")
         mode = given.get("mode") if isinstance(given, dict) else None
         changing = mode == "change"
-        if (not isinstance(given, dict) or set(given) - {"continuesRunId", "objective", "mode"} != set(fields)
+        if (not isinstance(given, dict) or set(given) - {"continuesRunId", "objective", "mode", "createdTeam"} != set(fields)
                 or mode not in ("change", "atlas", "developer")
                 or not all(isinstance(value, str) for value in given.values())):
             raise Refused(400, "Send mode, chatId, requestId, scope, question and client as strings")
         chat_id, request_id, scope, question, client = (given[f] for f in fields)
+        created_team = given.get("createdTeam")
+        if created_team is not None and (
+                (mode, created_team) not in (("change", "Development"), ("developer", "Architecture"))
+                or "continuesRunId" in given):
+            raise Refused(400, "Start a new Development change or Architecture analysis")
         if client not in CLIENTS:
             raise Refused(400, "client is claude or codex")
         if client not in self.allowed:
@@ -1735,15 +1743,21 @@ class Helper:
                     objective = notes["objective"]["id"]
                     if objective != scope:
                         worked.append({name: notes["objective"][name] for name in ("id", "version")})
-            if changing:
-                item = next((t for t in (board or {"tasks": []})["tasks"] if t["id"] == scope), None)
+            if changing or created_team:
+                tasks = {t["id"]: t for t in (board or {"tasks": []})["tasks"]}
+                item = tasks.get(scope)
                 if not item:
-                    raise Refused(400, "Only a saved task can change code")
-                if reason := self.change_reason(item):
+                    raise Refused(400, "Only a saved task can be started")
+                if created_team and (
+                        item["version"] != 1 or item["team"] != created_team or item["status"] != "Backlog"
+                        or item["blocker"] or any(tasks.get(dep, {}).get("status") != "Done"
+                                                 for dep in item["dependsOn"])):
+                    raise Refused(409, "Check the latest task and its prerequisites before starting")
+                if changing and (reason := self.change_reason(item)):
                     raise Refused(409, reason)
             # A Retry may follow a restart, so only Atlas knows what the request already saved.
-            earlier = bool(work and WorkSaver(self.atlas, request_id, {"id": ""},
-                                              self.saving).found(board)[0])
+            earlier = bool((work or created_team) and WorkSaver(
+                self.atlas, request_id, {"id": ""}, self.saving).found(board)[0])
             continues = given.get("continuesRunId", "")
             session = self.earlier(continues) if "continuesRunId" in given else ""
         except (OSError, Rejected, ValueError, KeyError, TypeError):
@@ -1753,6 +1767,8 @@ class Helper:
                 raise Refused(503, "The helper is shutting down")
             context = "atlas" if mode == "atlas" else f"{mode}:{scope}:{objective}"
             chat = self.chats.get(chat_id) or {"session": "", "last": "", "context": context}
+            if created_team and (chat_id in self.chats or earlier or request_id in self.proposals):
+                raise Refused(409, "Start the new task in a fresh chat with a new request")
             if chat["context"] != context:
                 raise Refused(409, "Start a new chat to switch mode or work context")
             if session:
@@ -1792,7 +1808,7 @@ class Helper:
                 run = self.new_run("atlas_orchestrator", worked=worked,
                                    continues=continues or chat["last"])
                 chat["last"] = run["id"]
-            run["canCreateWork"] = work
+            run["canCreateWork"] = work and not created_team
             run["recorded"] = saves
         except chat_changes.Refused as error:
             raise Refused(409, str(error)) from None
@@ -1891,7 +1907,7 @@ class Helper:
                 directory.mkdir(mode=0o700, parents=True)
                 self.context_file(stream.expected).write_text(state["context"])
                 command = claude_command(self.binary, self.texts[stream.work], self.models, self.atlas,
-                                         stream.expected, stream.resuming, stream.work)
+                                         stream.expected, stream.resuming, stream.work, run["canCreateWork"])
             read, write = os.pipe()
             life = [read, write]
             process = subprocess.Popen(
@@ -1991,7 +2007,7 @@ class Helper:
     def finish(self, run, state, chat, stream, failure, confirmed, send):
         stopped = state["stop"].is_set()
         # A retry finishes the first proposal, whatever the model says this time.
-        wanted = state["work"] and (self.proposals.get(state["request"]) or stream.proposal)
+        wanted = run["canCreateWork"] and (self.proposals.get(state["request"]) or stream.proposal)
         if not confirmed:
             status, result = "Failed", "Could not confirm the process ended"
         elif failure:
@@ -2022,7 +2038,7 @@ class Helper:
             send(stream.answer)
             if wanted:  # From here a stop is ignored.
                 send({"type": "activity", "runId": run["id"], "text": "Saving to the backlog"})
-            work = self.create_work(run, state, stream) if state["work"] else {"items": [], "error": ""}
+            work = self.create_work(run, state, stream) if run["canCreateWork"] else {"items": [], "error": ""}
             items = work["items"]
             if items or work["error"]:
                 send(work)

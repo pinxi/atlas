@@ -29,7 +29,9 @@ before sending a request. Typing `Create and start a task: <description>` select
 You can clear it before sending. Immediate start requires one confirmed new task at version 1,
 with its creation run verified, no blocker and all prerequisites done. A retry never starts work
 automatically. Development starts a code change in a separate copy when available. Architecture
-starts an analysis. Neither approves a merge.
+starts an analysis. Neither approves a merge. If the original request mentions “Architecture” but
+the new task is Development, the creation card refuses to start code. Review the task and choose
+**Change code** there if that was your intent.
 
 ## What the page relies on
 
@@ -38,10 +40,16 @@ Every request sends `Authorization: Bearer TOKEN`. POST bodies are `application/
 | Request | Answer |
 |---|---|
 | `GET /status` | `{dataClass, clients: {claude, codex: {available, version, reportsSpecialists, reason}}, canCreateWork, workReason, sharesNotes, changesCode, changesReason}` |
-| `POST /runs` `{chatId, requestId, mode, scope, question, client}`, optional `continuesRunId` and `objective` | NDJSON events. Closing the connection stops the run |
+| `POST /runs` `{chatId, requestId, mode, scope, question, client}`, optional `continuesRunId`, `objective` and `createdTeam` | NDJSON events. Closing the connection stops the run |
 | `POST /runs/{id}/stop` `{}` | `{id, status, result}`, returned after the processes are gone |
 | `GET /changes/T-n` | `{change, canStart, reason}`. See [Code changes](#code-changes) |
 | `POST /changes/T-n/{approve, reject, update, preview, preview-stop}` `{commit}` | `{change}` at once. Read it again until `busy` is empty |
+
+For a fresh start from a creation result, send `createdTeam` in a new chat with a new request ID.
+Use `Development` with `mode: "change"` or `Architecture` with `mode: "developer"` for analysis only.
+A fresh analysis has no catalog tools and cannot propose or save additional work.
+The helper rechecks the team, version, status, blocker and prerequisites against Tasks at admission.
+It refuses a stale start with HTTP 409. Ordinary questions and code changes omit this field.
 
 `sharesNotes` is true when this helper and Atlas support [shared notes](#shared-notes). Send `objective`
 only then, because an older helper refuses unknown fields.
@@ -285,7 +293,7 @@ separate code-change sessions that run in worktrees. Only updated helpers hold t
   Idle reads time out after ten seconds, but many simultaneous connections can still consume threads.
 - If session storage is unavailable or the tab was closed, check the backlog before asking again.
   A new request can create the same work twice.
-- Catalog or task text may influence a proposed task. The default leaves it in Backlog for review.
+- Task text may influence a proposed task. The default leaves it in Backlog for review.
   Only the operator can choose to start a new task immediately. The proposal cannot authorize a start.
 - Whether a request asked for work is the model's judgment. The helper limits what is saved, not why.
 - Refs are checked against the starting catalog. Tools fetch their own snapshot on first use.

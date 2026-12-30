@@ -21,7 +21,7 @@ export type Answer = {
   known: { text: string; refs: string[]; supported: boolean; basis: string }[];
   unknown: string[];
 };
-export type Created = { id: string; kind: string; title: string; status: string; created: boolean };
+export type Created = { id: string; version: number; start?: string; kind: string; title: string; status: string; created: boolean };
 type Noted = {
   id: string;
   version: number;
@@ -99,13 +99,14 @@ export type Entry = {
   runs: Run[];
   notes?: Notes;
   answer?: Answer;
-  work?: { items: Created[]; error: string; unconfirmed: boolean };
+  work?: { items: Created[]; retryable: boolean; error: string; unconfirmed: boolean };
   /** The helper is saving work, so Stop no longer has an effect. */
   saving: boolean;
   /** The helper has not reported the end. Work may have been saved without the page hearing of it. */
   lost: boolean;
   /** Atlas holds this run, so evidence can name it and work can be saved. Empty until the run says so. */
   recorded?: boolean;
+  analysisOnly?: boolean;
   evidence?: { state: "saving" | "saved" | "changed" | "failed"; text: string; version?: number };
   refused?: string;
   stopError?: string;
@@ -115,6 +116,7 @@ export type Chat = {
   /** A saved run the next question resumes. */
   continues?: { id: string; result: string };
   draft: string;
+  startAfterCreation?: boolean;
   /** The next message changes code. Only the user turns it on, and sending turns it off. */
   changing: boolean;
   notice: string;
@@ -143,6 +145,24 @@ export const useChat = () => useSyncExternalStore(subscribe, () => version);
 /* ---------- connection ---------- */
 
 const saved = "atlas-chat";
+const pendingPrefix = saved + "-pending-";
+// Only an opaque request ID per scope. Do not save a question, answer or permission to launch.
+export function pendingSave(key: string) {
+  try {
+    const id = sessionStorage.getItem(pendingPrefix + key);
+    return id && /^[a-f0-9]{32}$/.test(id) ? id : undefined;
+  } catch { return; }
+}
+function trackSave(key: string, entry: Entry) {
+  try {
+    const work = entry.work;
+    if (work && (!work.retryable || (!work.error && !work.unconfirmed))) {
+      if (pendingSave(key) === entry.requestId) sessionStorage.removeItem(pendingPrefix + key);
+    } else if (entry.saving || work?.unconfirmed || work?.items.length) {
+      sessionStorage.setItem(pendingPrefix + key, entry.requestId);
+    }
+  } catch { /* With storage off, Retry is available only on this page. */ }
+}
 let connection: { port: number; token: string } | undefined;
 // The connection on which a run reported that it can create work. Its /status can lag behind.
 let creates: typeof connection;
@@ -154,6 +174,9 @@ function parse(link: string | null) {
 // The link is removed from the address, so a reload needs this tab's session storage.
 function remember(link?: string) {
   try {
+    if (link !== sessionStorage.getItem(saved)) {
+      for (const key of Object.keys(sessionStorage)) if (key.startsWith(pendingPrefix)) sessionStorage.removeItem(key);
+    }
     if (link) sessionStorage.setItem(saved, link);
     else sessionStorage.removeItem(saved);
   } catch { /* Storage can be blocked. The connection then lasts until a reload. */ }
@@ -249,7 +272,13 @@ export function chatFor(key: string) {
   return chat;
 }
 export function setDraft(key: string, draft: string) {
-  chatFor(key).draft = draft;
+  const chat = chatFor(key);
+  chat.draft = draft;
+  if (!draft) chat.startAfterCreation = undefined;
+  changed();
+}
+export function setStartAfterCreation(key: string, start?: boolean) {
+  chatFor(key).startAfterCreation = start;
   changed();
 }
 export function setChanging(key: string, changing: boolean) {
@@ -278,13 +307,15 @@ export function blocked(chat: Chat) {
 
 export const kept = "Any work so far was kept.";
 let entries = 0;
-export async function ask(key: string, question: string, retry?: Entry, change = false) {
+export async function ask(key: string, question: string, { retry, change = false, start = false, createdTeam }: {
+  retry?: Pick<Entry, "requestId" | "continues">; change?: boolean; start?: boolean; createdTeam?: string;
+} = {}) {
   const chat = chatFor(key);
   if (blocked(chat) || !question) return;
   const entry: Entry = {
     id: ++entries, change, requestId: retry?.requestId || newId(), continues: change ? "" : retry ? retry.continues : chat.continues?.id || "",
     question, active: true, stopping: false, runs: [],
-    lost: true, saving: false,
+    lost: true, saving: false, analysisOnly: createdTeam === "Architecture",
   };
   chat.entries.push(entry);
   chat.notice = "";
@@ -294,15 +325,17 @@ export async function ask(key: string, question: string, retry?: Entry, change =
   const controller = new AbortController();
   // A page kept for the Back button would otherwise hold the run open.
   addEventListener("pagehide", () => controller.abort(), { signal: controller.signal });
+  const used = connection;
   try {
     const response = await call("/runs", {
       chatId: chat.id, requestId: entry.requestId, scope: workChat.test(key) ? itemOf(key) : key, question, client: "claude",
       // An older helper refuses a field it does not know.
       ...(helper.sharesNotes && workChat.test(key) && objectiveOf(key) ? { objective: objectiveOf(key) } : {}),
       ...(change ? { mode: "change" } : {}),
+      ...(createdTeam ? { createdTeam } : {}),
       ...(entry.continues ? { continuesRunId: entry.continues } : {}),
     }, controller.signal);
-    if (response.ok) await read(response, entry, controller, itemOf(key));
+    if (response.ok) await read(response, entry, controller, key, used);
     else {
       entry.refused = await refusal(response);
       entry.lost = false;
@@ -322,22 +355,80 @@ export async function ask(key: string, question: string, retry?: Entry, change =
     Running: "", Finished: "Run finished. The change is below.", Failed: "Run failed. " + kept, Stopped: "Run stopped. " + kept,
     Unknown: "Connection lost. Run status unknown. " + kept, "Not started": "The run did not start.",
   }[status] : {
-    Running: "", Finished: entry.lost ? "Connection lost after the run finished." : "Run finished. The answer is ready." + savedWork(entry), Failed: "Run failed.", Stopped: "Run stopped.",
+    Running: "", Finished: entry.lost ? "Connection lost after the run finished." : "Run finished. The answer is ready." + savedWork(entry, start), Failed: "Run failed.", Stopped: "Run stopped.",
     Unknown: "Connection lost. Run status unknown.", "Not started": "The run did not start.",
   }[status] };
   changed();
   // Show the run on the open task, and any work saved before the connection was lost.
   if (workChat.test(key) || (entry.lost && entry.recorded !== false)) announceWork();
+  if (start && !retry && !change && entry.work) {
+    const [task] = entry.work.items;
+    if (used === connection && entry.work.items.length === 1 && canLaunch(entry, task)) await startCreated(entry, task);
+    else {
+      chat.notice = "Nothing started. Start after creation needs one confirmed new task.";
+      changed();
+    }
+  }
 }
 
-function savedWork({ work }: Entry) {
+export function canLaunch(entry: Entry, task: Created) {
+  return !entry.active && !entry.lost && entry.recorded && rootRun(entry)?.status === "Finished" &&
+    entry.work?.items.includes(task) && !entry.work.error && !entry.work.unconfirmed &&
+    task.kind === "task" && /^T-[1-9]\d*$/.test(task.id) && task.status === "Backlog" && task.created && task.version === 1;
+}
+
+/** The creation run and task must still agree before starting a separate task chat. */
+export async function startCreated(entry: Entry, task: Created) {
+  if (task.start || !canLaunch(entry, task)) return;
+  task.start = "Checking " + task.id + "…";
+  changed();
+  try {
+    const used = connection;
+    const board = await readWork();
+    const current = board.tasks.find((t) => t.id === task.id);
+    const created = board.activity.some((a) => a.item.id === task.id && a.item.version === 1 && a.runId === rootRun(entry)?.id);
+    if (!created || !current || current.version !== 1 || current.status !== "Backlog" || current.blocker ||
+        current.dependsOn.some((id) => board.tasks.find((t) => t.id === id)?.status !== "Done")) {
+      task.start = "Not started. Check the latest task and its prerequisites.";
+      return;
+    }
+    const code = current.team === "Development";
+    // A model-authored team must never escalate an Architecture request to code execution.
+    if (code && /\barchitecture\b/i.test(entry.question)) {
+      task.start = "Not started. This request mentions Architecture, but the task is Development. Review the task before changing code.";
+      return;
+    }
+    if (code ? !helper.changesCode || !await loadChange(task.id) : current.team !== "Architecture") {
+      task.start = "Not started. Open the task to check which actions are available.";
+      return;
+    }
+    const chat = chatFor(task.id);
+    if (!used || used !== connection || blocked(chat) || chat.entries.length || chat.continues || changingHere(task.id)) {
+      task.start = "Not started. Check the helper and the task’s existing chat.";
+      return;
+    }
+    const question = code ? "Implement this task in a separate copy and check the acceptance criteria."
+      : "What does the catalog establish for this task? Report findings and gaps without creating any work.";
+    task.start = "Start requested. Open the task to follow the run.";
+    await ask(task.id, question, { change: code, createdTeam: current.team });
+    const launched = chat.entries[0];
+    task.start = launched?.refused ? "Not started. " + launched.refused :
+      "Task run · " + (rootRun(launched)?.status || "Unknown") + ". Open the task for details.";
+  } catch {
+    task.start = "Couldn’t confirm the start. Check the task before trying again.";
+  } finally {
+    changed();
+  }
+}
+
+function savedWork({ work }: Entry, start: boolean) {
   if (!work) return "";
   const made = work.items.filter((item) => item.created).map((item) => item.id);
-  return (made.length ? " Created " + made.join(", ") + ", not started." : "") +
+  return (made.length ? " Created " + made.join(", ") + (start ? "." : ", not started.") : "") +
     (work.unconfirmed ? " Saving was not confirmed." : work.error ? " Some work was not saved." : "");
 }
 
-async function read(response: Response, entry: Entry, controller: AbortController, item: string) {
+async function read(response: Response, entry: Entry, controller: AbortController, key: string, used: typeof connection) {
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   // The helper sends a heartbeat every second. Longer silence means the connection is gone.
   const silent = () => setTimeout(() => controller.abort(), 20000);
@@ -355,7 +446,9 @@ async function read(response: Response, entry: Entry, controller: AbortControlle
         if (!line.trim()) continue;
         const event = JSON.parse(line);
         if (event.type === "heartbeat") continue;
-        apply(event, entry, item);
+        apply(event, entry, itemOf(key));
+        if (used === connection && !entry.change && (event.type === "work" || event.type === "activity" && entry.saving))
+          trackSave(key, entry);
         changed();
         if (event.type === "end") return;
       }
@@ -387,7 +480,9 @@ function apply(event: any, entry: Entry, item: string) {
     };
     if (run) Object.assign(run, next);
     else entry.runs.push(next);
-    if (!next.parentRunId && typeof event.canCreateWork === "boolean") {
+    if (!next.parentRunId && entry.analysisOnly) {
+      entry.recorded = true;
+    } else if (!next.parentRunId && typeof event.canCreateWork === "boolean") {
       entry.recorded = event.canCreateWork;
       creates = event.canCreateWork ? connection : undefined;
       if (helper.canCreateWork !== event.canCreateWork) helper = { ...helper, canCreateWork: event.canCreateWork, workReason: "" };
@@ -425,9 +520,10 @@ function apply(event: any, entry: Entry, item: string) {
     };
   } else if (event.type === "work") {
     entry.work = {
+      retryable: event.retryable !== false,
       items: list(event.items).map((item) => ({
         id: text(item?.id), kind: text(item?.kind), title: text(item?.title), status: text(item?.status),
-        created: item?.created === true,
+        created: item?.created === true, version: Number(item?.version),
       })),
       error: text(event.error),
       unconfirmed: event.unconfirmed === true,
@@ -627,6 +723,7 @@ export async function loadChange(key: string) {
       const told = body.change?.outcome;
       if (told) state.outcome = { summary: text(told.summary), done: list(told.done).map(text), unfinished: list(told.unfinished).map(text) };
       settle(key, changeOf(body.change));
+      return state.canStart && !body.change;
     } else if (response.status !== 401) {
       state.canStart = false;
       state.reason = "The change could not be read. " + await refusal(response) + ".";
