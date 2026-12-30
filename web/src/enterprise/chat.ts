@@ -27,6 +27,7 @@ export type Trace = {
   connections: (Step & { to: string; access: string })[];
   uses: (Step & { path: string[]; before: string[] })[];
   gaps: string[];
+  proposals: { key: string; status: string }[];
   truncated: boolean;
 };
 export type Answer = {
@@ -400,7 +401,8 @@ function traceOf(value: any): Trace {
     uses: list(value?.uses).map((row) => ({
       ...step(row), path: [...list(row?.through).map(text), text(row?.product)], before: list(row?.before).map(text),
     })),
-    gaps: [...list(value?.gaps), ...list(value?.issues)].map(text).filter(Boolean), truncated: value?.truncated === true,
+    gaps: [...list(value?.gaps), ...list(value?.issues)].map(text).filter(Boolean), proposals: list(value?.proposals).map((row) => ({ key: text(row?.key), status: text(row?.status) })),
+    truncated: value?.truncated === true,
   };
 }
 

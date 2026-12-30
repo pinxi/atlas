@@ -312,10 +312,9 @@ const outcomes = [["lost", "Lost"], ["changed", "Changed"], ["added", "Added"], 
 
 /** The paths behind an answer, exactly as Atlas returned them. The model does not write this. */
 function TracePanel({ trace }: { trace: Trace }) {
-  const { subject, contract, status, sequence, without, connections, uses, gaps, truncated } = trace;
+  const { subject, contract, status, sequence, without, connections, uses, gaps, proposals, truncated } = trace;
   const released = status === "Released";
-  // Losing an access says nothing about which product a record uses.
-  const rows = [...connections, ...(without ? [] : uses)];
+  const rows = [...connections, ...uses];
   const groups = outcomes.map(([change, label]) => ({
     change, label: released ? { lost: "In the release, not today", added: "Today, not in the release", changed: "Different today", kept: "Same today" }[change] || label : label,
     of: rows.filter((row) => row.change === change),
@@ -338,6 +337,8 @@ function TracePanel({ trace }: { trace: Trace }) {
           ))}</ul>
         </div>
       ))}
+      {proposals.length > 0 && <><h3>Proposals that name this</h3><ul>{proposals.map(({ key, status }) =>
+        <li key={key}><Ref of={key} /> · {status}</li>)}</ul></>}
       {gaps.length > 0 && <><h3>Gaps</h3><ul>{gaps.map((gap) => <li key={gap}>{gap}</li>)}</ul></>}
       <small>{truncated && "Some paths are not shown. "}{contract || without ? "Inferred from the catalog, not observed. " : ""}Users that
         are not in the catalog do not appear.</small>

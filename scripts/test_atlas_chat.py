@@ -810,7 +810,7 @@ class Events(Case):
     def test_the_page_gets_paths_from_atlas_and_never_from_the_model(self):
         trace = {"subject": "Application/risk", "sequence": 7, "comparison": {"without": "read"}, "uses": [], "gaps": ["g"],
                  "connections": [{"from": "Application/risk#api", "to": "Application/trading#api", "change": "lost"}],
-                 "issues": [], "refs": ["Application/risk"], "names": {}, "note": "n"}
+                 "issues": [], "proposals": [], "refs": ["Application/risk"], "names": {}, "note": "n"}
 
         def call(n, **changes):
             text = json.dumps({**trace, **changes})
@@ -819,12 +819,15 @@ class Events(Case):
         answered = final(known=["It uses it [Application/risk]"])
         answered["structured_output"]["traces"] = ["invented"]
         answered["structured_output"]["unknown"] = ["No owner [Application/risk, Platform/x#y]", "The [draft]"]
+        later = [e for n in range(4, 8) for e in call(n, subject=f"Product/p{n}")]
         events = self.run_to_end({"events": [
-            *call(1), *call(2), *call(3, comparison={}, sequence=8), use("f", "mcp__atlas__trace_use", {}),
+            *call(1), *call(2), *later, *call(3, comparison={}, sequence=8), use("f", "mcp__atlas__trace_use", {}),
             got("f", "The catalog changed", error=True), answered]})
         answer, = [e for e in events if e["type"] == "answer"]
-        self.assertEqual(answer["traces"], [{**{k: trace[k] for k in (
-            "subject", "comparison", "connections", "uses", "gaps", "issues")}, "truncated": False}])
+        self.assertEqual(answer["traces"][0], {**{k: trace[k] for k in (
+            "subject", "comparison", "connections", "uses", "gaps", "issues", "proposals")}, "truncated": False})
+        # The cited record comes first, then the newest.
+        self.assertEqual([t["subject"] for t in answer["traces"]], ["Application/risk", "Product/p7", "Product/p6", "Product/p5"])
         self.assertTrue(answer["known"][0]["supported"])
         self.assertEqual(answer["unknown"], ["No owner", "The [draft]"])
         self.assertIn("Tracing use of Risk API", [e.get("text") for e in events])
@@ -2940,6 +2943,27 @@ class Tools(Case):
         result, _ = self.traced(evidence, "Platform/bus", "Contract/c/1")
         self.assertEqual(self.changes(result["uses"]), [
             ("Application/a#db", "Product/old", "changed"), ("Application/b#db", "Product/old", "added")])
+
+    def test_trace_use_names_proposals_and_what_each_path_rests_on(self):
+        def contract(key, status, *names):
+            return {"key": key, "kind": "Contract", "specification": {"lifecycle": {"status": status}, "scopes": list(names)}}
+        catalog = chat.Catalog({"sequence": 7, "edges": [
+            {"from": "Blueprint/b/1", "type": "INCLUDES", "to": "Product/p"},
+            {"from": "Blueprint/top/1", "type": "INCLUDES", "to": "Blueprint/b/1"},
+            {"from": "Application/a", "type": "REQUIRES", "to": "Product/p"}], "records": [
+                *({"key": k, "kind": k.split("/")[0]} for k in (
+                    "Product/p", "Blueprint/b/1", "Blueprint/top/1", "Application/a", "Platform/bus", "Platform/bus#stream")),
+                contract("Contract/deep/1", "Assess", "Blueprint/top/1"), contract("Contract/done/1", "Released", "Product/p"),
+                contract("Contract/other/1", "Assess", "Application/a"), contract("Contract/part/1", "Adopt", "Platform/bus#stream")]})
+        with patch.object(chat, "request", lambda *_: {"current": {
+                "paths": [self.used("Application/a", "Product/p")], "connections": [self.bound("Application/a", "read")]}}):
+            product, bus = (catalog.trace_use("", key) for key in ("Product/p", "Platform/bus"))
+        # The second names the record that uses it.
+        self.assertEqual(product["proposals"], [{"key": k, "status": "Assess"} for k in ("Contract/deep/1", "Contract/other/1")])
+        self.assertIn({"key": "Contract/part/1", "status": "Adopt"}, bus["proposals"])
+        self.assertNotIn("Contract/done/1", json.dumps(product["proposals"]))
+        self.assertIn("Contract/deep/1", product["refs"])
+        self.assertEqual((product["uses"][0]["basis"], product["connections"][0]["basis"]), ("declared", "derived"))
 
     def test_trace_use_refuses_what_it_cannot_check(self):
         for given, evidence, reason in (

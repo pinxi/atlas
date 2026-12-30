@@ -262,7 +262,7 @@ async function checkTraces(browser) {
     const row = (source, access, change) => ({ from: source, to: stream, access, selectedBy: from, change });
     const aurora = "Product/amazon-aurora", database = "Platform/enterprise-database#relational";
     state.traces = {
-      "Who loses access?": [{ subject: "Platform/enterprise-messaging", comparison: { without: "subscribe" }, gaps: ["No owner " + secretHtml], issues: [],
+      "Who loses access?": [{ subject: "Platform/enterprise-messaging", comparison: { without: "subscribe" }, gaps: ["No owner " + secretHtml], issues: [], proposals: [{ key: "Contract/messaging-subscription-loss/1", status: "Assess" }],
         connections: [row("Application/fraud#monitor", "subscribe", "lost"), row("Application/transaction#publisher", "publish", "kept")],
         uses: [{ from: stream, through: ["Blueprint/managed-msk/2.0.0"], product: "Product/msk", selectedBy: from, change: "kept" }] }],
       "What would RDS change?": [{ subject: "Platform/enterprise-database", comparison: { contract: "Contract/enterprise-database-rds/1", status: "Assess", baseline: state.sequence },
@@ -287,12 +287,13 @@ async function checkTraces(browser) {
     await page.goto(base + "/#entities/Platforms/enterprise-messaging/overview");
     let paths = await ask("Who loses access?");
     // The counts stay on the closed line.
-    await expect(paths.locator("summary")).toHaveText("Paths for Enterprise Messaging1 lost, 1 retained");
+    await expect(paths.locator("summary")).toHaveText("Paths for Enterprise Messaging1 lost, 2 retained");
     await paths.locator("summary").press("Enter");
     await expect(paths).toContainText("This is an assumption, not a recorded proposal.");
     await expect(paths.getByRole("listitem").first()).toContainText("(subscribe)");
     await expect(paths.getByRole("listitem").first().getByRole("link").first()).toHaveAttribute("href", /select=Application%2Ffraud%23monitor/);
     await expect(paths).toContainText("No owner " + secretHtml);
+    await expect(paths.getByRole("link", { name: "Transaction Stream Ingestion Only" })).toHaveAttribute("href", /messaging-subscription-loss/);
     await expect(paths.locator("img, b")).toHaveCount(0);
     if (shots) await page.screenshot({ path: shots + "/paths.png" });
     await expect(chat).not.toContainText("The catalog changed");

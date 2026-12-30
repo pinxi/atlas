@@ -78,7 +78,10 @@ Every role runs at medium effort, to keep answers quick, although routing lists 
 consumers bind to those. `traces` holds what it returned, up to four, copied by the helper and never
 written by the model:
 
-`{subject, comparison, connections: [{from, to, access, selectedBy, change}], uses: [{from, through, product, selectedBy, change, before}], gaps, issues, truncated}`
+`{subject, comparison, connections: [{from, to, access, selectedBy, basis, change}], uses: [{from, through, product, selectedBy, basis, change, before}], gaps, issues, proposals: [{key, status}], truncated}`
+
+`basis` is `declared` or `derived`. `proposals` lists each unreleased Contract that names the record, its
+parts, a Blueprint that includes it or a step on its paths, so an answer cannot miss one. Records the facts cite come first.
 
 | `comparison` | `change` says |
 |---|---|

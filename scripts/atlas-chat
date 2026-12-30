@@ -144,10 +144,14 @@ files, skills, scripts, dispatch checks, task tracking or other roles, none of t
   acceptance. Pass each the record keys and the question. Dispatch only what the question needs.
 - Say whether a relationship is declared or derived (`derived` true). When a result is truncated,
   say so instead of writing "only" or "all".
-- trace_use gives today's selections. For a named or matching proposal, find its Contract and pass it as
-  `contract`. Its status says whether it is proposed or released, and a proposal has not happened. When no
-  proposal was named, pass the access that would go away as `without`. Name what is lost and what is
-  retained, and call the effect inferred. Sharing a Product is not sharing a service: say which one it is.
+- trace_use gives today's selections and lists `proposals`, the unreleased Contracts that touch the record.
+  When one does what the question asks about, call it again with that key as `contract`. Otherwise pass
+  the access that would go away as `without`. Name what is lost and what is retained, and call the effect
+  inferred. A proposal has not happened. For a question about change, removal or retirement, name each
+  proposal that matters. Never say that no proposal exists unless `proposals` is empty for that record.
+- When no path is recorded, say "none is recorded". Never say that nothing uses it, that an absence is real
+  or that something is unaffected because no path was found. Call a path declared or derived only as its
+  `basis` says. Sharing a Product is not sharing a service: say which one it is.
 - In a follow-up, words such as "it" and "they" mean what the last question and answer were about. A
   shared service and the Product behind it are one subject: answer for the service, then say who only
   uses the same Product. If the words could mean two unrelated records, do not pick one: ask which is
@@ -444,6 +448,29 @@ class Catalog:
             "note": "Declared and derived relationships to three steps. A missing path does not "
                     "show there is no dependency."}, edges)
 
+    def proposals(self, key, uses):
+        """Contracts that are not released and name this record, one of its parts, a Blueprint that
+        includes it, or anything on its recorded paths to a Product."""
+        near = {key}
+        while more := {e["from"] for e in self.edges if e["type"] in ("INCLUDES", "SPECIALIZES")
+                       and e["to"] in near and e["from"].startswith("Blueprint/")} - near:
+            near |= more
+        near |= {k for k in self.records if k.startswith(key + "#")}
+        near |= {step for row in uses for step in (row["from"], *row["through"])}
+        found = []
+        for key, record in sorted(self.records.items()):
+            if record.get("kind") != "Contract":
+                continue
+            status = self.contract_status(record)
+            if status != "Released" and near & self.keys_in(record.get("specification") or {}, set()):
+                found.append({"key": key, "status": status})
+        return found
+
+    @staticmethod
+    def contract_status(record):
+        lifecycle = record.get("lifecycle") or (record.get("specification") or {}).get("lifecycle") or {}
+        return str(lifecycle.get("status") or record.get("status") or "Unknown")
+
     def trace_use(self, atlas, key="", contract="", without=""):
         """Product paths and service connections of a record, and what a proposal would change."""
         if key not in self.records:
@@ -470,12 +497,14 @@ class Catalog:
                     uses[path["subject"], path["product"]] = {
                         "from": path["subject"], "through": [step["to"] for step in path["steps"][:-1]],
                         "product": path["product"],
+                        "basis": "derived" if any(self.derived(s) for s in path["steps"]) else "declared",
                         "selectedBy": (path["steps"][0].get("properties") or {}).get("origin", "")}
                 for edge in side.get("connections") or []:
                     given = edge.get("properties") or {}
                     connections[edge["from"], edge["to"], given.get("requirement")] = {
                         "from": edge["from"], "to": edge["to"], "access": given.get("access", ""),
-                        "selectedBy": given.get("origin", ""), **self.derived(edge)}
+                        "selectedBy": given.get("origin", ""),
+                        "basis": "derived" if self.derived(edge) else "declared"}
             issues.update(other.get("issues") or [])
             if other:
                 comparison = {k: other[k] for k in ("contract", "status", "baseline", "sequence") if k in other}
@@ -517,14 +546,15 @@ class Catalog:
             if set(swap) == {"lost", "added"} and sum(row["from"] == start for row in uses) == 2:
                 swap["added"].update(change="changed", before=[*swap["lost"]["through"], swap["lost"]["product"]])
                 uses.remove(swap["lost"])
-        gaps, issues = sorted(gaps), sorted(issues)
+        gaps, issues, proposals = sorted(gaps), sorted(issues), self.proposals(key, now[0].values())
         return self.result({
             "subject": key, "comparison": comparison, "connections": connections, "uses": uses,
-            "gaps": gaps, "issues": issues,
-            "note": "uses: one shortest path to each selected Product. connections: direct service bindings. "
+            "gaps": gaps, "issues": issues, "proposals": proposals,
+            "note": "proposals: every unreleased Contract that names this record, its parts, a Blueprint that "
+                    "includes it or a step on its paths. Nothing here shows that something is unused. Say that none is recorded. uses: one shortest path to each selected Product. connections: direct service bindings. "
                     "kept, lost, added and changed are inferred from the catalog and are not observed. For a "
                     "Released Contract they say what differs today. Unrecorded consumers may exist."},
-            connections, uses, gaps, issues)
+            connections, uses, gaps, issues, proposals)
 
 
 def find_work(board, text=""):
@@ -1013,7 +1043,7 @@ class Stream:
             if trace["sequence"] == self.catalog.sequence:
                 at = trace["subject"], json.dumps(trace["comparison"], sort_keys=True)
                 self.traces[at] = {k: trace[k] for k in (
-                    "subject", "comparison", "connections", "uses", "gaps", "issues")}
+                    "subject", "comparison", "connections", "uses", "gaps", "issues", "proposals")}
                 self.traces[at]["truncated"] = trace.get("truncated") is True
 
     def refs(self, content):
@@ -1068,10 +1098,13 @@ class Stream:
             known.append({"text": clean(fact, 1000), "refs": refs,
                           "supported": bool(refs), "basis": "" if not refs else "work" if all(
                               WORK_ID.fullmatch(r) for r in refs) else "catalog"})
+        # A question can trace many records. Those the facts cite explain the answer best.
+        cited = {ref for fact in known for ref in fact["refs"]}
+        traces = sorted(reversed(self.traces.values()), key=lambda trace: trace["subject"] not in cited)
         return {"type": "answer", "runId": self.run["id"], "sequence": self.catalog.sequence,
                 "summary": clean(answer.get("summary"), 4000, newlines=True), "known": known,
                 "unknown": [clean(plain(u), 1000) for u in items("unknown", 30) if isinstance(u, str)],
-                "traces": list(self.traces.values())[-TRACES_LIMIT:]}
+                "traces": traces[:TRACES_LIMIT]}
 
 
 class ChangeStream(Stream):
